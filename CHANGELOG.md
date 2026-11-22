@@ -4,6 +4,26 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## [15.0.0] 2026-11-18
+
+### Changed
+
+-   `motion`: SVG values like `cx`, `r`, and `strokeWidth` etc are written as styles instead of attributes, wherever possible. Up to 20% faster.
+-   `motion`: Default `pathSpacing` calculation now matches `svgEffect` behaviour for creating infinitely looping line animations.
+
+### Added
+
+-   `motion`: Adaptive acceleration dynamically adjusts how values are animated and rendered for optimal framerates.
+-   `animateLayout`: First 100 projecting nodes receive `will-change`.
+-   `animateLayout`: Start-up and runtime performance improvements.
+
+### Fixed
+
+-   `Reorder`: Drag missing a `pointermove` made during a handoff.
+-   `animate`: Paused independent transform animations correctly moved to main thread when transform animations are de-opted.
+-   `animate`: Run independent transforms on main thread when `onUpdate` is defined.
+-   `mixComplex`: Ensure numbers in exponent notation are parsed correctly.
+
 ## [14.14.0] 2026-11-13
 
 ### Added
