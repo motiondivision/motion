@@ -27,23 +27,27 @@ export interface TransformGroupHooks {
      * Rebuild or retime the WAAPI animation.
      */
     schedule(needsBuild: boolean): void
-
-    /**
-     * A style animating on the main thread repaints the element this
-     * frame. A hook so a renderer can count it without the frame loop.
-     */
-    repaint(value: MotionValue): void
 }
 
 export const transformGroups = new WeakMap<object, TransformGroupHooks>()
 
 /**
- * How many elements have a WAAPI animation from their group, and so a
- * compositor layer. Layout animations share their layer budget with these.
+ * Set to markRepaint when the first group is made, so a renderer can count
+ * repaints without importing the frame loop.
  */
+export const repaintHook: { mark?: typeof markRepaint } = {}
+
+/**
+ * The elements with a WAAPI animation from their group, and so a
+ * compositor layer, and how many. Layout animations share their layer
+ * budget with these.
+ */
+const accelerated = new Set<object>()
 export let compositorLayers = 0
-export const addCompositorLayer = (amount: number) =>
-    (compositorLayers += amount)
+export const setCompositorLayer = (element: object, isLayer: boolean) => {
+    isLayer ? accelerated.add(element) : accelerated.delete(element)
+    compositorLayers = accelerated.size
+}
 
 /**
  * An element repainted every frame by a style animating on the main thread
@@ -51,8 +55,12 @@ export const addCompositorLayer = (amount: number) =>
  * transforms, each element is rastered on its own; without, they're
  * rastered together. Up to this many, the layers cost about the same and
  * keep transforms smooth while the main thread is busy. From here they
- * cost more, so the transforms of these elements move to the main thread
- * until they stop repainting.
+ * cost more, so transforms move to the main thread until the elements stop
+ * repainting.
+ *
+ * That's every transform, not only those of the elements that repaint. A
+ * layer that moves over an element makes the browser give that element a
+ * layer too, so one that repaints is rastered on its own again.
  */
 export const repaintLimit = 6
 
@@ -64,25 +72,38 @@ type Repaints = Map<object, MotionValue | undefined>
 let repainted: Repaints = new Map()
 let repainting: Repaints = new Map()
 
-const isOver = (elements: Repaints, element: object) =>
-    elements.size >= repaintLimit && elements.has(element)
+const isOver = (elements: Repaints) => elements.size >= repaintLimit
+
+const isHeavy = () => isOver(repainting) || isOver(repainted)
+
+/**
+ * Whether an element is one of too many repainting elements.
+ */
+export const isRepainting = (element: object) =>
+    (isOver(repainting) && repainting.has(element)) ||
+    (isOver(repainted) && repainted.has(element))
+
+/**
+ * The elements with transforms held on the main thread while too many
+ * elements repaint.
+ */
+const held = new Set<object>()
 
 /**
  * Whether an element's transforms should stay on the main thread because
- * it's one of too many repainting elements.
+ * too many elements repaint. It's told when they stop.
  */
-export const isRepainting = (element: object) =>
-    isOver(repainting, element) || isOver(repainted, element)
+export const holdTransforms = (element: object) =>
+    isHeavy() && !!held.add(element)
 
 const nextFrame = () => {
-    const previous = repainted
     repainted = repainting
     repainting = new Map()
 
     /**
      * A value that's still animating repaints its element again, if not
      * on this frame: a colour near its target is a new value only every
-     * few frames. So its element still counts, rather than its transforms
+     * few frames. So its element still counts, rather than transforms
      * moving to the compositor and back between changes.
      */
     repainted.forEach(
@@ -92,15 +113,13 @@ const nextFrame = () => {
     )
 
     /**
-     * Elements held on the main thread that no longer repaint, or are no
-     * longer too many, move back to the compositor.
+     * Transforms held on the main thread move back to the compositor when
+     * the elements no longer repaint, or are no longer too many.
      */
-    previous.size >= repaintLimit &&
-        previous.forEach(
-            (_, element) =>
-                isRepainting(element) ||
-                transformGroups.get(element)?.schedule(true)
-        )
+    if (held.size && !isHeavy()) {
+        held.forEach((element) => transformGroups.get(element)?.schedule(true))
+        held.clear()
+    }
 
     repainted.size && frame.postRender(nextFrame)
 }
@@ -117,10 +136,9 @@ export const markRepaint = (element: object, value?: MotionValue) => {
     repainting.size || frame.postRender(nextFrame)
     repainting.set(element, value)
 
-    const { size } = repainting
-    if (size === repaintLimit) {
-        repainting.forEach((_, e) => transformGroups.get(e)?.demote(true))
-    } else if (size > repaintLimit) {
-        transformGroups.get(element)?.demote(true)
-    }
+    repainting.size === repaintLimit &&
+        accelerated.forEach((layer) => {
+            held.add(layer)
+            transformGroups.get(layer)!.demote(true)
+        })
 }
