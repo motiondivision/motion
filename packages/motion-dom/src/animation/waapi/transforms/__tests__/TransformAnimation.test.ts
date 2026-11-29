@@ -1515,6 +1515,30 @@ describe("independent transform acceleration", () => {
             )
         })
 
+        it("hold a transform while waiting, so starting doesn't change layout", async () => {
+            const element = document.createElement("div")
+
+            const animation = animateElement(
+                element,
+                { x: [0, 0, 100] },
+                { duration: 0.4, times: [0, 0.5, 1], ease: "linear" }
+            )
+            await nextFrame()
+            await nextFrame()
+
+            /**
+             * From none, a transform makes the element a containing block,
+             * which changes layout. It's held from the start instead of on
+             * the frame it builds.
+             */
+            expect(running(element)).toHaveLength(0)
+            expect(element.style.transform).not.toBe("")
+            expect(element.style.transform).not.toBe("none")
+
+            await Promise.all(animation)
+            expect(element.style.transform).toBe("translateX(100px)")
+        })
+
         it("are built when played after a pause while waiting to start", async () => {
             const element = document.createElement("div")
 
@@ -1571,7 +1595,8 @@ describe("independent transform acceleration", () => {
             // rebuild or write.
             expect(sync).not.toHaveBeenCalled()
             expect(created(element)).toHaveLength(0)
-            expect(element.style.transform).toBe("none")
+            // It holds a transform at rest while it waits.
+            expect(element.style.transform).toBe("translateX(0px)")
 
             // It's built shortly before it starts, later by the pause.
             await wait(350 - pausedAt * 1000 - (performance.now() - playedAt))

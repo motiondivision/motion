@@ -538,6 +538,20 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     /**
+     * Hold a transform while it waits to build, so the element becomes a
+     * containing block now, with the rest of a stagger or sequence. As a
+     * transform from none changes layout, each one that started from none
+     * would otherwise run layout again on the frame it builds. A 2D
+     * transform at rest doesn't make a compositor layer.
+     */
+    const holdTransform = () => {
+        const { transform } = (element as HTMLElement).style
+        if (!transform || transform === "none") {
+            setStyle(element, "transform", "translateX(0px)")
+        }
+    }
+
+    /**
      * Cancel the WAAPI animation and remove its handlers, as WebKit never
      * collects an animation once it has run, nor anything its handlers
      * reference (#4034). By default the transform is committed first. The
@@ -885,6 +899,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 const wait = start - now - buildAhead
                 if (wait > 0) {
                     tracks.forEach((track) => track.sync())
+                    frame.render(holdTransform)
                     sleep((buildAt = wait))
                     return true
                 }
