@@ -544,10 +544,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * would otherwise run layout again on the frame it builds. A 2D
      * transform at rest doesn't make a compositor layer.
      */
+    let held: string | undefined
     const holdTransform = () => {
         const { transform } = (element as HTMLElement).style
         if (!transform || transform === "none") {
-            setStyle(element, "transform", "translateX(0px)")
+            setStyle(element, "transform", (held = "translateX(0px)"))
         }
     }
 
@@ -617,6 +618,13 @@ function createGroup(owner: TransformOwner): TransformGroup {
         options: KeyframeAnimationOptions
     ) => {
         const animation = createStyleAnimation(element, keyframes, options)
+        /**
+         * The animation keeps the containing block now, so the hold goes,
+         * as an inline transform makes each frame's style cost more.
+         */
+        if (held && (element as HTMLElement).style.transform === held) {
+            setStyle(element, "transform", (held = ""))
+        }
         /**
          * Something else cancelled it, so carry on on the main thread.
          */
