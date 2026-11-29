@@ -2099,6 +2099,119 @@ describe("independent transform acceleration", () => {
             }
         })
 
+        it("elements that only move run on the main thread while many others move and repaint", async () => {
+            const painters = elements(repaintLimit)
+            const movers = elements(3)
+
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+            }
+            await untilRunning(movers[0], 500)
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { x: [0, 100], borderRadius: ["0px", "10px"] },
+                    { duration: 1, ease: "linear" }
+                )
+            }
+            await nextFrame()
+            await nextFrame()
+            const first = movers[0].style.transform
+            await wait(50)
+            await nextFrame()
+
+            /**
+             * A layer that moves over an element that repaints makes the
+             * browser give that element a layer too, so each is rastered
+             * on its own again.
+             */
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(0)
+            }
+            expect(readX(movers[0].style.transform)).toBeGreaterThan(
+                readX(first)
+            )
+        })
+
+        it("elements that only move run on the main thread while many others only repaint", async () => {
+            const painters = elements(repaintLimit)
+            const movers = elements(3)
+
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { borderRadius: ["0px", "10px"] },
+                    { duration: 1, ease: "linear" }
+                )
+            }
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+            }
+            await nextFrame()
+            await nextFrame()
+            await wait(50)
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(0)
+            }
+            expect(readX(movers[0].style.transform)).toBeGreaterThan(0)
+        })
+
+        it("elements that only move stay on the compositor while a few others repaint", async () => {
+            const painters = elements(repaintLimit - 1)
+            const movers = elements(3)
+
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { borderRadius: ["0px", "10px"] },
+                    { duration: 1, ease: "linear" }
+                )
+            }
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+            }
+            await untilRunning(movers[0], 500)
+            await wait(50)
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(1)
+            }
+        })
+
+        it("elements that only move go back to the compositor when the others stop repainting", async () => {
+            const painters = elements(repaintLimit)
+            const movers = elements(3)
+
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 2 })
+            }
+            await untilRunning(movers[0], 500)
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { borderRadius: ["0px", "10px"] },
+                    { duration: 0.1 }
+                )
+            }
+            await wait(50)
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(0)
+            }
+
+            await wait(200)
+            await nextFrame()
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(1)
+            }
+        })
+
         it("move back to the compositor when the elements stop repainting", async () => {
             const boxes = elements(repaintLimit)
 
