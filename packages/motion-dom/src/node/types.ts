@@ -13,6 +13,7 @@ import type {
 import { PanInfo } from "../gestures/pan/types"
 import type { PinchProps } from "../gestures/pinch"
 import type { PressOptions } from "../gestures/press/types"
+import type { MotionScope } from "../scope"
 import type { MotionValue } from "../value"
 
 export interface EventInfo {
@@ -412,15 +413,35 @@ export interface MotionNodePanHandlers {
     onPanEnd?(event: PointerEvent, info: PanInfo): void
 }
 
+/**
+ * A function-form `whileHover`, `whileTap` or `whileFocus`. It runs when
+ * the gesture starts, in a `scopeMotion()` scope rooted at the element,
+ * so selectors resolve within it. It receives the element and the scope.
+ *
+ * Each value it animates returns when the gesture ends: on a motion
+ * component, to the value its own props give it, otherwise to the value
+ * it had before the first gesture animated it. A returned function is
+ * called when the gesture ends.
+ *
+ * ```jsx
+ * <motion.li whileHover={() => {
+ *     animate(".icon", { rotate: 90 })
+ *     animate(".label", { x: 10 }, { delay: 0.1 })
+ * }} />
+ * ```
+ */
+export type GestureCallback = (element: Element, scope: MotionScope) => unknown
+
 export interface MotionNodeHoverHandlers {
     /**
-     * Properties or variant label to animate to while the hover gesture is recognised.
+     * Properties or variant label to animate to while the hover gesture is recognised,
+     * or a function that animates the element and its children (see {@link GestureCallback}).
      *
      * ```jsx
      * <motion.div whileHover={{ scale: 1.2 }} />
      * ```
      */
-    whileHover?: VariantLabels | TargetAndTransition
+    whileHover?: VariantLabels | TargetAndTransition | GestureCallback
 
     /**
      * Callback function that fires when pointer starts hovering over the component.
@@ -530,12 +551,13 @@ export interface MotionNodeTapHandlers {
 
     /**
      * Properties or variant label to animate to while the component is pressed.
+     * Or a function, as with `whileHover` (see {@link GestureCallback}).
      *
      * ```jsx
      * <motion.div whileTap={{ scale: 0.8 }} />
      * ```
      */
-    whileTap?: VariantLabels | TargetAndTransition
+    whileTap?: VariantLabels | TargetAndTransition | GestureCallback
 
     /**
      * If `true`, the tap gesture will attach its start listener to window.
@@ -578,12 +600,13 @@ export interface TapHandlers extends MotionNodeTapHandlers {}
 export interface MotionNodeFocusHandlers {
     /**
      * Properties or variant label to animate to while the focus gesture is recognised.
+     * Or a function, as with `whileHover` (see {@link GestureCallback}).
      *
      * ```jsx
      * <motion.input whileFocus={{ scale: 1.2 }} />
      * ```
      */
-    whileFocus?: VariantLabels | TargetAndTransition
+    whileFocus?: VariantLabels | TargetAndTransition | GestureCallback
 }
 
 /**

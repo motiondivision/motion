@@ -1,4 +1,9 @@
-import { Feature, addDomEvent } from "motion-dom"
+import {
+    Feature,
+    addDomEvent,
+    setGestureActive,
+    stopGestureFunctions,
+} from "motion-dom"
 import { pipe } from "motion-utils"
 
 export class FocusGesture extends Feature<Element> {
@@ -21,20 +26,21 @@ export class FocusGesture extends Feature<Element> {
 
         if (!isFocusVisible || !this.node.animationState) return
 
-        this.node.animationState.setActive("whileFocus", true)
+        setGestureActive(this.node, "whileFocus", true)
         this.isActive = true
     }
 
     onBlur() {
         if (!this.isActive || !this.node.animationState) return
-        this.node.animationState.setActive("whileFocus", false)
+        setGestureActive(this.node, "whileFocus", false)
         this.isActive = false
     }
 
     mount() {
         this.unmount = pipe(
             addDomEvent(this.node.current!, "focus", () => this.onFocus()),
-            addDomEvent(this.node.current!, "blur", () => this.onBlur())
+            addDomEvent(this.node.current!, "blur", () => this.onBlur()),
+            () => stopGestureFunctions(this.node)
         ) as VoidFunction
     }
 

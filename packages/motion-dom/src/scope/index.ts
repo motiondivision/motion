@@ -1,6 +1,8 @@
 import { removeItem } from "motion-utils"
 import { releaseElement } from "../animation/animate/element"
+import type { EffectKeyframes } from "../animation/animate/effects"
 import type { AnimationOptions } from "../animation/types"
+import type { MotionNode } from "../node/MotionNode"
 import { ElementOrSelector, resolveElements } from "../utils/resolve-elements"
 import { activeScope, ActiveScope, addToScope } from "./active"
 import { toMediaQuery } from "./media"
@@ -23,6 +25,15 @@ export interface ScopeOptions {
      * scope is cancelled and setup runs again.
      */
     matchMedia?: MediaConditions
+
+    /**
+     * Called before an element in this scope is animated, with its node
+     * and keyframes. Used by function-form gesture props to record the
+     * values they later return.
+     *
+     * @internal
+     */
+    onAnimate?: (node: MotionNode, keyframes: EffectKeyframes) => void
 }
 
 export type ScopeState = "active" | "stopped" | "cancelled"
@@ -111,7 +122,7 @@ export function scopeMotion(...args: [any?, any?, any?]): MotionScope {
         typeof args[0] === "function" ? undefined : args.shift()
     const [setup, options = {}] = args as [ScopeSetup?, ScopeOptions?]
 
-    const { transition, matchMedia } = options
+    const { transition, matchMedia, onAnimate } = options
     const queries: [string, MediaQueryList][] = []
     const styles = new Map<Element, string | null>()
     let cleanups: VoidFunction[] = []
@@ -131,9 +142,10 @@ export function scopeMotion(...args: [any?, any?, any?]): MotionScope {
                     ? active.bind(result)
                     : result
             }) as typeof callback,
-        track(element) {
+        track(element, node, keyframes) {
             styles.has(element) ||
                 styles.set(element, element.getAttribute("style"))
+            node && onAnimate?.(node, keyframes!)
         },
     }
 

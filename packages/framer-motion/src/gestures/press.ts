@@ -1,9 +1,11 @@
 import {
     Feature,
     press,
+    stopGestureFunctions,
     type PointerEventOptions,
     type VisualElement,
 } from "motion-dom"
+import { pipe } from "motion-utils"
 import { handleGestureEvent } from "./hover"
 
 function handlePressEvent(
@@ -32,24 +34,27 @@ export class PressGesture extends Feature<Element> {
 
         this.update()
 
-        this.unmount = press(
-            current,
-            (_element, startEvent) => {
-                handlePressEvent(this.node, startEvent, "Start")
+        this.unmount = pipe(
+            press(
+                current,
+                (_element, startEvent) => {
+                    handlePressEvent(this.node, startEvent, "Start")
 
-                return {
-                    onComplete: (endEvent, { success }) =>
-                        handlePressEvent(
-                            this.node,
-                            endEvent,
-                            success ? "" : "Cancel"
-                        ),
-                    onRepeat: () =>
-                        handlePressEvent(this.node, startEvent, "", true),
-                }
-            },
-            this.options
-        )
+                    return {
+                        onComplete: (endEvent, { success }) =>
+                            handlePressEvent(
+                                this.node,
+                                endEvent,
+                                success ? "" : "Cancel"
+                            ),
+                        onRepeat: () =>
+                            handlePressEvent(this.node, startEvent, "", true),
+                    }
+                },
+                this.options
+            ),
+            () => stopGestureFunctions(this.node)
+        ) as VoidFunction
     }
 
     update() {

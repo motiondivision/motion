@@ -87,7 +87,7 @@ export function animateElement(
     node: MotionNode = getElementNode(element),
     animationRef?: MultiValueRef
 ): AnimationPlaybackControlsWithThen[] {
-    activeScope.current?.track(element)
+    activeScope.current?.track(element, node, keyframes)
 
     return animateValues(
         (key) => node.getValue(key, null),

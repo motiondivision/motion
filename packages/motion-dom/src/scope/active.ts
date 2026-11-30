@@ -1,4 +1,6 @@
+import type { EffectKeyframes } from "../animation/animate/effects"
 import type { AnimationOptions } from "../animation/types"
+import type { MotionNode } from "../node/MotionNode"
 
 /**
  * The scope that `animate()`, `scroll()`, `inView()`, gestures and
@@ -10,7 +12,11 @@ export interface ActiveScope {
     transition?: AnimationOptions
     add(cleanup: VoidFunction): VoidFunction
     bind<F extends (...args: any[]) => any>(callback: F): F
-    track(element: Element): void
+    track(
+        element: Element,
+        node?: MotionNode,
+        keyframes?: EffectKeyframes
+    ): void
 }
 
 export const activeScope: { current?: ActiveScope } = {}
