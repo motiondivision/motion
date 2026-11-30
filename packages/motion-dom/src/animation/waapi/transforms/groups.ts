@@ -134,12 +134,15 @@ const probe = () => {
     setTimeout(probe, probeDelay)
 }
 
-/**
- * A long frame makes the split less exact, so other scripts have to be a
- * quarter of a frame of the display, and of the frame's own work.
- */
 const isBlocked = (by: number) =>
-    average > interval * by && others > Math.max(interval, work) / 4
+    average > interval * by &&
+    others > interval / 4 &&
+    /**
+     * Only if the main thread could render every frame without the other
+     * scripts. If its own work is over a frame, the compositor's is
+     * heavier still, and the styles that repaint all but stop.
+     */
+    work < interval
 
 /**
  * Whether transforms are on the compositor because the main thread is
