@@ -109,12 +109,28 @@ export const getTransformRender = (
 
                 const { transformTemplate } = node.getProps()
 
-                style.transform = buildTransform(
+                const transform = buildTransform(
                     latestValues,
                     transformTemplate ? {} : noTemplateTransforms,
                     transformTemplate,
                     order
                 )
+
+                /**
+                 * Passing through its defaults mid-animation, a transform
+                 * is kept, as none would stop the element being a
+                 * containing block, and starting again changes layout
+                 * each time. Once it ends, none is written.
+                 */
+                style.transform =
+                    transform === "none" &&
+                    style.transform &&
+                    style.transform !== "none" &&
+                    keys.some((k) =>
+                        (node as MotionNode).values?.get(k)?.isAnimating()
+                    )
+                        ? "translateX(0px)"
+                        : transform
 
                 if (isSVG) {
                     style.transformOrigin ||= "50% 50%"

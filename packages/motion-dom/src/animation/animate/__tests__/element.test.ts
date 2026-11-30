@@ -701,4 +701,43 @@ describe("a value that's read from the DOM at its target", () => {
 
         element.remove()
     })
+    it("keeps a transform while it animates through its defaults", async () => {
+        const element = document.createElement("div")
+        document.body.appendChild(element)
+
+        /**
+         * From a transform to none and back, the element would stop
+         * being a containing block and start again, which changes layout.
+         */
+        const animation = animateElement(
+            element,
+            { x: [100, 0, 0, 100] },
+            { duration: 0.3, times: [0, 1 / 3, 2 / 3, 1], ease: "linear" }
+        )
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        await nextFrame()
+        expect(element.style.transform).not.toBe("none")
+        expect(element.style.transform).not.toBe("")
+
+        await Promise.all(animation)
+        expect(element.style.transform).toBe("translateX(100px)")
+
+        element.remove()
+    })
+
+    it("writes none once it ends at its defaults", async () => {
+        const element = document.createElement("div")
+        document.body.appendChild(element)
+
+        const animation = animateElement(
+            element,
+            { x: [100, 0] },
+            { duration: 0.1, ease: "linear" }
+        )
+        await Promise.all(animation)
+        await nextFrame()
+        expect(element.style.transform).toBe("none")
+
+        element.remove()
+    })
 })
