@@ -1532,11 +1532,28 @@ describe("independent transform acceleration", () => {
              * the frame it builds.
              */
             expect(running(element)).toHaveLength(0)
-            expect(element.style.transform).not.toBe("")
-            expect(element.style.transform).not.toBe("none")
+            expect(element.style.translate).toBe("0px")
 
             await Promise.all(animation)
             expect(element.style.transform).toBe("translateX(100px)")
+            expect(element.style.translate).toBe("")
+        })
+
+        it("leave a translate that's already set while waiting", async () => {
+            const element = document.createElement("div")
+            element.style.translate = "10px"
+
+            const animation = animateElement(
+                element,
+                { x: [0, 0, 100] },
+                { duration: 0.4, times: [0, 0.5, 1], ease: "linear" }
+            )
+            await nextFrame()
+            await nextFrame()
+            expect(element.style.translate).toBe("10px")
+
+            await Promise.all(animation)
+            expect(element.style.translate).toBe("10px")
         })
 
         it("are built when played after a pause while waiting to start", async () => {
@@ -1595,8 +1612,8 @@ describe("independent transform acceleration", () => {
             // rebuild or write.
             expect(sync).not.toHaveBeenCalled()
             expect(created(element)).toHaveLength(0)
-            // It holds a transform at rest while it waits.
-            expect(element.style.transform).toBe("translateX(0px)")
+            // It holds a translate at rest while it waits.
+            expect(element.style.translate).toBe("0px")
 
             // It's built shortly before it starts, later by the pause.
             await wait(350 - pausedAt * 1000 - (performance.now() - playedAt))

@@ -542,14 +542,27 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * containing block now, with the rest of a stagger or sequence. As a
      * transform from none changes layout, each one that started from none
      * would otherwise run layout again on the frame it builds. A 2D
-     * transform at rest doesn't make a compositor layer.
+     * translate at rest doesn't make a compositor layer, and as its own
+     * property it costs less style each frame than an inline transform.
      */
     let held: string | undefined
     const holdTransform = () => {
-        const { transform } = (element as HTMLElement).style
-        if (!transform || transform === "none") {
-            setStyle(element, "transform", (held = "translateX(0px)"))
+        const { style } = element as HTMLElement
+        if (
+            buildAt !== undefined &&
+            (!style.transform || style.transform === "none") &&
+            !style.translate
+        ) {
+            style.translate = held = "0px"
         }
+    }
+    /**
+     * Once it's built, the animation keeps the containing block.
+     */
+    const release = () => {
+        const { style } = element as HTMLElement
+        held && style.translate === held && (style.translate = "")
+        held = undefined
     }
 
     /**
@@ -562,6 +575,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         shouldCommit && commit()
         clearTimeout(wakeTimer)
         buildAt = undefined
+        release()
         if (native) {
             native.onfinish = native.oncancel = null
             native.cancel()
@@ -618,13 +632,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
         options: KeyframeAnimationOptions
     ) => {
         const animation = createStyleAnimation(element, keyframes, options)
-        /**
-         * The animation keeps the containing block now, so the hold goes,
-         * as an inline transform makes each frame's style cost more.
-         */
-        if (held && (element as HTMLElement).style.transform === held) {
-            setStyle(element, "transform", (held = ""))
-        }
         /**
          * Something else cancelled it, so carry on on the main thread.
          */
