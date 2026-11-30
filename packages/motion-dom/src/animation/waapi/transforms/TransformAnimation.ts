@@ -882,7 +882,13 @@ function createGroup(owner: TransformOwner): TransformGroup {
                  * once. Its motion values hold where it starts, for the
                  * renderer to write.
                  */
-                const wait = start - now - buildAhead
+                /**
+                 * Build in batches, so a stagger changes layout once per batch
+                 * rather than once per frame.
+                 */
+                const wait =
+                    Math.floor((start - buildAhead) / buildAhead) * buildAhead -
+                    now
                 if (wait > 0) {
                     tracks.forEach((track) => track.sync())
                     sleep((buildAt = wait))
