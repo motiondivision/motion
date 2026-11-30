@@ -28,6 +28,7 @@ import {
     joinGroup,
     TransformGroup,
 } from "./waapi/transforms/TransformAnimation"
+import { holdTransforms, setCompositorLayer } from "./waapi/transforms/groups"
 
 /**
  * One value of a MultiValueAnimation. It's the value's animation (what the motion value
@@ -64,6 +65,12 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * read or interrupted.
      */
     native?: Animation
+
+    /**
+     * What it was pooled with, so a `transform` that moved to the main
+     * thread can be pooled again.
+     */
+    pooled?: [Element, [KeyframeAnimationOptions, string[] | undefined]]
 
     /**
      * On WAAPI, following a native scroll timeline.
@@ -169,6 +176,29 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
             !this.isDone &&
             group.tracks.has(this)
         )
+    }
+
+    /**
+     * A `transform` moves from WAAPI to the main thread, while too many
+     * elements repaint.
+     */
+    demote() {
+        const { parent } = this
+        if (!this.native) return
+        release(parent, this)
+        this.generator || initTrack(this)
+        parent.state === "running" && parent.driver?.start()
+    }
+
+    /**
+     * And back, from where the clock has it.
+     */
+    schedule() {
+        const { parent, pooled } = this
+        if (this.native || this.isDone || this.isStopped || !pooled) return
+        try {
+            syncNative(parent, playPooled(this, ...pooled))
+        } catch {}
     }
 
     /**
@@ -517,25 +547,27 @@ export class MultiValueAnimation
     pool(
         track: ValueTrack,
         element: Element,
-        [timing, easing]: [KeyframeAnimationOptions, string[] | undefined]
+        timing: [KeyframeAnimationOptions, string[] | undefined]
     ) {
-        const { name, keyframes, times, delay } = track.options
-        const frames: PropertyIndexedKeyframes = { [name!]: keyframes as any }
-        if (times) frames.offset = times
-        if (easing) frames.easing = easing
+        /**
+         * A `transform` makes a layer, as a group of transforms does, so
+         * it follows the same rule while too many elements repaint.
+         */
+        if (track.name === "transform") {
+            track.pooled = [element, timing]
+            if (holdTransforms(track)) return track.init()
+        }
 
-        const native = animateStyle(element, frames, { ...timing, delay })
+        const native = playPooled(track, element, timing)
 
         /**
          * Its generator is only made if it's read or interrupted.
          */
-        const { duration, iterations } = timing as any
+        const { duration, iterations } = timing[0] as any
         track.calculatedDuration = track.resolvedDuration = duration
         track.totalDuration = duration * iterations
-        track.native = native
         track.isReady = true
         track.resolver = undefined
-        watch(native, track)
         this.onTrackReady(track)
         syncNative(this, native)
     }
@@ -810,6 +842,24 @@ function fire(
 /**
  * Start a WAAPI animation from the animation's start time and state.
  */
+/**
+ * Make the WAAPI animation of a track.
+ */
+function playPooled(
+    track: ValueTrack,
+    element: Element,
+    [timing, easing]: [KeyframeAnimationOptions, string[] | undefined]
+) {
+    const { name, keyframes, times, delay } = track.options
+    const frames: PropertyIndexedKeyframes = { [name!]: keyframes as any }
+    if (times) frames.offset = times
+    if (easing) frames.easing = easing
+
+    const native = animateStyle(element, frames, { ...timing, delay })
+    watch((track.native = native), track)
+    return native
+}
+
 function syncNative(anim: MultiValueAnimation, native: Animation) {
     if (anim.isCancelled) return native.cancel()
     if (anim.startTime === null) return
@@ -1147,6 +1197,9 @@ const commit = (track: ValueTrack, value: AnyResolvedKeyframe) => {
  * references (#4034), so it's left pointing at nothing.
  */
 export function watch(native: Animation, track?: ValueTrack) {
+    const watched: ValueTrack | undefined = (native as any).track
+    watched?.pooled && setCompositorLayer(watched, false)
+    track?.pooled && setCompositorLayer(track, true)
     ;(native as any).track = track
     native.onfinish = track ? onNativeFinish : null
 }

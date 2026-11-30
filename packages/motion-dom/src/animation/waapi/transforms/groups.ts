@@ -1,4 +1,4 @@
-import { frame } from "../../../frameloop"
+import { frame, frameData } from "../../../frameloop"
 import type { MotionValue } from "../../../value"
 
 /**
@@ -38,14 +38,20 @@ export const transformGroups = new WeakMap<object, TransformGroupHooks>()
 export const repaintHook: { mark?: typeof markRepaint } = {}
 
 /**
- * The elements with a WAAPI animation from their group, and so a
- * compositor layer, and how many. Layout animations share their layer
- * budget with these.
+ * What runs a transform on the compositor: an element's group, or the
+ * animation of a `transform` set directly. It can move to the main thread
+ * and back.
  */
-const accelerated = new Set<object>()
+export type Layer = Pick<TransformGroupHooks, "demote" | "schedule">
+
+/**
+ * Those running on the compositor now, and how many. Layout animations
+ * share their layer budget with these.
+ */
+const accelerated = new Set<Layer>()
 export let compositorLayers = 0
-export const setCompositorLayer = (element: object, isLayer: boolean) => {
-    isLayer ? accelerated.add(element) : accelerated.delete(element)
+export const setCompositorLayer = (layer: Layer, isLayer: boolean) => {
+    isLayer ? accelerated.add(layer) : accelerated.delete(layer)
     compositorLayers = accelerated.size
 }
 
@@ -84,17 +90,126 @@ export const isRepainting = (element: object) =>
     (isOver(repainted) && repainted.has(element))
 
 /**
- * The elements with transforms held on the main thread while too many
- * elements repaint.
+ * The transforms held on the main thread while too many elements repaint.
  */
-const held = new Set<object>()
+const held = new Set<Layer>()
+
+const hold = (layer: Layer) => {
+    held.add(layer)
+    layer.demote(true)
+}
 
 /**
- * Whether an element's transforms should stay on the main thread because
- * too many elements repaint. It's told when they stop.
+ * Held transforms are only smoother than the compositor's while the main
+ * thread gets to render them. So while too many elements repaint, the
+ * time between frames is compared with the shortest it has been, which is
+ * about a frame of the display, and the time the main thread was busy
+ * between frames is split in three: Motion's frame, the browser rendering
+ * it (a message posted from a frame is read once it has rendered), and
+ * the rest, which is other scripts. A timer that keeps being set finds
+ * the total, from how late it runs.
+ *
+ * If frames are long and other scripts are part of why, transforms are
+ * smoother on the compositor. If only rendering is slow, they stay: the
+ * main thread still renders elements that repaint together faster than
+ * the compositor does apart.
  */
-export const holdTransforms = (element: object) =>
-    isHeavy() && !!held.add(element)
+let interval = 1000 / 60
+let average = interval
+let others = 0
+let work = 0
+let lastTime = 0
+let frameEnd = 0
+let workTime = 0
+let busyTime = 0
+let probeTime = 0
+let port: MessagePort | undefined
+
+const probeDelay = 4
+const probe = () => {
+    if (!lastTime) return (probeTime = 0)
+    const now = performance.now()
+    busyTime += Math.max(now - probeTime - probeDelay - 1, 0)
+    probeTime = now
+    setTimeout(probe, probeDelay)
+}
+
+/**
+ * A long frame makes the split less exact, so other scripts have to be a
+ * quarter of a frame of the display, and of the frame's own work.
+ */
+const isBlocked = (by: number) =>
+    average > interval * by && others > Math.max(interval, work) / 4
+
+/**
+ * Whether transforms are on the compositor because the main thread is
+ * blocked, and how many frames it has to be free for before they return
+ * to it. That doubles each time they do, so work that comes and goes
+ * can't move them back and forth every second.
+ */
+let isAway = false
+let wait = 0
+let calm = 0
+let calmFrames = 30
+
+const move = (away: boolean) => {
+    isAway = away
+    wait = 12
+    calm = 0
+    if (away) {
+        held.forEach((layer) => layer.schedule(true))
+        held.clear()
+    } else {
+        accelerated.forEach(hold)
+    }
+}
+
+const judge = () => {
+    const { timestamp } = frameData
+
+    if (lastTime) {
+        average += (Math.min(timestamp - lastTime, 100) - average) * 0.1
+        others += (Math.max(busyTime - workTime, 0) - others) * 0.1
+        work += (workTime - work) * 0.1
+        interval = Math.max(4, Math.min(interval, average))
+    }
+    lastTime = timestamp
+    busyTime = 0
+
+    /**
+     * Until the message is read, the frame's work is only Motion's.
+     */
+    workTime = (frameEnd = performance.now()) - timestamp
+    if (!port && typeof MessageChannel !== "undefined") {
+        const channel = new MessageChannel()
+        port = channel.port2
+        channel.port1.onmessage = () =>
+            (workTime += performance.now() - frameEnd)
+    }
+    if (!probeTime) {
+        probeTime = frameEnd
+        setTimeout(probe, probeDelay)
+    }
+    port?.postMessage(0)
+
+    if (wait && --wait) return
+
+    if (!isAway) {
+        isBlocked(1.25) && move(true)
+    } else if (isBlocked(1.1)) {
+        calm = 0
+    } else if (++calm >= calmFrames) {
+        calmFrames *= 2
+        move(false)
+    }
+}
+
+/**
+ * Whether a transform should stay on the main thread because too many
+ * elements repaint. It's told when they stop.
+ */
+export const holdTransforms = (layer: Layer) =>
+    isHeavy() && !isAway && !!held.add(layer)
 
 const nextFrame = () => {
     repainted = repainting
@@ -116,12 +231,17 @@ const nextFrame = () => {
      * Transforms held on the main thread move back to the compositor when
      * the elements no longer repaint, or are no longer too many.
      */
-    if (held.size && !isHeavy()) {
-        held.forEach((element) => transformGroups.get(element)?.schedule(true))
-        held.clear()
+    if (isHeavy()) {
+        judge()
+    } else {
+        move(true)
+        isAway = false
+        wait = lastTime = others = work = 0
+        average = interval
+        calmFrames = 30
     }
 
-    repainted.size && frame.postRender(nextFrame)
+    repainted.size ? frame.postRender(nextFrame) : (lastTime = 0)
 }
 
 /**
@@ -136,9 +256,5 @@ export const markRepaint = (element: object, value?: MotionValue) => {
     repainting.size || frame.postRender(nextFrame)
     repainting.set(element, value)
 
-    repainting.size === repaintLimit &&
-        accelerated.forEach((layer) => {
-            held.add(layer)
-            transformGroups.get(layer)!.demote(true)
-        })
+    repainting.size === repaintLimit && !isAway && accelerated.forEach(hold)
 }

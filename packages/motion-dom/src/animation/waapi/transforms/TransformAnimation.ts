@@ -552,7 +552,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             native.onfinish = native.oncancel = null
             native.cancel()
             native = scrollAnimation = undefined
-            setCompositorLayer(element, false)
+            setCompositorLayer(group, false)
         }
     }
 
@@ -608,7 +608,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * Something else cancelled it, so carry on on the main thread.
          */
         animation.oncancel = () => native === animation && demote()
-        native || setCompositorLayer(element, true)
+        native || setCompositorLayer(group, true)
         return (native = animation)
     }
 
@@ -1126,7 +1126,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * While too many elements repaint every frame, it stays on the
          * main thread.
          */
-        if (holdTransforms(element)) return demote(true)
+        if (holdTransforms(group)) return demote(true)
 
         let timeline: TimelineWithFallback | undefined | false = false
         for (const track of tracks) {

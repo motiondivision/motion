@@ -1,7 +1,7 @@
 import { animateElement } from "../../../animate/element"
 import { ValueTrack } from "../../../MultiValueAnimation"
 import { repaintLimit } from "../groups"
-import { frame } from "../../../../frameloop"
+import { cancelFrame, frame } from "../../../../frameloop"
 import { time } from "../../../../frameloop/sync-time"
 import { styleEffect } from "../../../../effects/style"
 import { motionValue } from "../../../../value"
@@ -2310,6 +2310,194 @@ describe("independent transform acceleration", () => {
                     )
                 ).toHaveLength(0)
             }
+        })
+
+        describe("with transform animated directly", () => {
+            const move = { transform: ["translateX(0px)", "translateX(100px)"] }
+
+            it("runs on the main thread for many elements", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 1, ease: "linear" }
+                    )
+                }
+                await nextFrame()
+                await nextFrame()
+                const first = boxes[0].style.transform
+                await wait(50)
+                await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                expect(readX(boxes[0].style.transform)).toBeGreaterThan(
+                    readX(first)
+                )
+            })
+
+            it("stays on the compositor for a few elements", async () => {
+                const boxes = elements(repaintLimit - 1)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 1, ease: "linear" }
+                    )
+                }
+                await wait(50)
+                await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("moves to the main thread when many elements start to repaint, and back when they stop", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(element, move, { duration: 2, ease: "linear" })
+                }
+                await nextFrame()
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 0.1 }
+                    )
+                }
+                await wait(50)
+                await nextFrame()
+                const first = readX(boxes[0].style.transform)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                expect(first).toBeGreaterThan(0)
+
+                await wait(200)
+                await nextFrame()
+                await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+        })
+
+        describe("while the main thread is slow", () => {
+            /**
+             * Another script blocks the main thread for longer than a
+             * frame lasts, between Motion's frames.
+             */
+            let isBlocking = false
+            let timer: ReturnType<typeof setInterval>
+
+            beforeEach(() => {
+                isBlocking = true
+                timer = setInterval(() => {
+                    if (!isBlocking) return
+                    const end = performance.now() + 30
+                    while (performance.now() < end);
+                }, 1)
+            })
+
+            afterEach(() => clearInterval(timer))
+
+            const frames = async (count: number) => {
+                for (let i = 0; i < count; i++) await nextFrame()
+            }
+
+            it("move back to the compositor, which keeps them smooth", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 4, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("move a transform animated directly back to the compositor", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        {
+                            transform: ["translateX(0px)", "translateX(100px)"],
+                            borderRadius: ["0px", "10px"],
+                        },
+                        { duration: 4, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("stay on the main thread when their own frames are what's slow", async () => {
+                isBlocking = false
+                const slow = () => {
+                    const end = performance.now() + 30
+                    while (performance.now() < end);
+                }
+                frame.update(slow, true)
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 4, ease: "linear" }
+                    )
+                }
+                await frames(40)
+                cancelFrame(slow)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            })
+
+            it("return to the main thread once it has time again", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+                expect(transforms(boxes[0])).toHaveLength(1)
+
+                isBlocking = false
+                await frames(120)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            })
         })
 
         it("stay on the compositor with other composited values", async () => {
