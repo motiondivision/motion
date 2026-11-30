@@ -1,5 +1,6 @@
 import { animateElement } from "../../../animate/element"
 import { ValueTrack } from "../../../MultiValueAnimation"
+import * as groups from "../groups"
 import { repaintLimit } from "../groups"
 import { cancelFrame, frame } from "../../../../frameloop"
 import { time } from "../../../../frameloop/sync-time"
@@ -2355,6 +2356,41 @@ describe("independent transform acceleration", () => {
                 for (const element of boxes) {
                     expect(transforms(element)).toHaveLength(1)
                 }
+            })
+
+            it("counts as a compositor layer, for the layout layer budget, while WAAPI runs it", async () => {
+                const before = groups.compositorLayers
+                const boxes = elements(3)
+
+                for (const element of boxes) {
+                    animateBox(element, move, { duration: 0.2, ease: "linear" })
+                }
+                await nextFrame()
+                expect(groups.compositorLayers).toBe(before + 3)
+
+                started[0].stop()
+                expect(groups.compositorLayers).toBe(before + 2)
+
+                await wait(300)
+                await nextFrame()
+                expect(groups.compositorLayers).toBe(before)
+            })
+
+            it("doesn't count while it's held on the main thread", async () => {
+                const before = groups.compositorLayers
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 1, ease: "linear" }
+                    )
+                }
+                await nextFrame()
+                await nextFrame()
+
+                expect(groups.compositorLayers).toBe(before)
             })
 
             it("moves to the main thread when many elements start to repaint, and back when they stop", async () => {
