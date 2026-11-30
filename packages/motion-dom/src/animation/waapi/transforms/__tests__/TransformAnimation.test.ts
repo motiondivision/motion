@@ -1634,14 +1634,18 @@ describe("independent transform acceleration", () => {
         it("stop waiting to start when stopped", async () => {
             const element = document.createElement("div")
 
+            /**
+             * Builds are batched up to one build-ahead early, so start
+             * far enough out that none can be due before the stop.
+             */
             const animation = animateElement(
                 element,
                 { x: [0, 0, 100] },
-                { duration: 0.4, times: [0, 0.5, 1], ease: "linear" }
+                { duration: 1, times: [0, 0.5, 1], ease: "linear" }
             )
             await nextFrame()
             animation.forEach((a) => a.stop())
-            await wait(300)
+            await wait(600)
             await nextFrame()
 
             expect(created(element)).toHaveLength(0)
