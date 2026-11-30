@@ -65,6 +65,14 @@ export const setCompositorLayer = (element: object, isLayer: boolean) => {
 export const repaintLimit = 6
 
 /**
+ * While too many elements repaint, up to this many elements that don't
+ * repaint keep their transforms on the compositor, and the rest move to
+ * the main thread. A few layers moving over the elements that repaint
+ * cost little; it's a layer for every element that does.
+ */
+export const heldLayerCap = 50
+
+/**
  * Elements that repainted in the last frame, and so far in this one, each
  * with the value that repainted it, if that's known.
  */
@@ -93,8 +101,17 @@ const held = new Set<object>()
  * Whether an element's transforms should stay on the main thread because
  * too many elements repaint. It's told when they stop.
  */
-export const holdTransforms = (element: object) =>
-    isHeavy() && !!held.add(element)
+export const holdTransforms = (element: object) => {
+    if (!isHeavy()) return false
+    if (
+        !isRepainting(element) &&
+        (accelerated.has(element) || accelerated.size < heldLayerCap)
+    ) {
+        return false
+    }
+    held.add(element)
+    return true
+}
 
 const nextFrame = () => {
     repainted = repainting
@@ -136,9 +153,15 @@ export const markRepaint = (element: object, value?: MotionValue) => {
     repainting.size || frame.postRender(nextFrame)
     repainting.set(element, value)
 
-    repainting.size === repaintLimit &&
+    if (repainting.size === repaintLimit) {
+        let kept = 0
         accelerated.forEach((layer) => {
+            if (!isRepainting(layer) && kept < heldLayerCap) {
+                kept++
+                return
+            }
             held.add(layer)
             transformGroups.get(layer)!.demote(true)
         })
+    }
 }

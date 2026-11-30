@@ -1,6 +1,7 @@
 import { animateElement } from "../../../animate/element"
 import { ValueTrack } from "../../../MultiValueAnimation"
-import { repaintLimit } from "../groups"
+import * as groups from "../groups"
+import { heldLayerCap, repaintLimit } from "../groups"
 import { frame } from "../../../../frameloop"
 import { time } from "../../../../frameloop/sync-time"
 import { styleEffect } from "../../../../effects/style"
@@ -2099,9 +2100,9 @@ describe("independent transform acceleration", () => {
             }
         })
 
-        it("elements that only move run on the main thread while many others move and repaint", async () => {
+        it("elements that only move, past the layer cap, run on the main thread while many others move and repaint", async () => {
             const painters = elements(repaintLimit)
-            const movers = elements(3)
+            const movers = elements(heldLayerCap + 3)
 
             for (const element of movers) {
                 animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
@@ -2116,7 +2117,8 @@ describe("independent transform acceleration", () => {
             }
             await nextFrame()
             await nextFrame()
-            const first = movers[0].style.transform
+            const heldMover = movers[movers.length - 1]
+            const first = heldMover.style.transform
             await wait(50)
             await nextFrame()
 
@@ -2125,17 +2127,23 @@ describe("independent transform acceleration", () => {
              * browser give that element a layer too, so each is rastered
              * on its own again.
              */
-            for (const element of movers) {
-                expect(transforms(element)).toHaveLength(0)
-            }
-            expect(readX(movers[0].style.transform)).toBeGreaterThan(
+            /**
+             * Up to the cap, elements that don't repaint keep their layers.
+             * The cap counts every layer on the page, and other tests can
+             * leave some running, so only the totals are fixed.
+             */
+            const kept = movers.filter((element) => transforms(element).length)
+            expect(kept.length).toBeGreaterThan(0)
+            expect(kept.length).toBeLessThanOrEqual(movers.length - 3)
+            expect(groups.compositorLayers).toBeLessThanOrEqual(heldLayerCap)
+            expect(readX(heldMover.style.transform)).toBeGreaterThan(
                 readX(first)
             )
         })
 
-        it("elements that only move run on the main thread while many others only repaint", async () => {
+        it("elements that only move, past the layer cap, run on the main thread while many others only repaint", async () => {
             const painters = elements(repaintLimit)
-            const movers = elements(3)
+            const movers = elements(heldLayerCap + 3)
 
             for (const element of painters) {
                 animateBox(
@@ -2152,10 +2160,16 @@ describe("independent transform acceleration", () => {
             await wait(50)
             await nextFrame()
 
-            for (const element of movers) {
-                expect(transforms(element)).toHaveLength(0)
-            }
-            expect(readX(movers[0].style.transform)).toBeGreaterThan(0)
+            /**
+             * Up to the cap, elements that don't repaint keep their layers.
+             * The cap counts every layer on the page, and other tests can
+             * leave some running, so only the totals are fixed.
+             */
+            const kept = movers.filter((element) => transforms(element).length)
+            expect(kept.length).toBeGreaterThan(0)
+            expect(kept.length).toBeLessThanOrEqual(movers.length - 3)
+            expect(groups.compositorLayers).toBeLessThanOrEqual(heldLayerCap)
+            expect(readX(movers.find((element) => !transforms(element).length)!.style.transform)).toBeGreaterThan(0)
         })
 
         it("elements that only move stay on the compositor while a few others repaint", async () => {
@@ -2181,9 +2195,9 @@ describe("independent transform acceleration", () => {
             }
         })
 
-        it("elements that only move go back to the compositor when the others stop repainting", async () => {
+        it("elements that only move, past the layer cap, go back to the compositor when the others stop repainting", async () => {
             const painters = elements(repaintLimit)
-            const movers = elements(3)
+            const movers = elements(heldLayerCap + 3)
 
             for (const element of movers) {
                 animateBox(element, { x: [0, 100] }, { duration: 2 })
@@ -2199,13 +2213,23 @@ describe("independent transform acceleration", () => {
             await wait(50)
             await nextFrame()
 
-            for (const element of movers) {
-                expect(transforms(element)).toHaveLength(0)
-            }
+            /**
+             * Up to the cap, elements that don't repaint keep their layers.
+             * The cap counts every layer on the page, and other tests can
+             * leave some running, so only the totals are fixed.
+             */
+            const kept = movers.filter((element) => transforms(element).length)
+            expect(kept.length).toBeGreaterThan(0)
+            expect(kept.length).toBeLessThanOrEqual(movers.length - 3)
+            expect(groups.compositorLayers).toBeLessThanOrEqual(heldLayerCap)
 
-            await wait(200)
-            await nextFrame()
-            await nextFrame()
+            /**
+             * Many elements rebuild, so allow up to a second on a busy
+             * test machine.
+             */
+            const back = () =>
+                movers.every((element) => transforms(element).length === 1)
+            for (let t = 0; t < 1000 && !back(); t += 20) await wait(20)
 
             for (const element of movers) {
                 expect(transforms(element)).toHaveLength(1)
