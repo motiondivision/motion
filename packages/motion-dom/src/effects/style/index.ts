@@ -83,6 +83,8 @@ export const getTransformRender = (
          * without binding it, so it visits them all.
          */
         const keys: string[] = []
+        const isAnimating = (key: string) =>
+            (node as MotionNode).values?.get(key)?.isAnimating()
         const order = node.scheduleRender ? undefined : keys
         const { style } = element
 
@@ -126,9 +128,7 @@ export const getTransformRender = (
                     transform === "none" &&
                     style.transform &&
                     style.transform !== "none" &&
-                    keys.some((k) =>
-                        (node as MotionNode).values?.get(k)?.isAnimating()
-                    )
+                    keys.some(isAnimating)
                         ? "translateX(0px)"
                         : transform
 
