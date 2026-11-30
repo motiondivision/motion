@@ -538,34 +538,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     /**
-     * Hold a transform while it waits to build, so the element becomes a
-     * containing block now, with the rest of a stagger or sequence. As a
-     * transform from none changes layout, each one that started from none
-     * would otherwise run layout again on the frame it builds. A 2D
-     * translate at rest doesn't make a compositor layer, and as its own
-     * property it costs less style each frame than an inline transform.
-     */
-    let held: string | undefined
-    const holdTransform = () => {
-        const { style } = element as HTMLElement
-        if (
-            buildAt !== undefined &&
-            (!style.transform || style.transform === "none") &&
-            !style.translate
-        ) {
-            style.translate = held = "0px"
-        }
-    }
-    /**
-     * Once it's built, the animation keeps the containing block.
-     */
-    const release = () => {
-        const { style } = element as HTMLElement
-        held && style.translate === held && (style.translate = "")
-        held = undefined
-    }
-
-    /**
      * Cancel the WAAPI animation and remove its handlers, as WebKit never
      * collects an animation once it has run, nor anything its handlers
      * reference (#4034). By default the transform is committed first. The
@@ -575,7 +547,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
         shouldCommit && commit()
         clearTimeout(wakeTimer)
         buildAt = undefined
-        release()
         if (native) {
             native.onfinish = native.oncancel = null
             native.cancel()
@@ -914,7 +885,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 const wait = start - now - buildAhead
                 if (wait > 0) {
                     tracks.forEach((track) => track.sync())
-                    frame.render(holdTransform)
                     sleep((buildAt = wait))
                     return true
                 }
