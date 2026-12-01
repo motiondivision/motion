@@ -137,11 +137,11 @@ const probe = () => {
 }
 
 /**
- * With up to this many layers, a compositor keeps transforms at the
- * display's rate whatever repaints, and no script can block it. So only
- * more than this holds transforms on the main thread. A phone's
- * compositor draws fewer than a computer's, and past `max` not at the
- * display's rate at all.
+ * With up to this many elements repainting, a compositor keeps transforms
+ * at the display's rate, and no script can block it. So only more than
+ * this holds transforms on the main thread. A phone's compositor draws
+ * fewer than a computer's, and past `max` not at the display's rate at
+ * all.
  */
 export const layerLimits = { computer: 1000, touch: 100, max: 500 }
 
@@ -150,13 +150,14 @@ const isTouch = () =>
     typeof matchMedia !== "undefined" &&
     (touch ||= matchMedia("(pointer:coarse)")).matches
 
-const isOver = (limit: number) => held.size + accelerated.size > limit
+const isOver = (limit: number) =>
+    Math.max(repainting.size, repainted.size) > limit
 
 const isOverLimit = () =>
     isOver(isTouch() ? layerLimits.touch : layerLimits.computer)
 
 /**
- * The more layers a phone's compositor has to draw, the longer other
+ * The more of them a phone's compositor has to draw, the longer other
  * scripts have to block the main thread before it's the faster of the
  * two: past `max` more than a frame, and past twice that it never is.
  */

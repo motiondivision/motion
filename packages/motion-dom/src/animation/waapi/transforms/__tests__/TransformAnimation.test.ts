@@ -2627,6 +2627,33 @@ describe("independent transform acceleration", () => {
                 }
             })
 
+            it("elements that only move stay on the compositor while few enough others repaint", async () => {
+                isBlocking = false
+                groups.layerLimits.touch = touchLimit
+                const painters = elements(repaintLimit)
+                const movers = elements(touchLimit + 1)
+
+                for (const element of painters) {
+                    animateBox(
+                        element,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                for (const element of movers) {
+                    animateBox(
+                        element,
+                        { x: [0, 100] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+                groups.layerLimits.touch = 0
+
+                expect(transforms(movers[0])).toHaveLength(1)
+                expect(transforms(movers[movers.length - 1])).toHaveLength(1)
+            })
+
             it("run on the main thread on a computer past the compositor limit", async () => {
                 isBlocking = false
                 expect(await overLimit(false)).toEqual([0, 0])
