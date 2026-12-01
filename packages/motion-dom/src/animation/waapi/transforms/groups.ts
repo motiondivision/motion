@@ -125,6 +125,12 @@ let busyTime = 0
 let probeTime = 0
 let port: MessagePort | undefined
 
+/**
+ * Requested after a frame, so it's the last callback of the next: any
+ * that run after Motion's are other scripts, not rendering.
+ */
+const endFrame = () => (frameEnd = performance.now())
+
 const probeDelay = 4
 const probe = () => {
     if (!lastTime) return (probeTime = 0)
@@ -187,8 +193,10 @@ const judge = () => {
     if (!port && typeof MessageChannel !== "undefined") {
         const channel = new MessageChannel()
         port = channel.port2
-        channel.port1.onmessage = () =>
-            (workTime += performance.now() - frameEnd)
+        channel.port1.onmessage = () => {
+            workTime += performance.now() - frameEnd
+            requestAnimationFrame(endFrame)
+        }
     }
     if (!probeTime) {
         probeTime = frameEnd
