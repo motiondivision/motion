@@ -2358,8 +2358,22 @@ describe("independent transform acceleration", () => {
                 }
             })
 
+            /**
+             * Layers of earlier tests' animations end a few frames after
+             * they're stopped.
+             */
+            const settledLayers = async () => {
+                let count = -1
+                for (let same = 0; same < 6; same++) {
+                    await nextFrame()
+                    if (count !== groups.compositorLayers) same = 0
+                    count = groups.compositorLayers
+                }
+                return count
+            }
+
             it("counts as a compositor layer, for the layout layer budget, while WAAPI runs it", async () => {
-                const before = groups.compositorLayers
+                const before = await settledLayers()
                 const boxes = elements(3)
 
                 for (const element of boxes) {
@@ -2377,7 +2391,7 @@ describe("independent transform acceleration", () => {
             })
 
             it("doesn't count while it's held on the main thread", async () => {
-                const before = groups.compositorLayers
+                const before = await settledLayers()
                 const boxes = elements(repaintLimit)
 
                 for (const element of boxes) {
@@ -2390,7 +2404,10 @@ describe("independent transform acceleration", () => {
                 await nextFrame()
                 await nextFrame()
 
-                expect(groups.compositorLayers).toBe(before)
+                /**
+                 * Other tests' layers are held too, so there may be fewer.
+                 */
+                expect(groups.compositorLayers).toBeLessThanOrEqual(before)
             })
 
             it("moves to the main thread when many elements start to repaint, and back when they stop", async () => {
@@ -2512,6 +2529,26 @@ describe("independent transform acceleration", () => {
                 for (const element of boxes) {
                     expect(transforms(element)).toHaveLength(0)
                 }
+            })
+
+            it("stay on the main thread when more elements than the compositor limit move", async () => {
+                const boxes = elements(groups.compositorLimit + 1)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                /**
+                 * A phone can't draw this many layers at the display's
+                 * rate, blocked main thread or not.
+                 */
+                expect(transforms(boxes[0])).toHaveLength(0)
+                expect(transforms(boxes[boxes.length - 1])).toHaveLength(0)
             })
 
             it("return to the main thread once it has time again", async () => {

@@ -134,15 +134,16 @@ const probe = () => {
     setTimeout(probe, probeDelay)
 }
 
+/**
+ * A phone can't draw more layers than this at the display's rate, so past
+ * it transforms stay on the main thread even when it's blocked.
+ */
+export const compositorLimit = 500
+
 const isBlocked = (by: number) =>
     average > interval * by &&
-    others > interval / 4 &&
-    /**
-     * Only if the main thread could render every frame without the other
-     * scripts. If its own work is over a frame, the compositor's is
-     * heavier still, and the styles that repaint all but stop.
-     */
-    work < interval
+    others > Math.max(interval, work) / 4 &&
+    held.size + accelerated.size <= compositorLimit
 
 /**
  * Whether transforms are on the compositor because the main thread is
