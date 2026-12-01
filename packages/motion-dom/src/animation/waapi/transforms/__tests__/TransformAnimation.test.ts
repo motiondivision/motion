@@ -257,12 +257,18 @@ const xAt = ({ keyframes, options }: MockAnimation, ms: number) => {
 
 describe("independent transform acceleration", () => {
     /**
-     * A touch device, unless a test says otherwise: only there do few
-     * repainting elements hold transforms on the main thread.
+     * A touch device with no layers to spare, unless a test says
+     * otherwise: only then do few repainting elements hold transforms on
+     * the main thread.
      */
     const media = { matches: true }
+    const { touch: touchLimit } = groups.layerLimits
     beforeAll(() => {
         window.matchMedia = (() => media) as any
+        groups.layerLimits.touch = 0
+    })
+    afterAll(() => {
+        groups.layerLimits.touch = touchLimit
     })
     afterEach(() => {
         media.matches = true
@@ -2545,7 +2551,7 @@ describe("independent transform acceleration", () => {
 
             const overLimit = async (isTouch: boolean) => {
                 media.matches = isTouch
-                const boxes = elements(groups.compositorLimit + 1)
+                const boxes = elements(groups.layerLimits.computer + 1)
 
                 for (const element of boxes) {
                     animateBox(
@@ -2586,6 +2592,26 @@ describe("independent transform acceleration", () => {
                     )
                 }
                 await frames(40)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("stay on the compositor on a touch device with few enough elements", async () => {
+                isBlocking = false
+                groups.layerLimits.touch = touchLimit
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+                groups.layerLimits.touch = 0
 
                 for (const element of boxes) {
                     expect(transforms(element)).toHaveLength(1)

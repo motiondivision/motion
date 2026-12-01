@@ -78,16 +78,16 @@ type Repaints = Map<object, MotionValue | undefined>
 let repainted: Repaints = new Map()
 let repainting: Repaints = new Map()
 
-const isOver = (elements: Repaints) => elements.size >= repaintLimit
+const isMany = (elements: Repaints) => elements.size >= repaintLimit
 
-const isHeavy = () => isOver(repainting) || isOver(repainted)
+const isHeavy = () => isMany(repainting) || isMany(repainted)
 
 /**
  * Whether an element is one of too many repainting elements.
  */
 export const isRepainting = (element: object) =>
-    (isOver(repainting) && repainting.has(element)) ||
-    (isOver(repainted) && repainted.has(element))
+    (isMany(repainting) && repainting.has(element)) ||
+    (isMany(repainted) && repainted.has(element))
 
 /**
  * The transforms held on the main thread while too many elements repaint.
@@ -137,26 +137,29 @@ const probe = () => {
 }
 
 /**
- * With up to this many layers, a computer's compositor keeps transforms
- * at the display's rate whatever repaints, and no script can block it.
- * So only more than this, or a touch device, holds transforms on the main
- * thread. A phone can't draw more than this at the display's rate at all,
- * so past it a touch device's transforms stay on the main thread even
- * when it's blocked.
+ * With up to this many layers, a compositor keeps transforms at the
+ * display's rate whatever repaints, and no script can block it. So only
+ * more than this holds transforms on the main thread. A phone's
+ * compositor draws fewer than a computer's, and more than a computer's
+ * limit not at the display's rate at all, so past that a touch device's
+ * transforms stay on the main thread even when it's blocked.
  */
-export const compositorLimit = 500
+export const layerLimits = { computer: 500, touch: 100 }
 
 let touch: MediaQueryList | undefined
 const isTouch = () =>
     typeof matchMedia !== "undefined" &&
     (touch ||= matchMedia("(pointer:coarse)")).matches
 
-const isOverLimit = () => held.size + accelerated.size > compositorLimit
+const isOver = (limit: number) => held.size + accelerated.size > limit
+
+const isOverLimit = () =>
+    isOver(isTouch() ? layerLimits.touch : layerLimits.computer)
 
 const isBlocked = (by: number) =>
     average > interval * by &&
     others > Math.max(interval, work) / 4 &&
-    !(isOverLimit() && isTouch())
+    !(isOver(layerLimits.computer) && isTouch())
 
 /**
  * Whether transforms are on the compositor because the main thread is
@@ -217,7 +220,7 @@ const judge = () => {
         isBlocked(1.25)
             ? move(true)
             : accelerated.size &&
-              (isOverLimit() || isTouch()) &&
+              isOverLimit() &&
               accelerated.forEach(holdLayer)
     } else if (isBlocked(1.1)) {
         calm = 0
@@ -232,7 +235,7 @@ const judge = () => {
  * elements repaint. It's told when they stop.
  */
 export const holdTransforms = (layer: Layer) =>
-    isHeavy() && !isAway && (isOverLimit() || isTouch()) && !!held.add(layer)
+    isHeavy() && !isAway && isOverLimit() && !!held.add(layer)
 
 const holdLayer = (layer: Layer) => holdTransforms(layer) && layer.demote(true)
 
