@@ -35,6 +35,18 @@
             "import": "./dist/es/client.mjs",
             "default": "./dist/cjs/client.js"
         },
+        "./async": {
+            "types": "./dist/async.d.ts",
+            "require": "./dist/cjs/async.js",
+            "import": "./dist/es/async.mjs",
+            "default": "./dist/cjs/async.js"
+        },
+        "./async-client": {
+            "types": "./dist/async-client.d.ts",
+            "require": "./dist/cjs/async-client.js",
+            "import": "./dist/es/async-client.mjs",
+            "default": "./dist/cjs/async-client.js"
+        },
         "./m": {
             "types": "./dist/m.d.ts",
             "require": "./dist/cjs/m.js",
@@ -136,7 +148,7 @@
         },
         {
             "path": "./dist/size-rollup-m.js",
-            "maxSize": "5.2 kB"
+            "maxSize": "5.25 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-animation.js",
@@ -144,7 +156,7 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-max.js",
-            "maxSize": "47.2 kB"
+            "maxSize": "47.25 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-drag.js",

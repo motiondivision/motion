@@ -122,7 +122,7 @@ const cjs = Object.assign({}, config, {
      * from the `/m` subpath because each CJS bundle would have its own
      * `createContext()` instance. See issue #3091.
      */
-    input: ["lib/index.js", "lib/client.js", "lib/m.js"],
+    input: ["lib/index.js", "lib/client.js", "lib/m.js", "lib/async.js", "lib/async-client.js"],
     output: {
         entryFileNames: `[name].js`,
         dir: "dist/cjs",
@@ -152,7 +152,7 @@ const cjsDomMini = Object.assign({}, cjs, { input : "lib/dom-mini.js" })
 const cjsRemix = Object.assign({}, cjs, { input : "lib/remix.js" })
 
 export const es = Object.assign({}, config, {
-    input: ["lib/index.js", "lib/mini.js", "lib/debug.js", "lib/dom.js", "lib/dom-mini.js", "lib/client.js", "lib/m.js","lib/projection.js", "lib/animate-view.js", "lib/remix.js"],
+    input: ["lib/index.js", "lib/mini.js", "lib/debug.js", "lib/dom.js", "lib/dom-mini.js", "lib/client.js", "lib/m.js", "lib/async.js", "lib/async-client.js","lib/projection.js", "lib/animate-view.js", "lib/remix.js"],
     output: {
         entryFileNames: "[name].mjs",
         format: "es",
@@ -192,6 +192,8 @@ const debugTypes = createTypes("types/debug.d.ts", "dist/debug.d.ts")
 const animateTypes = createTypes("types/dom.d.ts", "dist/dom.d.ts")
 const animateMiniTypes = createTypes("types/dom-mini.d.ts", "dist/dom-mini.d.ts")
 const mTypes = createTypes("types/m.d.ts", "dist/m.d.ts")
+const asyncClientTypes = createTypes("types/async-client.d.ts", "dist/async-client.d.ts")
+const asyncTypes = createTypes("types/async.d.ts", "dist/async.d.ts")
 const projectionTypes = createTypes("types/projection.d.ts", "dist/projection.d.ts")
 const remixTypes = createTypes("types/remix.d.ts", "dist/remix.d.ts")
 
@@ -214,6 +216,8 @@ export default [
     clientTypes,
     debugTypes,
     mTypes,
+    asyncClientTypes,
+    asyncTypes,
     miniTypes,
     animateTypes,
     animateMiniTypes,
