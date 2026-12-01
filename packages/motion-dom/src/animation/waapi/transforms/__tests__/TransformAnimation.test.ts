@@ -272,6 +272,7 @@ describe("independent transform acceleration", () => {
     })
     afterEach(() => {
         media.matches = true
+        groups.layerLimits.touch = 0
     })
 
     it("composes every transform on an element into one WAAPI animation", async () => {
@@ -2425,7 +2426,88 @@ describe("independent transform acceleration", () => {
                 /**
                  * Other tests' layers are held too, so there may be fewer.
                  */
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
                 expect(groups.compositorLayers).toBeLessThanOrEqual(before)
+            })
+
+            const held = async () => {
+                const boxes = elements(repaintLimit)
+                const tracks = boxes.map((element) =>
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 10, ease: "linear" }
+                    )
+                )
+                await nextFrame()
+                await nextFrame()
+                await nextFrame()
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                return { boxes, tracks }
+            }
+
+            it("stays stopped when its animation was stopped on the main thread", async () => {
+                const { boxes, tracks } = await held()
+
+                for (const [track] of tracks) (track as any).parent.stop()
+                for (let i = 0; i < 4; i++) await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            })
+
+            it("leaves no layer when its animation was cancelled on the main thread", async () => {
+                const before = await settledLayers()
+                const { boxes, tracks } = await held()
+
+                for (const [track] of tracks) (track as any).parent.cancel()
+                for (let i = 0; i < 4; i++) await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                expect(await settledLayers()).toBe(before)
+            })
+
+            it("returns to the compositor at the speed set on the main thread", async () => {
+                const { boxes, tracks } = await held()
+
+                for (const [track] of tracks) (track as any).parent.speed = 2
+                for (const track of tracks.flat()) {
+                    ;(track as any).name === "borderRadius" && track.stop()
+                }
+                for (let i = 0; i < 4; i++) await nextFrame()
+
+                for (const element of boxes) {
+                    const [waapi] = transforms(element)
+                    expect(waapi.playbackRate).toBe(2)
+                }
+            })
+
+            it("returns to the compositor when fewer elements than the limit still repaint", async () => {
+                groups.layerLimits.touch = repaintLimit + 1
+                const [mover] = elements(1)
+                animateBox(mover, move, { duration: 10, ease: "linear" })
+                const painters = elements(repaintLimit + 2).map((element) =>
+                    animateBox(
+                        element,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 10, ease: "linear" }
+                    )
+                )
+                for (let i = 0; i < 4; i++) await nextFrame()
+                expect(transforms(mover)).toHaveLength(0)
+
+                painters[0][0].stop()
+                painters[1][0].stop()
+                for (let i = 0; i < 6; i++) await nextFrame()
+
+                expect(transforms(mover)).toHaveLength(1)
             })
 
             it("moves to the main thread when many elements start to repaint, and back when they stop", async () => {

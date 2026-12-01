@@ -38,8 +38,6 @@ import { generateLinearEasing } from "../utils/linear"
 import { supportsLinearEasing } from "../../../utils/supports/linear-easing"
 import {
     holdTransforms,
-    markRepaint,
-    repaintHook,
     setCompositorLayer,
     TransformGroupHooks,
     transformGroups,
@@ -1278,7 +1276,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     transformGroups.set(element, group)
-    repaintHook.mark = markRepaint
 
     return group
 }

@@ -32,8 +32,8 @@ export interface TransformGroupHooks {
 export const transformGroups = new WeakMap<object, TransformGroupHooks>()
 
 /**
- * Set to markRepaint when the first group is made, so a renderer can count
- * repaints without importing the frame loop.
+ * Set to markRepaint when the first transform could be held, so a
+ * renderer can count repaints without importing the frame loop.
  */
 export const repaintHook: { mark?: typeof markRepaint } = {}
 
@@ -59,14 +59,8 @@ export const setCompositorLayer = (layer: Layer, isLayer: boolean) => {
  * An element repainted every frame by a style animating on the main thread
  * is rastered again every frame. With a compositor layer for its
  * transforms, each element is rastered on its own; without, they're
- * rastered together. Up to this many, the layers cost about the same and
- * keep transforms smooth while the main thread is busy. From here they
- * cost more, so transforms move to the main thread until the elements stop
- * repainting.
- *
- * That's every transform, not only those of the elements that repaint. A
- * layer that moves over an element makes the browser give that element a
- * layer too, so one that repaints is rastered on its own again.
+ * rastered together. From this many, a layout animation gives one that
+ * repaints no layer of its own.
  */
 export const repaintLimit = 6
 
@@ -93,7 +87,6 @@ export const isRepainting = (element: object) =>
  * The transforms held on the main thread while too many elements repaint.
  */
 const held = new Set<Layer>()
-
 
 /**
  * Held transforms are only smoother than the compositor's while the main
@@ -129,8 +122,13 @@ const endFrame = () => (frameEnd = performance.now())
 
 const probeDelay = 4
 const probe = () => {
-    if (!lastTime) return (probeTime = 0)
     const now = performance.now()
+
+    /**
+     * Frames stop in a hidden tab, and timers run late there whatever
+     * the main thread does.
+     */
+    if (!lastTime || now - frameEnd > 500) return (probeTime = 0)
     busyTime += Math.max(now - probeTime - probeDelay - 1, 0)
     probeTime = now
     setTimeout(probe, probeDelay)
@@ -142,6 +140,10 @@ const probe = () => {
  * this holds transforms on the main thread. A phone's compositor draws
  * fewer than a computer's, and past `max` not at the display's rate at
  * all.
+ *
+ * That's every transform, not only those of the elements that repaint. A
+ * layer that moves over an element makes the browser give that element a
+ * layer too, so one that repaints is rastered on its own again.
  */
 export const layerLimits = { computer: 2000, touch: 100, max: 500 }
 
@@ -181,12 +183,14 @@ let wait = 0
 let calm = 0
 let calmFrames = 30
 
+const release = (layer: Layer) => layer.schedule(true)
+
 const move = (away: boolean) => {
     isAway = away
     wait = 12
     calm = 0
     if (away) {
-        held.forEach((layer) => layer.schedule(true))
+        held.forEach(release)
         held.clear()
     } else {
         accelerated.forEach(holdLayer)
@@ -196,7 +200,10 @@ const move = (away: boolean) => {
 const judge = () => {
     const { timestamp } = frameData
 
-    if (lastTime) {
+    /**
+     * A frame long after the last is the first since the tab was hidden.
+     */
+    if (lastTime && timestamp - lastTime < 500) {
         average += (Math.min(timestamp - lastTime, 100) - average) * 0.1
         others += (Math.max(busyTime - workTime, 0) - others) * 0.1
         work += (workTime - work) * 0.1
@@ -209,7 +216,11 @@ const judge = () => {
      * Until the message is read, the frame's work is only Motion's.
      */
     workTime = (frameEnd = performance.now()) - timestamp
-    if (!port && typeof MessageChannel !== "undefined") {
+    if (
+        !port &&
+        typeof MessageChannel !== "undefined" &&
+        typeof requestAnimationFrame !== "undefined"
+    ) {
         const channel = new MessageChannel()
         port = channel.port2
         channel.port1.onmessage = () => {
@@ -226,11 +237,7 @@ const judge = () => {
     if (wait && --wait) return
 
     if (!isAway) {
-        isBlocked(1.25)
-            ? move(true)
-            : accelerated.size &&
-              isOverLimit() &&
-              accelerated.forEach(holdLayer)
+        isBlocked(1.25) ? move(true) : accelerated.forEach(holdLayer)
     } else if (isBlocked(1.1)) {
         calm = 0
     } else if (++calm >= calmFrames) {
@@ -244,7 +251,11 @@ const judge = () => {
  * elements repaint. It's told when they stop.
  */
 export const holdTransforms = (layer: Layer) =>
-    isHeavy() && !isAway && isOverLimit() && !!held.add(layer)
+    !!(repaintHook.mark = markRepaint) &&
+    isHeavy() &&
+    !isAway &&
+    isOverLimit() &&
+    !!held.add(layer)
 
 const holdLayer = (layer: Layer) => holdTransforms(layer) && layer.demote(true)
 
@@ -266,15 +277,16 @@ const nextFrame = () => {
 
     /**
      * Transforms held on the main thread move back to the compositor when
-     * the elements no longer repaint, or are no longer too many.
+     * the elements no longer repaint, or are no longer too many. Nothing
+     * is measured until they are again.
      */
-    if (isHeavy()) {
+    if (isHeavy() && isOverLimit()) {
         judge()
     } else {
         move(true)
         isAway = false
         wait = lastTime = others = work = 0
-        average = interval
+        average = interval = 1000 / 60
         calmFrames = 30
     }
 
@@ -292,6 +304,4 @@ export const markRepaint = (element: object, value?: MotionValue) => {
 
     repainting.size || frame.postRender(nextFrame)
     repainting.set(element, value)
-
-    repainting.size === repaintLimit && accelerated.forEach(holdLayer)
 }

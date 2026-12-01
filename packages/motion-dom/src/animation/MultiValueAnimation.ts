@@ -195,9 +195,19 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      */
     schedule() {
         const { parent, pooled } = this
-        if (this.native || this.isDone || this.isStopped || !pooled) return
+        if (
+            this.native ||
+            this.isDone ||
+            this.isStopped ||
+            parent.isStopped ||
+            parent.isCancelled ||
+            !pooled
+        )
+            return
         try {
-            syncNative(parent, playPooled(this, ...pooled))
+            const native = playPooled(this, ...pooled)
+            native.playbackRate = parent.playbackSpeed
+            syncNative(parent, native)
         } catch {}
     }
 
@@ -553,7 +563,7 @@ export class MultiValueAnimation
          * A `transform` makes a layer, as a group of transforms does, so
          * it follows the same rule while too many elements repaint.
          */
-        if (track.name === "transform") {
+        if (track.name === "transform" && !timing[0].pseudoElement) {
             track.pooled = [element, timing]
             if (holdTransforms(track)) return track.init()
         }
@@ -840,9 +850,6 @@ function fire(
 }
 
 /**
- * Start a WAAPI animation from the animation's start time and state.
- */
-/**
  * Make the WAAPI animation of a track.
  */
 function playPooled(
@@ -860,6 +867,9 @@ function playPooled(
     return native
 }
 
+/**
+ * Start a WAAPI animation from the animation's start time and state.
+ */
 function syncNative(anim: MultiValueAnimation, native: Animation) {
     if (anim.isCancelled) return native.cancel()
     if (anim.startTime === null) return
