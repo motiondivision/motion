@@ -155,15 +155,17 @@ const isBlocked = (by: number) =>
         !matchMedia("(pointer:coarse)").matches)
 
 /**
- * Whether transforms are on the compositor because the main thread is
- * blocked, and how many frames it has to be free for before they return
- * to it. That doubles each time they do, so work that comes and goes
- * can't move them back and forth every second.
+ * Transforms start on the compositor, where no script can block them,
+ * and move to the main thread only once it's had this long free. That
+ * doubles each time they do, so work that comes and goes can't move
+ * them back and forth every second.
  */
-let isAway = false
+export const proofTime = 250
+
+let isAway = true
 let wait = 0
 let calm = 0
-let calmFrames = 30
+let calmTime = proofTime
 
 const move = (away: boolean) => {
     isAway = away
@@ -179,6 +181,7 @@ const move = (away: boolean) => {
 
 const judge = () => {
     const { timestamp } = frameData
+    const delta = lastTime ? timestamp - lastTime : 0
 
     if (lastTime) {
         average += (Math.min(timestamp - lastTime, 100) - average) * 0.1
@@ -213,8 +216,8 @@ const judge = () => {
         isBlocked(1.25) && move(true)
     } else if (isBlocked(1.1)) {
         calm = 0
-    } else if (++calm >= calmFrames) {
-        calmFrames *= 2
+    } else if ((calm += delta) >= calmTime) {
+        calmTime *= 2
         move(false)
     }
 }
@@ -250,10 +253,9 @@ const nextFrame = () => {
         judge()
     } else {
         move(true)
-        isAway = false
         wait = lastTime = others = work = 0
         average = interval
-        calmFrames = 30
+        calmTime = proofTime
     }
 
     repainted.size ? frame.postRender(nextFrame) : (lastTime = 0)
@@ -270,6 +272,4 @@ export const markRepaint = (element: object, value?: MotionValue) => {
 
     repainting.size || frame.postRender(nextFrame)
     repainting.set(element, value)
-
-    repainting.size === repaintLimit && !isAway && accelerated.forEach(hold)
 }
