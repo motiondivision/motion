@@ -94,10 +94,6 @@ export const isRepainting = (element: object) =>
  */
 const held = new Set<Layer>()
 
-const hold = (layer: Layer) => {
-    held.add(layer)
-    layer.demote(true)
-}
 
 /**
  * Held transforms are only smoother than the compositor's while the main
@@ -141,18 +137,26 @@ const probe = () => {
 }
 
 /**
- * A phone can't draw more layers than this at the display's rate, so past
- * it a touch device's transforms stay on the main thread even when it's
- * blocked.
+ * With up to this many layers, a computer's compositor keeps transforms
+ * at the display's rate whatever repaints, and no script can block it.
+ * So only more than this, or a touch device, holds transforms on the main
+ * thread. A phone can't draw more than this at the display's rate at all,
+ * so past it a touch device's transforms stay on the main thread even
+ * when it's blocked.
  */
 export const compositorLimit = 500
+
+let touch: MediaQueryList | undefined
+const isTouch = () =>
+    typeof matchMedia !== "undefined" &&
+    (touch ||= matchMedia("(pointer:coarse)")).matches
+
+const isOverLimit = () => held.size + accelerated.size > compositorLimit
 
 const isBlocked = (by: number) =>
     average > interval * by &&
     others > Math.max(interval, work) / 4 &&
-    (held.size + accelerated.size <= compositorLimit ||
-        typeof matchMedia === "undefined" ||
-        !matchMedia("(pointer:coarse)").matches)
+    !(isOverLimit() && isTouch())
 
 /**
  * Whether transforms are on the compositor because the main thread is
@@ -173,7 +177,7 @@ const move = (away: boolean) => {
         held.forEach((layer) => layer.schedule(true))
         held.clear()
     } else {
-        accelerated.forEach(hold)
+        accelerated.forEach(holdLayer)
     }
 }
 
@@ -210,7 +214,11 @@ const judge = () => {
     if (wait && --wait) return
 
     if (!isAway) {
-        isBlocked(1.25) && move(true)
+        isBlocked(1.25)
+            ? move(true)
+            : accelerated.size &&
+              (isOverLimit() || isTouch()) &&
+              accelerated.forEach(holdLayer)
     } else if (isBlocked(1.1)) {
         calm = 0
     } else if (++calm >= calmFrames) {
@@ -224,7 +232,9 @@ const judge = () => {
  * elements repaint. It's told when they stop.
  */
 export const holdTransforms = (layer: Layer) =>
-    isHeavy() && !isAway && !!held.add(layer)
+    isHeavy() && !isAway && (isOverLimit() || isTouch()) && !!held.add(layer)
+
+const holdLayer = (layer: Layer) => holdTransforms(layer) && layer.demote(true)
 
 const nextFrame = () => {
     repainted = repainting
@@ -271,5 +281,5 @@ export const markRepaint = (element: object, value?: MotionValue) => {
     repainting.size || frame.postRender(nextFrame)
     repainting.set(element, value)
 
-    repainting.size === repaintLimit && !isAway && accelerated.forEach(hold)
+    repainting.size === repaintLimit && accelerated.forEach(holdLayer)
 }

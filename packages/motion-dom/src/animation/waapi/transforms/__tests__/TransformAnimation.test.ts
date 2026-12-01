@@ -256,6 +256,18 @@ const xAt = ({ keyframes, options }: MockAnimation, ms: number) => {
 }
 
 describe("independent transform acceleration", () => {
+    /**
+     * A touch device, unless a test says otherwise: only there do few
+     * repainting elements hold transforms on the main thread.
+     */
+    const media = { matches: true }
+    beforeAll(() => {
+        window.matchMedia = (() => media) as any
+    })
+    afterEach(() => {
+        media.matches = true
+    })
+
     it("composes every transform on an element into one WAAPI animation", async () => {
         const element = document.createElement("div")
 
@@ -2532,7 +2544,7 @@ describe("independent transform acceleration", () => {
             })
 
             const overLimit = async (isTouch: boolean) => {
-                window.matchMedia = (() => ({ matches: isTouch })) as any
+                media.matches = isTouch
                 const boxes = elements(groups.compositorLimit + 1)
 
                 for (const element of boxes) {
@@ -2543,7 +2555,6 @@ describe("independent transform acceleration", () => {
                     )
                 }
                 await frames(40)
-                delete (window as any).matchMedia
 
                 return [boxes[0], boxes[boxes.length - 1]].map(
                     (element) => transforms(element).length
@@ -2560,6 +2571,30 @@ describe("independent transform acceleration", () => {
                  * rate, blocked main thread or not.
                  */
                 expect(await overLimit(true)).toEqual([0, 0])
+            })
+
+            it("stay on the compositor on a computer with few enough elements", async () => {
+                isBlocking = false
+                media.matches = false
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("run on the main thread on a computer past the compositor limit", async () => {
+                isBlocking = false
+                expect(await overLimit(false)).toEqual([0, 0])
             })
 
             it("return to the main thread once it has time again", async () => {
