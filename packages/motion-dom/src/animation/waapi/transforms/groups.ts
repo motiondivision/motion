@@ -141,8 +141,7 @@ const probe = () => {
  * display's rate whatever repaints, and no script can block it. So only
  * more than this holds transforms on the main thread. A phone's
  * compositor draws fewer than a computer's, and past `max` not at the
- * display's rate at all, so there a touch device's transforms stay on
- * the main thread even when it's blocked.
+ * display's rate at all.
  */
 export const layerLimits = { computer: 1000, touch: 100, max: 500 }
 
@@ -156,10 +155,19 @@ const isOver = (limit: number) => held.size + accelerated.size > limit
 const isOverLimit = () =>
     isOver(isTouch() ? layerLimits.touch : layerLimits.computer)
 
+/**
+ * The more layers a phone's compositor has to draw, the longer other
+ * scripts have to block the main thread before it's the faster of the
+ * two: past `max` more than a frame, and past twice that it never is.
+ */
 const isBlocked = (by: number) =>
     average > interval * by &&
-    others > Math.max(interval, work) / 4 &&
-    !(isOver(layerLimits.max) && isTouch())
+    others >
+        (isOver(layerLimits.max) && isTouch()
+            ? isOver(layerLimits.max * 2)
+                ? Infinity
+                : interval
+            : Math.max(interval, work) / 4)
 
 /**
  * Whether transforms are on the compositor because the main thread is

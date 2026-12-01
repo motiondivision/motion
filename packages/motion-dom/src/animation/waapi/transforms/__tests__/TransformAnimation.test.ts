@@ -2549,9 +2549,12 @@ describe("independent transform acceleration", () => {
                 }
             })
 
-            const overLimit = async (isTouch: boolean) => {
+            const overLimit = async (
+                isTouch: boolean,
+                count = groups.layerLimits.computer + 1
+            ) => {
                 media.matches = isTouch
-                const boxes = elements(groups.layerLimits.computer + 1)
+                const boxes = elements(count)
 
                 for (const element of boxes) {
                     animateBox(
@@ -2577,6 +2580,12 @@ describe("independent transform acceleration", () => {
                  * rate, blocked main thread or not.
                  */
                 expect(await overLimit(true)).toEqual([0, 0])
+            })
+
+            it("move to the compositor on a touch device past its compositor's limit when blocked for longer than a frame", async () => {
+                expect(
+                    await overLimit(true, groups.layerLimits.max + 1)
+                ).toEqual([1, 1])
             })
 
             it("stay on the compositor on a computer with few enough elements", async () => {
