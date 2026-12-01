@@ -13,16 +13,27 @@ Undocumented APIs should be considered internal and may change without warning.
 
 ### Added
 
--   `motion`: Adaptive acceleration dynamically adjusts how values are animated and rendered for optimal framerates.
 -   `animateLayout`: First 100 projecting nodes receive `will-change`.
 -   `animateLayout`: Start-up and runtime performance improvements.
+-   `AnimatePresence`: Automatically applies `inert` attribute to exiting elements.
+-   `motion`: Adaptive acceleration dynamically adjusts how values are animated and rendered for optimal framerates.
+-   `motion`: Renders `opacity: 0` on mount as `0.001`.
 
 ### Fixed
 
--   `Reorder`: Drag missing a `pointermove` made during a handoff.
 -   `animate`: Paused independent transform animations correctly moved to main thread when transform animations are de-opted.
 -   `animate`: Run independent transforms on main thread when `onUpdate` is defined.
+-   `animate`: Improved timeline editing performance.
+-   `animate`: Skip renders during delay phase.
+-   `animateLayout`: 25% speed improvement for animations with `boxShadow` correction. At least 7% speed improvement for children of transformed elements.
+-   `inView`: Pooling `IntersectionObserver`, in line with `whileInView`.
+-   `m`: `drag` now 11kb cheaper when imported without layout animations via `domDrag` import.
 -   `mixComplex`: Ensure numbers in exponent notation are parsed correctly.
+-   Further improvements to tree-shakability.
+-   `motion`: 10% faster variant switching.
+-   `motion`: 90% faster re-rendering components with unchanged props.
+-   `Reorder`: Drag missing a `pointermove` made during a handoff.
+-   `scroll`: Container scroll polling stops when subscribers cleared.
 
 ## [14.14.0] 2026-11-13
 
