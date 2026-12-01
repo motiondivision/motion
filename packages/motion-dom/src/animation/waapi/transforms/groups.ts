@@ -156,9 +156,10 @@ const isBlocked = (by: number) =>
 
 /**
  * Transforms start on the compositor, where no script can block them,
- * and move to the main thread only once it's had this long free. That
- * doubles each time they do, so work that comes and goes can't move
- * them back and forth every second.
+ * and move to the main thread only once frames have been slow for this
+ * long because of rendering, not other scripts: only then is the
+ * compositor what limits them. That doubles each time they do, so work
+ * that comes and goes can't move them back and forth every second.
  */
 export const proofTime = 250
 
@@ -214,7 +215,7 @@ const judge = () => {
 
     if (!isAway) {
         isBlocked(1.25) && move(true)
-    } else if (isBlocked(1.1)) {
+    } else if (average < interval * 1.25 || isBlocked(1.1)) {
         calm = 0
     } else if ((calm += delta) >= calmTime) {
         calmTime *= 2
