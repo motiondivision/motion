@@ -2531,7 +2531,8 @@ describe("independent transform acceleration", () => {
                 }
             })
 
-            it("stay on the main thread when more elements than the compositor limit move", async () => {
+            const overLimit = async (isTouch: boolean) => {
+                window.matchMedia = (() => ({ matches: isTouch })) as any
                 const boxes = elements(groups.compositorLimit + 1)
 
                 for (const element of boxes) {
@@ -2542,13 +2543,23 @@ describe("independent transform acceleration", () => {
                     )
                 }
                 await frames(40)
+                delete (window as any).matchMedia
 
+                return [boxes[0], boxes[boxes.length - 1]].map(
+                    (element) => transforms(element).length
+                )
+            }
+
+            it("move to the compositor when more elements than the compositor limit move without touch", async () => {
+                expect(await overLimit(false)).toEqual([1, 1])
+            })
+
+            it("stay on the main thread when more elements than the compositor limit move on a touch device", async () => {
                 /**
                  * A phone can't draw this many layers at the display's
                  * rate, blocked main thread or not.
                  */
-                expect(transforms(boxes[0])).toHaveLength(0)
-                expect(transforms(boxes[boxes.length - 1])).toHaveLength(0)
+                expect(await overLimit(true)).toEqual([0, 0])
             })
 
             it("return to the main thread once it has time again", async () => {

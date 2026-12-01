@@ -142,14 +142,17 @@ const probe = () => {
 
 /**
  * A phone can't draw more layers than this at the display's rate, so past
- * it transforms stay on the main thread even when it's blocked.
+ * it a touch device's transforms stay on the main thread even when it's
+ * blocked.
  */
 export const compositorLimit = 500
 
 const isBlocked = (by: number) =>
     average > interval * by &&
     others > Math.max(interval, work) / 4 &&
-    held.size + accelerated.size <= compositorLimit
+    (held.size + accelerated.size <= compositorLimit ||
+        typeof matchMedia === "undefined" ||
+        !matchMedia("(pointer:coarse)").matches)
 
 /**
  * Whether transforms are on the compositor because the main thread is
