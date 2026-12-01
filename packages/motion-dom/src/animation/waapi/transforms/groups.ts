@@ -143,7 +143,7 @@ const probe = () => {
  * fewer than a computer's, and past `max` not at the display's rate at
  * all.
  */
-export const layerLimits = { computer: 1000, touch: 100, max: 500 }
+export const layerLimits = { computer: 2000, touch: 100, max: 500 }
 
 let touch: MediaQueryList | undefined
 const isTouch = () =>
