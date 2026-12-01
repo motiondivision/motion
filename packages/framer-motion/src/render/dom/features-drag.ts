@@ -1,22 +1,8 @@
 "use client"
 
-import { createDragMeasureNode, type VisualElement } from "motion-dom"
-import { DragGesture } from "../../gestures/drag"
-import { drag } from "../../motion/features/drag"
+import { dragMeasure } from "../../motion/features/drag-measure"
 import { FeatureBundle } from "../../motion/features/types"
-import type { MotionProps } from "../../motion/types"
 import { domAnimation } from "./features-animation"
-
-const DragProjectionNode = {
-    create(visualElement: VisualElement<HTMLElement>, props: MotionProps) {
-        if (!visualElement.projection && (props.drag || props.dragControls)) {
-            createDragMeasureNode(
-                visualElement,
-                visualElement.current || undefined
-            )
-        }
-    },
-}
 
 /**
  * Animations, gestures, pan and drag — without the layout projection
@@ -28,11 +14,5 @@ const DragProjectionNode = {
 export const domDrag: FeatureBundle = /* @__PURE__ */ Object.assign(
     {},
     domAnimation,
-    drag,
-    {
-        drag: {
-            Feature: DragGesture,
-            ProjectionNode: DragProjectionNode,
-        },
-    }
+    dragMeasure
 )

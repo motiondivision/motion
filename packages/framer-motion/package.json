@@ -144,7 +144,7 @@
     "bundlesize": [
         {
             "path": "./dist/size-rollup-motion.js",
-            "maxSize": "47.1 kB"
+            "maxSize": "47.15 kB"
         },
         {
             "path": "./dist/size-rollup-m.js",
@@ -164,7 +164,7 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-layout.js",
-            "maxSize": "43.3 kB"
+            "maxSize": "43.35 kB"
         },
         {
             "path": "./dist/size-rollup-animate.js",

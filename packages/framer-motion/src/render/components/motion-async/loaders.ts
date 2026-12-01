@@ -17,6 +17,8 @@ export const featureLoaders: FeatureLoaders = {
     drag: {
         keys: ["drag", "pan"],
         load: () =>
-            import("../../../motion/features/drag").then((m) => m.drag),
+            import("../../../motion/features/drag-measure").then(
+                (m) => m.dragMeasure
+            ),
     },
 }

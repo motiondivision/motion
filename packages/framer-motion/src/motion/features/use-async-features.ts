@@ -2,12 +2,13 @@
 
 import type { VisualElement } from "motion-dom"
 import { noop, warnOnce } from "motion-utils"
-import { useContext, useSyncExternalStore } from "react"
+import { useContext, useEffect } from "react"
 import { MotionContext, MotionContextProps } from "../../context/MotionContext"
 import { SwitchLayoutGroupContext } from "../../context/SwitchLayoutGroupContext"
 import { useConstant } from "../../utils/use-constant"
 import { MotionProps } from "../types"
 import { getInitializedFeatureDefinitions } from "./definitions"
+import { measurers } from "./layout/MeasureLayout"
 import { loadFeatures } from "./load-features"
 import { FeatureLoader, FeatureLoaders } from "./types"
 
@@ -15,14 +16,7 @@ interface Entry {
     context?: MotionContextProps
     parent?: MotionContextProps
     promotion?: any
-    version: number
-    /**
-     * How many features had arrived when this last rendered.
-     */
-    arrived?: number
-    onChange?: VoidFunction
-    subscribe: (onChange: VoidFunction) => VoidFunction
-    getVersion: () => number
+    mount: () => VoidFunction
 }
 
 /**
@@ -31,11 +25,6 @@ interface Entry {
  */
 const entries = new WeakMap<MotionContextProps, Entry>()
 const mounted = new Set<Entry>()
-
-/**
- * How many times a feature has arrived.
- */
-let arrived = 0
 
 /**
  * Give a component the projection node it would have made while rendering,
@@ -53,7 +42,14 @@ function ensureNode(
 ) {
     const entry = entries.get(context)
     const { visualElement } = context
-    if (!entry || !visualElement || visualElement.projection) return
+    const { projection } = visualElement || {}
+
+    /**
+     * A node that only measures, which a draggable element has before the
+     * layout feature arrives, is replaced by one that projects.
+     */
+    if (!entry || !visualElement || (projection && !projection.isMeasureOnly))
+        return
 
     entry.parent!.project?.(ProjectionNode, made)
 
@@ -65,12 +61,21 @@ function ensureNode(
     visualElement.current = made ? null : current
     ProjectionNode.create(visualElement, visualElement.props, entry.promotion)
     visualElement.current = current
-    made && made.push(visualElement)
+
+    if (visualElement.projection !== projection) {
+        made ? made.push(visualElement) : attachNode(visualElement)
+    }
 }
 
-const mountNode = (visualElement: VisualElement) =>
+/**
+ * Mount a node made for a mounted component, and set it up as the
+ * component's MeasureLayout would have when it mounted.
+ */
+const attachNode = (visualElement: VisualElement) => {
     visualElement.current &&
-    visualElement.projection!.mount(visualElement.current)
+        visualElement.projection!.mount(visualElement.current)
+    measurers.get(visualElement)?.attach()
+}
 
 /**
  * Give a component its node if the feature that makes them has arrived.
@@ -82,46 +87,34 @@ const project = ({ context }: Entry, made?: VisualElement[]) => {
 }
 
 /**
- * When a feature arrives, mounted components are given projection nodes
- * without rendering again. Only those whose props use the feature render,
- * to mount it.
+ * When a feature arrives, mounted components take it up without rendering
+ * again. Each is given its projection node, and the visual elements whose
+ * props use the feature mount it.
  */
 const notify = (keys: FeatureLoader["keys"]) => {
     const definitions = getInitializedFeatureDefinitions()
     const made: VisualElement[] = []
 
-    arrived++
     for (const entry of mounted) project(entry, made)
-    made.forEach(mountNode)
+    made.forEach(attachNode)
 
-    /**
-     * The props a component committed, not those of a render that React
-     * can still discard.
-     */
-    for (const entry of mounted) {
-        const { props } = entry.context!.visualElement!
-        if (keys.some((key) => definitions[key]?.isEnabled(props))) {
-            entry.version++
-            entry.onChange!()
-        }
+    for (const { context } of mounted) {
+        const visualElement = context!.visualElement!
+        keys.some((key) => definitions[key]?.isEnabled(visualElement.props)) &&
+            visualElement.updateFeatures()
     }
 }
 
 const createEntry = () => {
     const entry: Entry = {
-        version: 0,
-        getVersion: () => entry.version,
-        subscribe: (onChange) => {
-            entry.onChange = onChange
+        mount: () => {
             mounted.add(entry)
 
             /**
              * A feature that arrived between this component's render and
-             * now missed it. It's given its node, and React, which reads
-             * the version again once it has subscribed, renders it.
+             * now missed it.
              */
             project(entry)
-            if (entry.arrived !== arrived) entry.version++
 
             return () => mounted.delete(entry)
         },
@@ -177,7 +170,6 @@ export function useAsyncFeatures(
     const entry = useConstant(createEntry)
     entry.parent = useContext(MotionContext)
     entry.promotion = useContext(SwitchLayoutGroupContext)
-    entry.arrived = arrived
 
     /**
      * A change of variant labels makes a new context, which is given its
@@ -195,7 +187,7 @@ export function useAsyncFeatures(
     context.project ||= (ProjectionNode, made) =>
         ensureNode(context, ProjectionNode, made)
 
-    useSyncExternalStore(entry.subscribe, entry.getVersion, entry.getVersion)
+    useEffect(entry.mount, [])
 
     const definitions = getInitializedFeatureDefinitions()
 

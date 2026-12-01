@@ -5,7 +5,7 @@ import { featureLoaders } from "../../render/components/motion-async/loaders"
 import { motion } from "../../render/components/motion-async/proxy"
 
 /**
- * Let pending import()s resolve and the components render again.
+ * Let pending import()s resolve and the components take them up.
  */
 const settle = async () => {
     for (let i = 0; i < 5; i++) {
@@ -19,7 +19,7 @@ const projectionOf = (element: Element) =>
     visualElementStore.get(element)!.projection
 
 describe("the projection tree when layout is fetched", () => {
-    test("only components that use the feature render again", async () => {
+    test("no component renders again", async () => {
         const renders: Record<string, number> = {}
 
         /**
@@ -51,7 +51,7 @@ describe("the projection tree when layout is fetched", () => {
         expect(featureLoaders.layout.isLoaded).toBe(true)
         expect(renders.parent).toBe(mount.parent)
         expect(renders.plain).toBe(mount.plain)
-        expect(renders.child).toBeGreaterThan(mount.child)
+        expect(renders.child).toBe(mount.child)
 
         const parent = projectionOf(get("parent"))
         const plain = projectionOf(get("plain"))

@@ -10,7 +10,7 @@ import { expect, Page, test } from "@playwright/test"
  * The dev server marks the files Motion fetches itself, as a page that
  * imports all of Motion also loads them with the page.
  */
-const featureFile = /motion\/features\/(layout|drag)\.mjs\?lazy/
+const featureFile = /motion\/features\/(layout|drag-measure)\.mjs\?lazy/
 
 /**
  * Open a page with its feature files held until release() is called.
@@ -169,6 +169,60 @@ for (const strict of ["", "&strict"]) {
             expect(await read()).toEqual(expected)
             await page.waitForTimeout(500)
             expect(await read()).toEqual(expected)
+        })
+
+        test("no component renders when a feature arrives", async ({
+            page,
+        }) => {
+            const commits = () =>
+                page.evaluate(() => (window as any).commits as number)
+
+            for (const name of ["layout", "hidden", "constraints"]) {
+                const features = await open(page, `case=${name}` + strict)
+                const before = await commits()
+                await features.arrive()
+                expect(await commits()).toBe(before)
+            }
+        })
+
+        test("an element holds a dragged element within it, with only drag on the page", async ({
+            page,
+        }) => {
+            const features = await open(page, "case=constraints" + strict)
+            await features.arrive()
+
+            const before = await rect(page, "drag")
+            await page.mouse.move(before.x + 50, before.y + 50)
+            await page.mouse.down()
+            await page.mouse.move(before.x + 70, before.y + 70, { steps: 4 })
+            await page.mouse.move(before.x + 600, before.y + 600, { steps: 8 })
+            await page.mouse.up()
+            await page.waitForTimeout(100)
+
+            const area = await rect(page, "area")
+            const after = await rect(page, "drag")
+            expect(after.x).toBe(area.x + 200)
+            expect(after.y).toBe(area.y + 200)
+
+            /**
+             * The layout code arrives after the drag code, and gives the
+             * element a node that projects. Its constraints still hold.
+             */
+            const layout = page.waitForResponse(/features\/layout\.mjs\?lazy/)
+            await page.click("#add-layout")
+            await layout
+            await page.waitForTimeout(200)
+
+            await page.mouse.move(after.x + 50, after.y + 50)
+            await page.mouse.down()
+            await page.mouse.move(after.x + 30, after.y + 30, { steps: 4 })
+            await page.mouse.move(after.x - 600, after.y - 600, { steps: 8 })
+            await page.mouse.up()
+            await page.waitForTimeout(100)
+
+            const back = await rect(page, "drag")
+            expect(back.x).toBe(area.x)
+            expect(back.y).toBe(area.y)
         })
 
         test("features that arrive while their elements are hidden work once shown", async ({

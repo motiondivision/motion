@@ -6,7 +6,7 @@
 import { AnimatePresence } from "framer-motion"
 import { motion as asyncMotion } from "framer-motion/async"
 import * as React from "react"
-import { StrictMode, useState } from "react"
+import { Profiler, StrictMode, useRef, useState } from "react"
 import ReactDOMClient from "react-dom/client"
 
 const { Activity } = React as any
@@ -132,7 +132,37 @@ function Hidden({ motion = asyncMotion }) {
     )
 }
 
+/**
+ * A page with only drag: its constraints are an element, which the drag
+ * code measures. No component on it uses a layout prop until one is
+ * added, which fetches the layout code after the drag code.
+ */
+function Constraints({ motion = asyncMotion }) {
+    const area = useRef<HTMLDivElement>(null)
+    const [hasLayout, setLayout] = useState(false)
+
+    return (
+        <div
+            ref={area}
+            id="area"
+            style={{ width: 300, height: 300, background: "#ddd" }}
+        >
+            <button id="add-layout" onClick={() => setLayout(true)} />
+            {hasLayout && <motion.div id="late" layout />}
+            <motion.div
+                id="drag"
+                drag
+                dragConstraints={area}
+                dragElastic={0}
+                dragMomentum={false}
+                style={{ ...box, width: 100, background: "blue" }}
+            />
+        </div>
+    )
+}
+
 const cases: Record<string, typeof Layout> = {
+    constraints: Constraints,
     layout: Layout,
     presence: Presence,
     shared: Shared,
@@ -149,7 +179,16 @@ async function start() {
             : undefined
 
     const Case = cases[testCase!]
-    const app = <Case motion={motion as typeof asyncMotion} />
+    /**
+     * Counts the commits React makes, so a test can tell if a feature
+     * that arrives makes any component render.
+     */
+    ;(window as any).commits = 0
+    const app = (
+        <Profiler id="app" onRender={() => (window as any).commits++}>
+            <Case motion={motion as typeof asyncMotion} />
+        </Profiler>
+    )
 
     ReactDOMClient.createRoot(document.getElementById("root")!).render(
         params.has("strict") ? <StrictMode>{app}</StrictMode> : app
