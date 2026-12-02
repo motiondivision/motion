@@ -17,6 +17,12 @@ jest.setTimeout(60000)
 const lazyOnly =
     /create-projection-node|projection\/(geometry\/delta-|animation\/)|VisualElementDragControls|gestures\/pan\/|components\/Reorder\//
 
+/**
+ * The same, for a first load that has Reorder's own files.
+ */
+const fetchedOnly =
+    /create-projection-node|projection\/(geometry\/delta-|animation\/)|VisualElementDragControls|gestures\/pan\//
+
 async function firstLoadModules(code: string) {
     const bundle = await rollup({
         input: "entry",
@@ -66,6 +72,24 @@ describe("motion first load", () => {
         expect(chunkCount).toBeGreaterThan(1)
         expect(modules.length).toBeGreaterThan(50)
         expect(modules.filter((id) => lazyOnly.test(id))).toEqual([])
+    })
+
+    /**
+     * Reorder renders motion components that fetch drag and layout, so its
+     * own files must not share a module with the code they fetch. A map of
+     * drag controls kept in the file of the class that makes them once put
+     * the class in every first load with Reorder.Board.
+     */
+    test("Reorder has no drag or projection modules", async () => {
+        const { modules, chunkCount } = await firstLoadModules(
+            `export { Reorder } from "motion/react"`
+        )
+
+        expect(chunkCount).toBeGreaterThan(1)
+        expect(modules.some((id) => /components\/Reorder\//.test(id))).toBe(
+            true
+        )
+        expect(modules.filter((id) => fetchedOnly.test(id))).toEqual([])
     })
 
     /**

@@ -27,6 +27,7 @@ import { addValueToWillChange } from "../../value/will-change/add-will-change"
 import type { PanInfo } from "../pan/types"
 import { PanSession } from "../pan/PanSession"
 import { isElementTextInput } from "../press/utils/is-text-input"
+import { elementDragControls } from "./state/controls"
 import { setDragLock } from "./state/set-active"
 import type { DragPointConstraint, ResolvedConstraints } from "./types"
 import {
@@ -60,11 +61,6 @@ function measureScroll(projection: IProjectionNode) {
 
     return key
 }
-
-export const elementDragControls = new WeakMap<
-    VisualElement,
-    VisualElementDragControls
->()
 
 export interface DragControlOptions {
     /**
