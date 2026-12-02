@@ -10,7 +10,7 @@ import { expect, Page, test } from "@playwright/test"
  * The dev server marks the files Motion fetches itself, as a page that
  * imports all of Motion also loads them with the page.
  */
-const featureFile = /motion\/features\/(layout|drag-measure)\.mjs\?lazy/
+const featureFile = /motion\/features\/(layout-fetched|drag-measure)\.mjs\?lazy/
 
 /**
  * Open a page with its feature files held until release() is called.
@@ -208,7 +208,7 @@ for (const strict of ["", "&strict"]) {
              * The layout code arrives after the drag code, and gives the
              * element a node that projects. Its constraints still hold.
              */
-            const layout = page.waitForResponse(/features\/layout\.mjs\?lazy/)
+            const layout = page.waitForResponse(/features\/layout-fetched\.mjs\?lazy/)
             await page.click("#add-layout")
             await layout
             await page.waitForTimeout(200)
