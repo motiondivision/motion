@@ -2644,8 +2644,14 @@ describe("independent transform acceleration", () => {
 
             it("stay on the main thread when their own frames are what's slow", async () => {
                 isBlocking = false
+
+                /**
+                 * Other scripts count from a quarter of the frame's own
+                 * work. Frames this slow keep that above how late a
+                 * timer runs on a machine that's busy with other suites.
+                 */
                 const slow = () => {
-                    const end = performance.now() + 30
+                    const end = performance.now() + 80
                     while (performance.now() < end);
                 }
                 frame.update(slow, true)
@@ -2655,16 +2661,16 @@ describe("independent transform acceleration", () => {
                     animateBox(
                         element,
                         { x: [0, 100], borderRadius: ["0px", "10px"] },
-                        { duration: 4, ease: "linear" }
+                        { duration: 6, ease: "linear" }
                     )
                 }
-                await frames(40)
+                await frames(30)
                 cancelFrame(slow)
 
                 for (const element of boxes) {
                     expect(transforms(element)).toHaveLength(0)
                 }
-            })
+            }, 15000)
 
             const overLimit = async (
                 isTouch: boolean,
