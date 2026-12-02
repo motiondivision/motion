@@ -130,6 +130,7 @@ const cjsDebug = Object.assign({}, cjs, { input : "lib/debug.js" })
 const cjsReactMini = Object.assign({}, cjs, { input : "lib/react-mini.js" })
 const cjsClient = Object.assign({}, cjs, { input : "lib/react-client.js" })
 const cjsM = Object.assign({}, cjs, { input : "lib/react-m.js" })
+const cjsSync = Object.assign({}, cjs, { input : "lib/react-sync.js" })
 const cjsThree = Object.assign({}, cjs, { input : "lib/three.js" })
 const cjsVgpu = Object.assign({}, cjs, { input : "lib/vgpu.js" })
 const cjsRemix = Object.assign({}, cjs, { input : "lib/remix.js" })
@@ -143,6 +144,7 @@ export const es = Object.assign({}, config, {
         "lib/react-mini.js",
         "lib/react-client.js",
         "lib/react-m.js",
+        "lib/react-sync.js",
         "lib/debug.js",
         "lib/three.js",
         "lib/vgpu.js",
@@ -218,6 +220,15 @@ const mTypes = {
     plugins: typePlugins,
 }
 
+const syncTypes = {
+    input: "types/react-sync.d.ts",
+    output: {
+        format: "es",
+        file: "dist/react-sync.d.ts",
+    },
+    plugins: typePlugins,
+}
+
 const reactMiniTypes = {
     input: "types/react-mini.d.ts",
     output: {
@@ -274,6 +285,7 @@ export default [
     cjsMini,
     cjsReactMini,
     cjsM,
+    cjsSync,
     cjsThree,
     cjsVgpu,
     cjsRemix,
@@ -284,6 +296,7 @@ export default [
     reactTypes,
     reactMiniTypes,
     mTypes,
+    syncTypes,
     miniTypes,
     clientTypes,
     threeTypes,

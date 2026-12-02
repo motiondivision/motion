@@ -59,6 +59,12 @@
             "import": "./dist/es/react-m.mjs",
             "default": "./dist/cjs/react-m.js"
         },
+        "./react-sync": {
+            "types": "./dist/react-sync.d.ts",
+            "require": "./dist/cjs/react-sync.js",
+            "import": "./dist/es/react-sync.mjs",
+            "default": "./dist/cjs/react-sync.js"
+        },
         "./react-mini": {
             "types": "./dist/react-mini.d.ts",
             "require": "./dist/cjs/react-mini.js",

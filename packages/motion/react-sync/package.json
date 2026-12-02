@@ -1,0 +1,6 @@
+{
+    "private": true,
+    "types": "../dist/react-sync.d.ts",
+    "main": "../dist/cjs/react-sync.js",
+    "module": "../dist/es/react-sync.mjs"
+}
