@@ -1,5 +1,6 @@
 import { activeScope } from "../scope/active"
 import { GroupAnimation } from "../animation/GroupAnimation"
+import { supportPlayback } from "../animation/playback"
 import type { AnimationOptions, Transition } from "../animation/types"
 import { frameData } from "../frameloop"
 import { flushFrame } from "../frameloop/flush-frame"
@@ -304,6 +305,7 @@ export class LayoutAnimationBuilder {
         private defaultOptions?: AnimationOptions
     ) {
         registerLayoutProjection()
+        supportPlayback()
         this.readyPromise = new Promise<GroupAnimation>((resolve, reject) => {
             this.notifyReady = resolve
             this.rejectReady = reject

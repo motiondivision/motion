@@ -7,6 +7,7 @@ import {
     GroupAnimationWithThen,
     MotionValue,
     motionValue,
+    supportPlayback,
     supportTimelines,
     TimelineWithFallback,
 } from "motion-dom"
@@ -211,6 +212,7 @@ export class Timeline implements AnimationPlaybackControlsWithThen {
         private options: TimelineOptions = {},
         animations?: AnimationPlaybackControlsWithThen[]
     ) {
+        supportPlayback()
         this.isPaused = options.autoplay === false
         this.newFinished()
         items.forEach((item) => this.add(item))

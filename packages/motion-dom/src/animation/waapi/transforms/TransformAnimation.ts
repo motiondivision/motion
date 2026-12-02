@@ -72,7 +72,7 @@ interface TransformOwner extends Owner {
     projection?: { isProjecting(): boolean }
 }
 
-type TransformMember = ValueTrack
+export type TransformMember = ValueTrack
 
 export interface TransformGroup extends TransformGroupHooks {
     tracks: Set<TransformMember>
@@ -112,7 +112,27 @@ export interface TransformGroup extends TransformGroupHooks {
  * Where each animation was when the WAAPI animation was built: its time,
  * speed and whether it was held.
  */
-type BuiltState = [number, number, boolean]
+export type BuiltState = [number, number, boolean]
+
+/**
+ * Does to a group's WAAPI animation what was done to its animations:
+ * a pause, a seek, a change of speed. Only an animation with controls
+ * can be, so `supportPlayback()` sets it, and a group rebuilds its WAAPI
+ * animation where it's not set.
+ */
+export const groupSupport: {
+    retime?: (
+        tracks: Set<TransformMember>,
+        built: Map<TransformMember, BuiltState>,
+        native: Animation | undefined,
+        buildAt: number | undefined,
+        nativeStart: number,
+        nativeLength: number,
+        sleep: (delay?: number) => void,
+        now: number,
+        isSeek: boolean
+    ) => boolean
+} = {}
 
 /**
  * How an animation runs as WAAPI keyframes: [start, duration, iterations,
@@ -210,7 +230,7 @@ const hasEnded = ({ state }: TransformMember) =>
  * Whether a track is held (paused or speed 0) and not on a native scroll
  * timeline.
  */
-const isHeld = (track: TransformMember) =>
+export const isHeld = (track: TransformMember) =>
     !track.scrollTimeline && (track.parent.holdTime !== null || !track.speed)
 
 /**
@@ -488,9 +508,9 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * Each group waiting to build has a timer of its own. Waking several
      * at once, or from one queue of them all, costs more per frame.
      */
-    const sleep = (delay: number) => {
+    const sleep = (delay?: number) => {
         clearTimeout(wakeTimer)
-        wakeTimer = setTimeout(wake, delay)
+        delay === undefined || (wakeTimer = setTimeout(wake, delay))
     }
     /**
      * How long after it was last built to build it, while waiting.
@@ -957,112 +977,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     /**
-     * If every animation has been paused, played, seeked or sped up
-     * together since the WAAPI animation was built, do the same to it.
-     * Returns false if it needs rebuilding instead.
-     */
-    const retime = (now: number, isSeek: boolean) => {
-        let elapsed: number | undefined
-        let rate = 0
-        let last: TransformMember | undefined
-
-        for (const track of tracks) {
-            last = track
-            const state = built.get(track)
-            if (!state) return false
-
-            const [builtTime, builtSpeed, wasHeld] = state
-            const trackTime = track.at(now)
-            const trackHeld = isHeld(track)
-
-            /**
-             * With nothing on the compositor, a held animation is set
-             * where it's held, so it can be seeked as often as needed.
-             */
-            if (wasHeld) {
-                if (trackHeld && (trackTime === builtTime || !native)) continue
-                return false
-            }
-
-            const trackElapsed = (trackTime - builtTime) / builtSpeed
-            const trackRate = trackHeld ? 0 : track.speed / builtSpeed
-
-            if (elapsed === undefined) {
-                elapsed = trackElapsed
-                rate = trackRate
-            } else if (
-                Math.abs(trackElapsed - elapsed) > 1 ||
-                trackRate !== rate
-            ) {
-                return false
-            }
-        }
-
-        /**
-         * Waiting to build, the values hold where they start, so only
-         * when to build changes. Held, there's nothing to build yet.
-         */
-        if (buildAt !== undefined) {
-            if (elapsed === undefined || (isSeek && rate)) return false
-            clearTimeout(wakeTimer)
-            if (rate < 0) {
-                /**
-                 * Played backwards from before it moves, it never does,
-                 * so it only finishes, once back at its start.
-                 */
-                sleep(last!.at(now) / -last!.speed + 16)
-            } else if (rate) {
-                const delay = (buildAt - elapsed) / rate
-                if (delay < 1) return false
-                sleep(delay)
-            }
-            return true
-        }
-
-        if (elapsed === undefined || !native) return true
-
-        /**
-         * Seeking to before it starts, or past its end, rebuilds. A seek
-         * every frame then moves the group to the main thread.
-         */
-        const local = elapsed - nativeStart
-        if (
-            (local < 0 && (isSeek || nativeStart <= 0)) ||
-            local >= nativeLength
-        ) {
-            return false
-        }
-
-        if (rate) {
-            if (
-                native.updatePlaybackRate &&
-                native.playState === "running" &&
-                Math.abs(Number(native.currentTime) - local) < 20
-            ) {
-                /**
-                 * Only the speed changed. Setting playbackRate and
-                 * startTime restarts a running compositor animation, which
-                 * can render the underlying value for a frame.
-                 */
-                native.playbackRate !== rate && native.updatePlaybackRate(rate)
-            } else {
-                native.playbackRate !== rate && (native.playbackRate = rate)
-                native.startTime = now - local / rate
-            }
-        } else {
-            /**
-             * Hold it without pause(), whose pending pause setting
-             * currentTime would end at once, leaving WebKit holding its
-             * ready time (see create()).
-             */
-            native.startTime = null
-            native.currentTime = local
-        }
-
-        return true
-    }
-
-    /**
      * If no animations are left, write where they got to and cancel the
      * WAAPI animation. Returns whether the group ended.
      */
@@ -1158,7 +1072,20 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         if (timeline) return buildScroll(timeline)
 
-        if (shouldBuild || !retime(now, churned)) {
+        if (
+            shouldBuild ||
+            !groupSupport.retime?.(
+                tracks,
+                built,
+                native,
+                buildAt,
+                nativeStart,
+                nativeLength,
+                sleep,
+                now,
+                churned
+            )
+        ) {
             if (churned) {
                 if (now - lastChurn < churnWindow) return demote()
                 lastChurn = now

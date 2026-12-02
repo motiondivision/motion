@@ -7,6 +7,7 @@ import { transformProps } from "../../render/utils/keys-transform"
 import { markRepaint } from "../waapi/transforms/groups"
 import { acceleratedValues } from "../waapi/utils/accelerated-values"
 import { MotionValue } from "../../value"
+import { supportPlayback } from "../playback"
 import { MultiValueRef, startValueAnimation } from "./multi-value"
 export type { MultiValueRef }
 import { AnimationElement } from "../keyframes/types"
@@ -79,6 +80,7 @@ export function animateValues(
      */
     animationRef?: MultiValueRef
 ): AnimationPlaybackControlsWithThen[] {
+    supportPlayback()
     const animations: AnimationPlaybackControlsWithThen[] = []
     const { velocity, path } = transition
     const ref: MultiValueRef = animationRef || {}

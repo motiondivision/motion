@@ -4,6 +4,7 @@ import { calcGeneratorVelocity } from "./generators/utils/velocity"
 import { MultiValueAnimation, ValueTrack } from "./MultiValueAnimation"
 import { generateTrack } from "./track"
 import { supportTimelines } from "./animate/attach-timeline"
+import { supportPlayback } from "./playback"
 import {
     AnimationState,
     TimelineWithFallback,
@@ -39,6 +40,7 @@ export class JSAnimation<
     private sampled?: number
 
     constructor(options: ValueAnimationOptions<T>) {
+        supportPlayback()
         super(options.driver)
 
         const { autoplay, startTime, onUpdate } = options

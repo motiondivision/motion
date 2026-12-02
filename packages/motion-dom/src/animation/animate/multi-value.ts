@@ -27,6 +27,8 @@ import { keyframes as keyframesType } from "../generators/keyframes"
 import { spring } from "../generators/spring"
 import { createGeneratorEasing } from "../generators/utils/create-generator-easing"
 import { canGroupValue } from "../waapi/transforms/TransformAnimation"
+import { isInspected } from "../utils/notify-inspector"
+import { supportPlayback } from "../playback"
 
 /**
  * What every value of one key in a call animates with, worked out once
@@ -434,6 +436,17 @@ export const startValueAnimation =
          * its group, which plays them in one WAAPI animation.
          */
         const isTransform = canGroupValue(name, value, composes)
+
+        /**
+         * An inspector controls the animations it is told of, including
+         * those of components, which hand out no controls otherwise. It
+         * runs on development builds, so that production builds of
+         * components stay without the code.
+         */
+        process.env.NODE_ENV !== "production" &&
+            isInspected() &&
+            supportPlayback()
+
         const parent = (ref.animation ||= new MultiValueAnimation(base.driver))
         const parentOptions = parent.options
         if (base.autoplay === false) parentOptions.autoplay = false

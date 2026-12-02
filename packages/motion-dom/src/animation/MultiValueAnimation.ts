@@ -1,8 +1,7 @@
-import { millisecondsToSeconds, secondsToMilliseconds } from "motion-utils"
+import { secondsToMilliseconds } from "motion-utils"
 import { time } from "../frameloop/sync-time"
 import { animateStyle, setStyle } from "../effects/style/output"
 import { sampleDelta } from "./utils/sample-delta"
-import { flushKeyframeResolvers } from "./keyframes/KeyframesResolver"
 import { getFinalKeyframe } from "./keyframes/get-final"
 import { inertia } from "./generators/inertia"
 import { frameloopDriver } from "./drivers/frame"
@@ -28,6 +27,40 @@ import {
     joinGroup,
     TransformGroup,
 } from "./waapi/transforms/TransformAnimation"
+
+/**
+ * The controls of an animation that only code holding it can use:
+ * what `animate()` returns, a timeline, an animation attached to scroll.
+ * `supportPlayback()` adds them to the classes below. That's called by
+ * the code that hands out controls, so that components, which never do,
+ * don't carry them.
+ */
+export interface PlaybackControls {
+    duration: number
+    iterationDuration: number
+    time: number
+    play(): void
+    pause(): void
+    cancel(): void
+    attachTimeline(timeline: TimelineWithFallback): VoidFunction
+}
+
+export interface ValueTrack<T extends AnyResolvedKeyframe = any>
+    extends PlaybackControls {
+    /**
+     * Follow a timeline on the shared clock, from JS.
+     */
+    observe(): void
+}
+
+export interface MultiValueAnimation extends PlaybackControls {
+    speed: number
+    complete(): void
+    /**
+     * Follow a timeline on the shared clock, from JS.
+     */
+    follow(timeline: TimelineWithFallback): void
+}
 
 /**
  * One value of a MultiValueAnimation. It's the value's animation (what the motion value
@@ -187,16 +220,6 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     }
 
     /**
-     * Follow a timeline on the shared clock, from JS.
-     */
-    observe() {
-        const timeline = this.scrollTimeline
-        this.scrollTimeline = undefined
-        this.canAccelerate = false
-        timeline && this.parent.follow(timeline)
-    }
-
-    /**
      * What a group of animations holds for this value: the shared animation, while
      * the value plays in it.
      */
@@ -213,15 +236,6 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
             : undefined
     }
 
-    get duration() {
-        this.isReady || flushKeyframeResolvers()
-        return millisecondsToSeconds(this.calculatedDuration)
-    }
-
-    get iterationDuration() {
-        return this.duration + millisecondsToSeconds(this.options.delay || 0)
-    }
-
     get state() {
         return this.isDone
             ? "finished"
@@ -234,28 +248,12 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
         return this.parent.startTime
     }
 
-    get time() {
-        return this.parent.time
-    }
-
-    set time(newTime: number) {
-        this.parent.time = newTime
-    }
-
     get speed() {
-        return this.parent.speed
+        return this.parent.playbackSpeed
     }
 
     set speed(newSpeed: number) {
         this.parent.speed = newSpeed
-    }
-
-    play() {
-        this.parent.play()
-    }
-
-    pause() {
-        this.parent.pause()
     }
 
     /**
@@ -270,14 +268,6 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
                 : endTrack(this)
         )
         finishTrack(this)
-    }
-
-    cancel() {
-        this.parent.cancel()
-    }
-
-    attachTimeline(timeline: TimelineWithFallback) {
-        return this.parent.attachTimeline(timeline)
     }
 }
 
@@ -310,7 +300,7 @@ function endTrack(track: ValueTrack) {
         options.keyframes,
         options,
         (options as any).finalKeyframe,
-        track.parent.speed
+        track.parent.playbackSpeed
     )
 }
 
@@ -541,20 +531,6 @@ export class MultiValueAnimation
         syncNative(this, native)
     }
 
-    get duration() {
-        this.numPending && flushKeyframeResolvers()
-        return millisecondsToSeconds(this.calculatedDuration)
-    }
-
-    get iterationDuration() {
-        this.numPending && flushKeyframeResolvers()
-        let max = 0
-        for (const { calculatedDuration, options } of this.tracks) {
-            max = Math.max(max, calculatedDuration + (options.delay || 0))
-        }
-        return millisecondsToSeconds(max)
-    }
-
     /**
      * Run the clock again, for values that move to the main thread.
      */
@@ -682,77 +658,6 @@ export class MultiValueAnimation
         check(this)
     }
 
-    play() {
-        if (this.isStopped) return
-        if (this.state === "finished") revive(this)
-        this.isCancelled = false
-        run(this)
-        natives(this, (native, track) => {
-            watch(native, track)
-            native.play()
-        })
-        regroup(this, false, true)
-    }
-
-    pause() {
-        hold(this)
-        natives(this, (native) => syncNative(this, native))
-        regroup(this)
-    }
-
-    complete() {
-        if (this.state !== "running") {
-            this.play()
-        }
-
-        this.state = "finished"
-        this.holdTime = null
-        this.js?.start()
-        natives(this, (native) => native.finish())
-    }
-
-    cancel() {
-        this.isCancelling = this.isCancelled = true
-        this.holdTime = null
-        this.startTime = 0
-        this.tick(0)
-        teardown(this)
-        fire(this, "onCancel")
-        endValues(this)
-        this.isCancelling = false
-        natives(
-            this,
-            (native) => {
-                watch(native)
-                native.cancel()
-            },
-            true
-        )
-        leaveGroups(this)
-    }
-
-    get time() {
-        this.isOffloaded && this.tick(time.now())
-        return millisecondsToSeconds(this.currentTime)
-    }
-
-    set time(newTime: number) {
-        setTime(this, secondsToMilliseconds(newTime), true)
-    }
-
-    get speed() {
-        return this.playbackSpeed
-    }
-
-    set speed(newSpeed: number) {
-        const hasChanged = this.playbackSpeed !== newSpeed && this.driver
-        if (hasChanged) this.updateTime(time.now())
-        this.playbackSpeed = newSpeed
-        if (hasChanged) setTime(this, this.currentTime)
-        natives(this, (native) => (native.playbackRate = newSpeed))
-        regroup(this)
-    }
-
     protected stopAnimation() {
         /**
          * Values not yet set this frame are caught up to now.
@@ -768,22 +673,6 @@ export class MultiValueAnimation
             fire(this, "onStop")
         }
         leaveGroups(this)
-    }
-
-    /**
-     * Follow a timeline. The work is done by what `timelineSupport` holds,
-     * which the code that makes animations to attach sets, so that
-     * animations that are never attached don't carry it.
-     */
-    attachTimeline(timeline: TimelineWithFallback): VoidFunction {
-        return timelineSupport.attach!(this, timeline)
-    }
-
-    /**
-     * Follow a timeline on the shared clock, from JS.
-     */
-    follow(timeline: TimelineWithFallback) {
-        this.unfollow ||= (this.driver?.stop(), timeline.observe(this))
     }
 }
 
@@ -801,7 +690,7 @@ function at(anim: MultiValueAnimation, timestamp: number) {
 /**
  * Call a lifecycle callback of each value still in the animation.
  */
-function fire(
+export function fire(
     anim: MultiValueAnimation,
     key: "onPlay" | "onStop" | "onCancel"
 ) {
@@ -813,7 +702,7 @@ function fire(
 /**
  * Start a WAAPI animation from the animation's start time and state.
  */
-function syncNative(anim: MultiValueAnimation, native: Animation) {
+export function syncNative(anim: MultiValueAnimation, native: Animation) {
     if (anim.isCancelled) return native.cancel()
     if (anim.startTime === null) return
     if (anim.state === "paused") {
@@ -843,7 +732,7 @@ function anchor(anim: MultiValueAnimation, now: number) {
  * Apply a control to the tracks on WAAPI. Those on a scroll timeline
  * follow it, so only a cancel reaches them.
  */
-function natives(
+export function natives(
     anim: MultiValueAnimation,
     control: (native: Animation, track: ValueTrack) => void,
     all?: boolean
@@ -931,23 +820,9 @@ function check(anim: MultiValueAnimation) {
 }
 
 /**
- * Revive values that finished, as a group of animations does when
- * it's played or seeked again.
- */
-function revive(anim: MultiValueAnimation) {
-    for (const track of anim.tracks) {
-        if (track.isDone) {
-            track.isDone = false
-            anim.numDone--
-            track.updateFinished()
-        }
-    }
-}
-
-/**
  * Start, or resume, the clock.
  */
-function run(anim: MultiValueAnimation) {
+export function run(anim: MultiValueAnimation) {
     const { driver = frameloopDriver, startTime } = anim.options
 
     if (!anim.driver) {
@@ -985,48 +860,10 @@ function run(anim: MultiValueAnimation) {
 /**
  * Hold the clock where it is.
  */
-function hold(anim: MultiValueAnimation) {
+export function hold(anim: MultiValueAnimation) {
     anim.state = "paused"
     anim.updateTime(time.now())
     anim.holdTime = anim.currentTime
-}
-
-function setTime(anim: MultiValueAnimation, ms: number, isSeek?: boolean) {
-    revive(anim)
-
-    /**
-     * Seeking out of "finished" leaves the animation paused, so play()
-     * won't renew finished. Renew it here.
-     */
-    if (anim.state === "finished") anim.updateFinished()
-
-    anim.currentTime = ms
-    const { driver, playbackSpeed } = anim
-
-    if (driver) {
-        if (
-            anim.startTime === null ||
-            anim.holdTime !== null ||
-            !playbackSpeed
-        ) {
-            anim.holdTime = ms
-        } else {
-            anim.startTime = driver.now() - ms / playbackSpeed
-        }
-        driver.start(false)
-    } else {
-        anim.startTime = 0
-        anim.state = "paused"
-        anim.holdTime = ms
-        anim.tick(ms)
-    }
-
-    natives(anim, (native, track) => {
-        watch(native, track)
-        native.currentTime = ms
-        anim.holdTime === null && native.play()
-    })
-    isSeek && regroup(anim, true)
 }
 
 /**
@@ -1034,7 +871,7 @@ function setTime(anim: MultiValueAnimation, ms: number, isSeek?: boolean) {
  * which a seek may need them to rebuild for. Played, values that left
  * their group join it again.
  */
-function regroup(
+export function regroup(
     anim: MultiValueAnimation,
     isSeek?: boolean,
     isPlay?: boolean
@@ -1064,15 +901,15 @@ function endValue(track: ValueTrack) {
     value.animation === track && (value.animation = undefined)
 }
 
-function endValues(anim: MultiValueAnimation) {
+export function endValues(anim: MultiValueAnimation) {
     anim.tracks.forEach(endValue)
 }
 
-function leaveGroups(anim: MultiValueAnimation) {
+export function leaveGroups(anim: MultiValueAnimation) {
     for (const track of anim.tracks) track.group?.release(track)
 }
 
-function teardown(
+export function teardown(
     anim: MultiValueAnimation,
     nextState: AnimationPlayState = "idle"
 ) {
