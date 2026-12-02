@@ -174,6 +174,12 @@ export interface FeatureDefinition {
     Feature?: FeatureClass<unknown>
     ProjectionNode?: any
     MeasureLayout?: any
+
+    /**
+     * The methods that drive a projection node from a framework's commit,
+     * for components that mounted before the layout feature arrived.
+     */
+    lifecycle?: any
 }
 
 export type FeatureDefinitions = {

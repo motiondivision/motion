@@ -1,7 +1,10 @@
 import type { Feature } from "motion-dom"
 import { CreateVisualElement } from "../../render/types"
 import { MotionProps } from "../types"
-import { MeasureLayout } from "./layout/MeasureLayout"
+import type {
+    MeasureLayout,
+    MeasureLayoutWithContext,
+} from "./layout/MeasureLayout"
 
 interface FeatureClass<Props = unknown> {
     new (props: Props): Feature<Props>
@@ -12,6 +15,13 @@ export interface HydratedFeatureDefinition {
     Feature: FeatureClass<unknown>
     ProjectionNode?: any
     MeasureLayout?: typeof MeasureLayout
+
+    /**
+     * The methods that drive a projection node from React's commit, for
+     * the MeasureLayoutShell of components that mounted before the layout
+     * feature arrived.
+     */
+    lifecycle?: MeasureLayoutWithContext
 }
 
 export interface HydratedFeatureDefinitions {
@@ -32,6 +42,7 @@ export interface FeatureDefinition {
     Feature?: HydratedFeatureDefinition["Feature"]
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
+    lifecycle?: HydratedFeatureDefinition["lifecycle"]
 }
 
 export type FeatureDefinitions = {
@@ -47,6 +58,7 @@ export interface FeaturePackage {
     Feature?: HydratedFeatureDefinition["Feature"]
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
+    lifecycle?: HydratedFeatureDefinition["lifecycle"]
 }
 
 export type FeaturePackages = {

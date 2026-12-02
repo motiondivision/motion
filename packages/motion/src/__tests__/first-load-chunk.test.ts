@@ -52,14 +52,16 @@ async function firstLoadModules(code: string) {
     walk(output.find((chunk: any) => chunk.isEntry)!.fileName)
 
     const modules: string[] = []
+    let firstCode = ""
     for (const fileName of first) {
+        firstCode += chunks[fileName].code
         for (const [id, info] of Object.entries<any>(
             chunks[fileName].modules
         )) {
             info.renderedLength && modules.push(id)
         }
     }
-    return { modules, chunkCount: output.length }
+    return { modules, code: firstCode, chunkCount: output.length }
 }
 
 describe("motion first load", () => {
@@ -72,6 +74,25 @@ describe("motion first load", () => {
         expect(chunkCount).toBeGreaterThan(1)
         expect(modules.length).toBeGreaterThan(50)
         expect(modules.filter((id) => lazyOnly.test(id))).toEqual([])
+    })
+
+    /**
+     * The React side of layout animations is in the first load, so a
+     * component takes part in a layout change without rendering again once
+     * the projection code arrives. What it does with a projection node can
+     * only run once there is one, so that arrives with the node.
+     */
+    test("has no code that drives a projection node", async () => {
+        const { code } = await firstLoadModules(
+            `import { motion } from "motion/react"; export const D = motion.div`
+        )
+
+        expect(code).toMatch(/getSnapshotBeforeUpdate/)
+        expect(
+            code.match(
+                /\b(willUpdate|registerSharedNode|relegate|promote|scheduleCheckAfterUnmount)\(/g
+            )
+        ).toBeNull()
     })
 
     /**

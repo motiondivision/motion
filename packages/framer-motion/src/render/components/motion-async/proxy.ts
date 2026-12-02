@@ -1,6 +1,5 @@
 import { animations } from "../../../motion/features/animations"
 import { gestureAnimations } from "../../../motion/features/gestures"
-import { MeasureLayout } from "../../../motion/features/layout/MeasureLayout"
 import {
     preloadFeatures as preload,
     useAsyncFeatures,
@@ -15,14 +14,13 @@ import { featureLoaders } from "./loaders"
  * A motion component with animations and gestures, that fetches layout
  * and drag code the first time a component's props need it.
  *
- * The React side of layout animations is here from the start. It does
- * nothing until the projection code arrives, and then needs no render to
- * take part in the next layout change.
+ * The React side of layout animations is here from the start, as the
+ * component useAsyncFeatures returns. It does nothing until the projection
+ * code arrives, and then needs no render to take part in the next layout
+ * change.
  */
 export const motion = /*@__PURE__*/ createMotionProxy(
-    /*@__PURE__*/ Object.assign({}, animations, gestureAnimations, {
-        layout: { MeasureLayout },
-    }),
+    /*@__PURE__*/ Object.assign({}, animations, gestureAnimations),
     createDomVisualElement,
     (props: MotionProps, context: MotionContextProps) =>
         useAsyncFeatures(props, context, featureLoaders)

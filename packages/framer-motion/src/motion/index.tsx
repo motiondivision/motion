@@ -1,6 +1,10 @@
 "use client"
 
-import { isMotionValue, rootProjectionNode } from "motion-dom"
+import {
+    isMotionValue,
+    rootProjectionNode,
+    type VisualElement,
+} from "motion-dom"
 import { invariant, warnOnce } from "motion-utils"
 import * as React from "react"
 import { forwardRef, memo, useContext, useEffect, useReducer } from "react"
@@ -63,6 +67,15 @@ export interface MotionComponentOptions {
 }
 
 /**
+ * A hook of components that fetch features. It returns the component that
+ * measures their layout, which mounts before the layout feature arrives.
+ */
+export type UseFeatures = (
+    props: MotionProps,
+    context: MotionContextProps
+) => React.ComponentType<MotionProps & { visualElement: VisualElement }>
+
+/**
  * Create a `motion` component.
  *
  * This function accepts a Component argument, which can be either a string (ie "div"
@@ -79,7 +92,7 @@ export function createMotionComponent<
     { forwardMotionProps = false, type }: MotionComponentOptions = {},
     preloadedFeatures?: FeaturePackages,
     createVisualElement?: CreateVisualElement<Props, TagName>,
-    useFeatures?: (props: MotionProps, context: MotionContextProps) => void
+    useFeatures?: UseFeatures
 ) {
     preloadedFeatures && loadFeatures(preloadedFeatures)
 
@@ -151,11 +164,12 @@ export function createMotionComponent<
                 useStrictMode(configAndProps, preloadedFeatures)
 
             /**
-             * Fetches the features these props need. It's fixed for the
-             * life of the component, so this hook is always or never
-             * called.
+             * Fetches the features these props need, and returns the
+             * component that measures layout until they arrive. It's
+             * fixed for the life of the component, so this hook is always
+             * or never called.
              */
-            useFeatures?.(configAndProps, context)
+            const FetchedMeasureLayout = useFeatures?.(configAndProps, context)
 
             const layoutProjection = getProjectionFunctionality(configAndProps)
 
@@ -182,7 +196,8 @@ export function createMotionComponent<
                 layoutProjection.isEnabled ||
                 context.visualElement?.projection?.options.layoutId
             )
-                MeasureLayout = layoutProjection.MeasureLayout
+                MeasureLayout =
+                    FetchedMeasureLayout || layoutProjection.MeasureLayout
         }
 
         /**

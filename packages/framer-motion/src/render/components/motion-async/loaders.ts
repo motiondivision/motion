@@ -12,7 +12,9 @@ export const featureLoaders: FeatureLoaders = {
     layout: {
         keys: ["layout"],
         load: () =>
-            import("../../../motion/features/layout").then((m) => m.layout),
+            import("../../../motion/features/layout-fetched").then(
+                (m) => m.layout
+            ),
     },
     drag: {
         keys: ["drag", "pan"],
