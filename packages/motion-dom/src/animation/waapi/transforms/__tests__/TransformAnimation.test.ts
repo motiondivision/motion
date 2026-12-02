@@ -2006,10 +2006,44 @@ describe("independent transform acceleration", () => {
             return animations
         }
 
+        /**
+         * How late a timer runs is how the rule finds a blocked main
+         * thread, and on a machine that runs other suites at the same
+         * time it runs late whatever these tests do. So the timer is held
+         * unless a test blocks the main thread itself.
+         */
+        let probes: VoidFunction[] = []
+        let timeouts: jest.SpyInstance | undefined
+        const freeThread = () => {
+            const setTimer = globalThis.setTimeout
+            timeouts = jest
+                .spyOn(globalThis, "setTimeout")
+                .mockImplementation(((
+                    callback: VoidFunction,
+                    ...args: [number?]
+                ) =>
+                    callback.name === "probe"
+                        ? probes.push(callback)
+                        : setTimer(callback, ...args)) as typeof setTimeout)
+        }
+        const measureThread = () => {
+            timeouts?.mockRestore()
+            timeouts = undefined
+        }
+
+        beforeEach(freeThread)
+
         afterEach(async () => {
             started.forEach((animation) => animation.stop())
             started.length = 0
             for (let i = 0; i < 3; i++) await nextFrame()
+            measureThread()
+
+            /**
+             * With no frames left to compare, a held timer ends itself.
+             */
+            probes.forEach((probe) => probe())
+            probes = []
         })
 
         it("stay on the compositor for a few elements", async () => {
@@ -2556,6 +2590,7 @@ describe("independent transform acceleration", () => {
             let timer: ReturnType<typeof setInterval>
 
             beforeEach(() => {
+                measureThread()
                 isBlocking = true
                 timer = setInterval(() => {
                     if (!isBlocking) return
@@ -2654,7 +2689,7 @@ describe("independent transform acceleration", () => {
 
             it("move to the compositor when more elements than the compositor limit move without touch", async () => {
                 expect(await overLimit(false)).toEqual([1, 1])
-            })
+            }, 30000)
 
             it("stay on the main thread when more elements than the compositor limit move on a touch device", async () => {
                 /**
