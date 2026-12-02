@@ -1,4 +1,4 @@
-import { animations } from "../../../motion/features/animations"
+import { AnimationFeature } from "../../../motion/features/animation"
 import { gestureAnimations } from "../../../motion/features/gestures"
 import {
     preloadFeatures as preload,
@@ -14,13 +14,19 @@ import { featureLoaders } from "./loaders"
  * A motion component with animations and gestures, that fetches layout
  * and drag code the first time a component's props need it.
  *
+ * The feature that runs `exit` animations isn't here. It loads with
+ * AnimatePresence, the only place an exit runs.
+ *
  * The React side of layout animations is here from the start, as the
  * component useAsyncFeatures returns. It does nothing until the projection
  * code arrives, and then needs no render to take part in the next layout
  * change.
  */
 export const motion = /*@__PURE__*/ createMotionProxy(
-    /*@__PURE__*/ Object.assign({}, animations, gestureAnimations),
+    /*@__PURE__*/ Object.assign(
+        { animation: { Feature: AnimationFeature } },
+        gestureAnimations
+    ),
     createDomVisualElement,
     (props: MotionProps, context: MotionContextProps) =>
         useAsyncFeatures(props, context, featureLoaders)

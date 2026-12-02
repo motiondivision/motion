@@ -16,9 +16,11 @@ export const measurers = new WeakMap<VisualElement, { attach: VoidFunction }>()
 
 /**
  * The methods of the layout feature's MeasureLayout. Looked up on each
- * call, as the shell mounts before the feature arrives.
+ * call, as the shell mounts before the feature arrives. The feature holds
+ * the class and not its prototype: reading a property as a module loads
+ * would stop bundlers from dropping the feature when it's unused.
  */
-const getLifecycle = () => getFeatureDefinitions().layout?.lifecycle
+const getLifecycle = () => getFeatureDefinitions().layout?.Lifecycle?.prototype
 
 /**
  * The React side of layout animations for a component that fetches the

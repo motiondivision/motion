@@ -96,6 +96,35 @@ describe("motion first load", () => {
     })
 
     /**
+     * An `exit` animation only runs for a component that something keeps
+     * mounted after React would remove it. So its feature arrives with
+     * AnimatePresence, or with PresenceContext for a component that stands
+     * in for AnimatePresence, not with every motion component.
+     */
+    test("has the exit feature only with AnimatePresence or PresenceContext", async () => {
+        const hasExit = async (code: string) =>
+            (await firstLoadModules(code)).modules.some((id) =>
+                /features\/animation\/exit/.test(id)
+            )
+
+        expect(
+            await hasExit(
+                `import { motion } from "motion/react"; export const D = motion.div`
+            )
+        ).toBe(false)
+        expect(
+            await hasExit(
+                `export { motion, AnimatePresence } from "motion/react"`
+            )
+        ).toBe(true)
+        expect(
+            await hasExit(
+                `export { motion, PresenceContext } from "motion/react"`
+            )
+        ).toBe(true)
+    })
+
+    /**
      * Reorder renders motion components that fetch drag and layout, so its
      * own files must not share a module with the code they fetch. A map of
      * drag controls kept in the file of the class that makes them once put

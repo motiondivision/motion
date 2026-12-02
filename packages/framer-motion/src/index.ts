@@ -121,7 +121,7 @@ export { startOptimizedAppearAnimation } from "./animation/optimized-appear/star
 export { LayoutGroupContext } from "./context/LayoutGroupContext"
 export { MotionConfigContext } from "./context/MotionConfigContext"
 export { MotionContext } from "./context/MotionContext"
-export { PresenceContext } from "./context/PresenceContext"
+export { PresenceContext } from "./components/AnimatePresence/context"
 export { SwitchLayoutGroupContext } from "./context/SwitchLayoutGroupContext"
 
 /**

@@ -10,6 +10,6 @@ import { FeaturePackages } from "./types"
 export const layout: FeaturePackages = {
     layout: {
         ProjectionNode: HTMLProjectionNode,
-        lifecycle: MeasureLayoutWithContext.prototype,
+        Lifecycle: MeasureLayoutWithContext,
     },
 }

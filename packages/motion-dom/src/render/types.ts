@@ -179,7 +179,7 @@ export interface FeatureDefinition {
      * The methods that drive a projection node from a framework's commit,
      * for components that mounted before the layout feature arrived.
      */
-    lifecycle?: any
+    Lifecycle?: any
 }
 
 export type FeatureDefinitions = {

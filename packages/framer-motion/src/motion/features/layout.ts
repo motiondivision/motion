@@ -9,6 +9,6 @@ export const layout: FeaturePackages = {
     layout: {
         ProjectionNode: HTMLProjectionNode,
         MeasureLayout,
-        lifecycle: MeasureLayoutWithContext.prototype,
+        Lifecycle: MeasureLayoutWithContext,
     },
 }

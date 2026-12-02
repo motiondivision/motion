@@ -17,11 +17,11 @@ export interface HydratedFeatureDefinition {
     MeasureLayout?: typeof MeasureLayout
 
     /**
-     * The methods that drive a projection node from React's commit, for
-     * the MeasureLayoutShell of components that mounted before the layout
-     * feature arrived.
+     * The class whose methods drive a projection node from React's commit.
+     * The MeasureLayoutShell of a component that mounted before the layout
+     * feature arrived runs them as its own.
      */
-    lifecycle?: MeasureLayoutWithContext
+    Lifecycle?: typeof MeasureLayoutWithContext
 }
 
 export interface HydratedFeatureDefinitions {
@@ -42,7 +42,7 @@ export interface FeatureDefinition {
     Feature?: HydratedFeatureDefinition["Feature"]
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
-    lifecycle?: HydratedFeatureDefinition["lifecycle"]
+    Lifecycle?: HydratedFeatureDefinition["Lifecycle"]
 }
 
 export type FeatureDefinitions = {
@@ -58,7 +58,7 @@ export interface FeaturePackage {
     Feature?: HydratedFeatureDefinition["Feature"]
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
-    lifecycle?: HydratedFeatureDefinition["lifecycle"]
+    Lifecycle?: HydratedFeatureDefinition["Lifecycle"]
 }
 
 export type FeaturePackages = {
