@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import resolve from "@rollup/plugin-node-resolve"
+import replace from "@rollup/plugin-replace"
 import { readFileSync } from "fs"
 import { join } from "path"
 import { rollup } from "rollup"
@@ -23,7 +24,7 @@ const lazyOnly =
 const fetchedOnly =
     /create-projection-node|projection\/(geometry\/delta-|animation\/)|VisualElementDragControls|gestures\/pan\//
 
-async function firstLoadModules(code: string) {
+async function firstLoadModules(code: string, env?: string) {
     const bundle = await rollup({
         input: "entry",
         external: ["react", "react-dom", "react/jsx-runtime"],
@@ -35,6 +36,11 @@ async function firstLoadModules(code: string) {
                 load: (id) => (id === "entry" ? code : null),
             },
             resolve({ rootDir: __dirname }),
+            !!env &&
+                replace({
+                    "process.env.NODE_ENV": JSON.stringify(env),
+                    preventAssignment: true,
+                }),
         ],
     })
     const { output } = await bundle.generate({ format: "es", dir: "out" })
@@ -140,6 +146,44 @@ describe("motion first load", () => {
             true
         )
         expect(modules.filter((id) => fetchedOnly.test(id))).toEqual([])
+    })
+
+    /**
+     * A component hands out no animation controls, so the code to pause,
+     * seek or change the speed of an animation is only in bundles with code
+     * that does, such as animate().
+     *
+     * An inspector behind __MOTION_INSPECT__ controls the animations of
+     * components too. It runs on development builds, which have the code
+     * for it.
+     */
+    test("has playback controls only with code that hands them out", async () => {
+        const playback = /animation\/playback|transforms\/retime/
+        const hasPlayback = async (code: string, env = "production") =>
+            (await firstLoadModules(code, env)).modules.some((id) =>
+                playback.test(id)
+            )
+
+        for (const code of [
+            `import { motion } from "motion/react"; export const D = motion.div`,
+            `import * as motion from "motion/react-client"; export const D = motion.div`,
+            `import { motion, AnimatePresence, useMotionValue, useTransform, useAnimationControls } from "motion/react"; export const D = [motion.div, AnimatePresence, useMotionValue, useTransform, useAnimationControls]`,
+            `import { m, LazyMotion, domAnimation } from "motion/react"; export const D = [m.div, LazyMotion, domAnimation]`,
+        ]) {
+            expect(await hasPlayback(code)).toBe(false)
+            expect(await hasPlayback(code, "development")).toBe(true)
+        }
+
+        for (const code of [
+            `export { animate } from "motion/react"`,
+            `export { useAnimate } from "motion/react"`,
+            `export { animate } from "motion"`,
+            `export { animateValue } from "motion"`,
+            `export { animateTarget } from "motion-dom"`,
+            `export { animateMotionValue } from "motion-dom"`,
+        ]) {
+            expect(await hasPlayback(code)).toBe(true)
+        }
     })
 
     /**
