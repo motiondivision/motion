@@ -6,7 +6,7 @@
 import { AnimatePresence } from "framer-motion"
 import { motion as asyncMotion } from "framer-motion/async"
 import * as React from "react"
-import { Profiler, StrictMode, useRef, useState } from "react"
+import { Profiler, StrictMode, useMemo, useRef, useState } from "react"
 import ReactDOMClient from "react-dom/client"
 
 const { Activity } = React as any
@@ -108,25 +108,35 @@ function Hidden({ motion = asyncMotion }) {
     const [isHidden, setHidden] = useState(false)
     const [isWide, setWide] = useState(false)
 
+    /**
+     * With `memo`, the elements don't render again when they're shown.
+     */
+    const content = useMemo(
+        () => (
+            <motion.div id="parent" style={{ padding: 20 }}>
+                <motion.div
+                    id="box"
+                    layout
+                    transition={linear(10)}
+                    style={{ ...box, width: isWide ? 400 : 100 }}
+                />
+                <motion.div
+                    id="drag"
+                    drag
+                    dragMomentum={false}
+                    style={{ ...box, width: 100, background: "blue" }}
+                />
+            </motion.div>
+        ),
+        [motion, isWide, params.has("memo") || isHidden]
+    )
+
     return (
         <>
             <button id="hide" onClick={() => setHidden(!isHidden)} />
             <button id="toggle" onClick={() => setWide(!isWide)} />
             <Activity mode={isHidden ? "hidden" : "visible"}>
-                <motion.div id="parent" style={{ padding: 20 }}>
-                    <motion.div
-                        id="box"
-                        layout
-                        transition={linear(10)}
-                        style={{ ...box, width: isWide ? 400 : 100 }}
-                    />
-                    <motion.div
-                        id="drag"
-                        drag
-                        dragMomentum={false}
-                        style={{ ...box, width: 100, background: "blue" }}
-                    />
-                </motion.div>
+                {content}
             </Activity>
         </>
     )

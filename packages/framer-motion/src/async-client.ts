@@ -5,7 +5,6 @@ import { motion } from "./render/components/motion-async/proxy"
 /**
  * The components of `motion`, as named exports for server components.
  */
-export const create = motion.create
 export const a = /*@__PURE__*/ motion.create("a")
 export const abbr = /*@__PURE__*/ motion.create("abbr")
 export const address = /*@__PURE__*/ motion.create("address")

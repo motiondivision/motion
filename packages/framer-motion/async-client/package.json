@@ -1,0 +1,6 @@
+{
+    "private": true,
+    "types": "../dist/async-client.d.ts",
+    "main": "../dist/cjs/async-client.js",
+    "module": "../dist/es/async-client.mjs"
+}

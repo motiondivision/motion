@@ -2,10 +2,11 @@
 
 import type { VisualElement } from "motion-dom"
 import { noop, warnOnce } from "motion-utils"
-import { useContext, useEffect } from "react"
+import { useContext } from "react"
 import { MotionContext, MotionContextProps } from "../../context/MotionContext"
 import { SwitchLayoutGroupContext } from "../../context/SwitchLayoutGroupContext"
 import { useConstant } from "../../utils/use-constant"
+import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
 import { MotionProps } from "../types"
 import { getInitializedFeatureDefinitions } from "./definitions"
 import { measurers } from "./layout/MeasureLayout"
@@ -14,16 +15,15 @@ import { FeatureLoader, FeatureLoaders } from "./types"
 
 interface Entry {
     context?: MotionContextProps
-    parent?: MotionContextProps
     promotion?: any
     mount: () => VoidFunction
 }
 
 /**
- * Each component that can fetch features, by the context it gives its
- * children, and those that are mounted.
+ * Each component that can fetch features, by its visual element, and those
+ * that are mounted.
  */
-const entries = new WeakMap<MotionContextProps, Entry>()
+const entries = new WeakMap<VisualElement, Entry>()
 const mounted = new Set<Entry>()
 
 /**
@@ -36,22 +36,24 @@ const mounted = new Set<Entry>()
  * would take over from it.
  */
 function ensureNode(
-    context: MotionContextProps,
+    visualElement: VisualElement | undefined,
     ProjectionNode: any,
     made?: VisualElement[]
 ) {
-    const entry = entries.get(context)
-    const { visualElement } = context
     const { projection } = visualElement || {}
 
     /**
      * A node that only measures, which a draggable element has before the
      * layout feature arrives, is replaced by one that projects.
      */
-    if (!entry || !visualElement || (projection && !projection.isMeasureOnly))
-        return
+    if (!visualElement || (projection && !projection.isMeasureOnly)) return
 
-    entry.parent!.project?.(ProjectionNode, made)
+    /**
+     * Every component above is given a node, as each would have made one
+     * while rendering. That includes components that don't fetch features
+     * themselves, like `m` components.
+     */
+    ensureNode(visualElement.parent, ProjectionNode, made)
 
     /**
      * `create` mounts the node of an element that's there. Without the
@@ -59,7 +61,11 @@ function ensureNode(
      */
     const { current } = visualElement
     visualElement.current = made ? null : current
-    ProjectionNode.create(visualElement, visualElement.props, entry.promotion)
+    ProjectionNode.create(
+        visualElement,
+        visualElement.props,
+        entries.get(visualElement)?.promotion
+    )
     visualElement.current = current
 
     if (visualElement.projection !== projection) {
@@ -80,10 +86,13 @@ const attachNode = (visualElement: VisualElement) => {
 /**
  * Give a component its node if the feature that makes them has arrived.
  */
-const project = ({ context }: Entry, made?: VisualElement[]) => {
+const project = (entry: Entry, made?: VisualElement[]) => {
+    const { visualElement } = entry.context!
     const { layout, drag } = getInitializedFeatureDefinitions()
     const ProjectionNode = layout?.ProjectionNode || drag?.ProjectionNode
-    ProjectionNode && ensureNode(context!, ProjectionNode, made)
+
+    visualElement && entries.set(visualElement, entry)
+    ProjectionNode && ensureNode(visualElement, ProjectionNode, made)
 }
 
 /**
@@ -100,7 +109,10 @@ const notify = (keys: FeatureLoader["keys"]) => {
 
     for (const { context } of mounted) {
         const visualElement = context!.visualElement!
-        keys.some((key) => definitions[key]?.isEnabled(visualElement.props)) &&
+        visualElement.current &&
+            keys.some((key) =>
+                definitions[key]?.isEnabled(visualElement.props)
+            ) &&
             visualElement.updateFeatures()
     }
 }
@@ -132,11 +144,12 @@ const retryDelay = 5000
 const fetchFeature = (loaders: FeatureLoaders, name: string) => {
     const loader = loaders[name]
 
-    return (loader.promise ||= loader.load().then(
+    if (loader.promise) return loader.promise
+
+    loader.promise = loader.load().then(
         (features) => {
             loadFeatures(features)
             loader.isLoaded = true
-            notify(loader.keys)
         },
         (error) => {
             /**
@@ -152,7 +165,16 @@ const fetchFeature = (loaders: FeatureLoaders, name: string) => {
             )
             throw error
         }
-    ))
+    )
+
+    /**
+     * Mounted components take the feature up before anything that waits
+     * for it carries on. This is its own chain, so an error thrown here
+     * is reported and not taken for a failed load.
+     */
+    loader.promise.then(() => notify(loader.keys), noop)
+
+    return loader.promise
 }
 
 /**
@@ -168,7 +190,7 @@ export function useAsyncFeatures(
     loaders: FeatureLoaders
 ) {
     const entry = useConstant(createEntry)
-    entry.parent = useContext(MotionContext)
+    const parent = useContext(MotionContext)
     entry.promotion = useContext(SwitchLayoutGroupContext)
 
     /**
@@ -177,17 +199,20 @@ export function useAsyncFeatures(
      */
     context.visualElement ||= entry.context?.visualElement
     entry.context = context
-    entries.set(context, entry)
 
     /**
      * A component below this one that makes its projection node while it
      * renders gives this one its node first, if it rendered before the
      * feature arrived.
      */
-    context.project ||= (ProjectionNode, made) =>
-        ensureNode(context, ProjectionNode, made)
+    context.project ||= () => project(entry)
 
-    useEffect(entry.mount, [])
+    /**
+     * A layout effect, as the effect that mounts an element's features is
+     * one too and runs after this. The drag feature needs the element's
+     * node when it mounts.
+     */
+    useIsomorphicLayoutEffect(entry.mount, [])
 
     const definitions = getInitializedFeatureDefinitions()
 
@@ -218,6 +243,18 @@ export function useAsyncFeatures(
 
         fetchFeature(loaders, name).catch(noop)
     }
+
+    /**
+     * The components above this one are given their nodes before it makes
+     * its own. A parent that fetches features is asked, as it knows more
+     * about its node. Others, like `m` components, are reached through
+     * their visual elements.
+     */
+    const ProjectionNode =
+        definitions.layout?.ProjectionNode || definitions.drag?.ProjectionNode
+    parent.project
+        ? parent.project()
+        : ProjectionNode && ensureNode(parent.visualElement, ProjectionNode)
 
     /**
      * A mounted component is given its node here rather than when it

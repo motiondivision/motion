@@ -100,7 +100,7 @@ export function useVisualElement<
          * layout and drag features. `create` returns early if the
          * VisualElement already has a node it can't replace.
          */
-        project?.(ProjectionNodeConstructor)
+        project?.()
         ProjectionNodeConstructor.create(
             visualElement,
             props,

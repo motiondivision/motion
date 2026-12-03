@@ -1,5 +1,5 @@
 import { visualElementStore } from "motion-dom"
-import { act, Suspense } from "react"
+import { act, Suspense, useLayoutEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { render } from "../../jest.setup"
 import { getInitializedFeatureDefinitions } from "../features/definitions"
@@ -47,10 +47,28 @@ describe("async features that arrive at awkward times", () => {
          */
         featureLoaders.drag.load = () => Promise.resolve(drag)
 
+        /**
+         * A commit longer than the 5ms React works for at a time, so it
+         * leaves passive effects to a later task, and the microtask
+         * runs before them.
+         */
+        const SlowCommit = () => {
+            useLayoutEffect(() => {
+                const end = performance.now() + 10
+                while (performance.now() < end);
+            }, [])
+            return null
+        }
+
         const container = document.createElement("div")
         document.body.appendChild(container)
         const root = createRoot(container)
-        root.render(<motion.div drag />)
+        root.render(
+            <>
+                <motion.div drag />
+                <SlowCommit />
+            </>
+        )
 
         for (let i = 0; i < 5; i++) await wait(10)
 

@@ -225,39 +225,48 @@ for (const strict of ["", "&strict"]) {
             expect(back.y).toBe(area.y)
         })
 
-        test("features that arrive while their elements are hidden work once shown", async ({
-            page,
-        }) => {
-            const features = await open(page, "case=hidden" + strict)
-
-            await page.click("#hide")
-            await page.waitForTimeout(100)
-            await features.arrive()
-            await page.click("#hide")
-            await page.waitForTimeout(200)
-
-            /**
-             * Layout animates.
-             */
-            await page.click("#toggle")
-            await page.waitForTimeout(1000)
-            const { width } = await rect(page, "box")
-            expect(width).toBeGreaterThan(110)
-            expect(width).toBeLessThan(220)
-
-            /**
-             * Drag follows the pointer.
-             */
-            const before = await rect(page, "drag")
-            await page.mouse.move(before.x + 50, before.y + 50)
-            await page.mouse.down()
-            await page.mouse.move(before.x + 70, before.y + 70, { steps: 4 })
-            await page.mouse.move(before.x + 150, before.y + 90, { steps: 8 })
-            await page.mouse.up()
-            await page.waitForTimeout(100)
-            const after = await rect(page, "drag")
-            expect(after.x - before.x).toBeGreaterThan(80)
-            expect(after.y - before.y).toBeGreaterThan(20)
-        })
+        /**
+         * With `memo`, the elements don't render again when they're shown.
+         */
+        for (const memo of ["", "&memo"]) {
+            test(`features that arrive while their elements are hidden work once shown${
+                memo && ", without a render"
+            }`, async ({ page }) => {
+                await hidden(page, "case=hidden" + memo + strict)
+            })
+        }
     })
+}
+
+async function hidden(page: Page, query: string) {
+    const features = await open(page, query)
+
+    await page.click("#hide")
+    await page.waitForTimeout(100)
+    await features.arrive()
+    await page.click("#hide")
+    await page.waitForTimeout(200)
+
+    /**
+     * Layout animates.
+     */
+    await page.click("#toggle")
+    await page.waitForTimeout(1000)
+    const { width } = await rect(page, "box")
+    expect(width).toBeGreaterThan(110)
+    expect(width).toBeLessThan(220)
+
+    /**
+     * Drag follows the pointer.
+     */
+    const before = await rect(page, "drag")
+    await page.mouse.move(before.x + 50, before.y + 50)
+    await page.mouse.down()
+    await page.mouse.move(before.x + 70, before.y + 70, { steps: 4 })
+    await page.mouse.move(before.x + 150, before.y + 90, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(100)
+    const after = await rect(page, "drag")
+    expect(after.x - before.x).toBeGreaterThan(80)
+    expect(after.y - before.y).toBeGreaterThan(20)
 }
