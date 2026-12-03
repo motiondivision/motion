@@ -101,7 +101,8 @@ export function animateValues(
      */
     let composes = false
 
-    if (element?.current instanceof HTMLElement) {
+    const isHTML = element?.current instanceof HTMLElement
+    if (isHTML) {
         for (const key in keyframes) composes ||= transformProps.has(key)
     }
 
@@ -151,10 +152,10 @@ export function animateValues(
 
         /**
          * A style animating on the main thread repaints the element. It's
-         * counted before its transforms first build, so if too many
-         * elements repaint, they start on the main thread.
+         * counted before any transforms first build, so if too many
+         * elements repaint, transforms start on the main thread.
          */
-        composes &&
+        isHTML &&
             !(
                 transformProps.has(key) ||
                 acceleratedValues.has(key) ||

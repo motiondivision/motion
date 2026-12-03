@@ -37,9 +37,8 @@ import { acceleratedValues } from "../utils/accelerated-values"
 import { generateLinearEasing } from "../utils/linear"
 import { supportsLinearEasing } from "../../../utils/supports/linear-easing"
 import {
-    addCompositorLayer,
-    isRepainting,
-    markRepaint,
+    holdTransforms,
+    setCompositorLayer,
     TransformGroupHooks,
     transformGroups,
 } from "./groups"
@@ -571,7 +570,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             native.onfinish = native.oncancel = null
             native.cancel()
             native = scrollAnimation = undefined
-            addCompositorLayer(-1)
+            setCompositorLayer(group, false)
         }
     }
 
@@ -627,7 +626,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * Something else cancelled it, so carry on on the main thread.
          */
         animation.oncancel = () => native === animation && demote()
-        native || addCompositorLayer(1)
+        native || setCompositorLayer(group, true)
         return (native = animation)
     }
 
@@ -1040,10 +1039,10 @@ function createGroup(owner: TransformOwner): TransformGroup {
         if (end()) return
 
         /**
-         * One of too many elements repainting every frame, it stays on the
-         * main thread until it stops.
+         * While too many elements repaint every frame, it stays on the
+         * main thread.
          */
-        if (isRepainting(element)) return demote(true)
+        if (holdTransforms(group)) return demote(true)
 
         let timeline: TimelineWithFallback | undefined | false = false
         for (const track of tracks) {
@@ -1205,8 +1204,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 }
             }
         },
-
-        repaint: (value) => markRepaint(element, value),
     }
 
     transformGroups.set(element, group)

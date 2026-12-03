@@ -1,7 +1,8 @@
 import { animateElement } from "../../../animate/element"
 import { ValueTrack } from "../../../MultiValueAnimation"
+import * as groups from "../groups"
 import { repaintLimit } from "../groups"
-import { frame } from "../../../../frameloop"
+import { cancelFrame, frame } from "../../../../frameloop"
 import { time } from "../../../../frameloop/sync-time"
 import { styleEffect } from "../../../../effects/style"
 import { motionValue } from "../../../../value"
@@ -255,6 +256,25 @@ const xAt = ({ keyframes, options }: MockAnimation, ms: number) => {
 }
 
 describe("independent transform acceleration", () => {
+    /**
+     * A touch device with no layers to spare, unless a test says
+     * otherwise: only then do few repainting elements hold transforms on
+     * the main thread.
+     */
+    const media = { matches: true }
+    const { touch: touchLimit } = groups.layerLimits
+    beforeAll(() => {
+        window.matchMedia = (() => media) as any
+        groups.layerLimits.touch = 0
+    })
+    afterAll(() => {
+        groups.layerLimits.touch = touchLimit
+    })
+    afterEach(() => {
+        media.matches = true
+        groups.layerLimits.touch = 0
+    })
+
     it("composes every transform on an element into one WAAPI animation", async () => {
         const element = document.createElement("div")
 
@@ -2023,10 +2043,44 @@ describe("independent transform acceleration", () => {
             return animations
         }
 
+        /**
+         * How late a timer runs is how the rule finds a blocked main
+         * thread, and on a machine that runs other suites at the same
+         * time it runs late whatever these tests do. So the timer is held
+         * unless a test blocks the main thread itself.
+         */
+        let probes: VoidFunction[] = []
+        let timeouts: jest.SpyInstance | undefined
+        const freeThread = () => {
+            const setTimer = globalThis.setTimeout
+            timeouts = jest
+                .spyOn(globalThis, "setTimeout")
+                .mockImplementation(((
+                    callback: VoidFunction,
+                    ...args: [number?]
+                ) =>
+                    callback.name === "probe"
+                        ? probes.push(callback)
+                        : setTimer(callback, ...args)) as typeof setTimeout)
+        }
+        const measureThread = () => {
+            timeouts?.mockRestore()
+            timeouts = undefined
+        }
+
+        beforeEach(freeThread)
+
         afterEach(async () => {
             started.forEach((animation) => animation.stop())
             started.length = 0
             for (let i = 0; i < 3; i++) await nextFrame()
+            measureThread()
+
+            /**
+             * With no frames left to compare, a held timer ends itself.
+             */
+            probes.forEach((probe) => probe())
+            probes = []
         })
 
         it("stay on the compositor for a few elements", async () => {
@@ -2136,6 +2190,119 @@ describe("independent transform acceleration", () => {
             }
         })
 
+        it("elements that only move run on the main thread while many others move and repaint", async () => {
+            const painters = elements(repaintLimit)
+            const movers = elements(3)
+
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+            }
+            await untilRunning(movers[0], 500)
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { x: [0, 100], borderRadius: ["0px", "10px"] },
+                    { duration: 1, ease: "linear" }
+                )
+            }
+            await nextFrame()
+            await nextFrame()
+            const first = movers[0].style.transform
+            await wait(50)
+            await nextFrame()
+
+            /**
+             * A layer that moves over an element that repaints makes the
+             * browser give that element a layer too, so each is rastered
+             * on its own again.
+             */
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(0)
+            }
+            expect(readX(movers[0].style.transform)).toBeGreaterThan(
+                readX(first)
+            )
+        })
+
+        it("elements that only move run on the main thread while many others only repaint", async () => {
+            const painters = elements(repaintLimit)
+            const movers = elements(3)
+
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { borderRadius: ["0px", "10px"] },
+                    { duration: 1, ease: "linear" }
+                )
+            }
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+            }
+            await nextFrame()
+            await nextFrame()
+            await wait(50)
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(0)
+            }
+            expect(readX(movers[0].style.transform)).toBeGreaterThan(0)
+        })
+
+        it("elements that only move stay on the compositor while a few others repaint", async () => {
+            const painters = elements(repaintLimit - 1)
+            const movers = elements(3)
+
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { borderRadius: ["0px", "10px"] },
+                    { duration: 1, ease: "linear" }
+                )
+            }
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+            }
+            await untilRunning(movers[0], 500)
+            await wait(50)
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(1)
+            }
+        })
+
+        it("elements that only move go back to the compositor when the others stop repainting", async () => {
+            const painters = elements(repaintLimit)
+            const movers = elements(3)
+
+            for (const element of movers) {
+                animateBox(element, { x: [0, 100] }, { duration: 2 })
+            }
+            await untilRunning(movers[0], 500)
+            for (const element of painters) {
+                animateBox(
+                    element,
+                    { borderRadius: ["0px", "10px"] },
+                    { duration: 0.1 }
+                )
+            }
+            await wait(50)
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(0)
+            }
+
+            await wait(200)
+            await nextFrame()
+            await nextFrame()
+
+            for (const element of movers) {
+                expect(transforms(element)).toHaveLength(1)
+            }
+        })
+
         it("move back to the compositor when the elements stop repainting", async () => {
             const boxes = elements(repaintLimit)
 
@@ -2234,6 +2401,444 @@ describe("independent transform acceleration", () => {
                     )
                 ).toHaveLength(0)
             }
+        })
+
+        describe("with transform animated directly", () => {
+            const move = { transform: ["translateX(0px)", "translateX(100px)"] }
+
+            it("runs on the main thread for many elements", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 1, ease: "linear" }
+                    )
+                }
+                await nextFrame()
+                await nextFrame()
+                const first = boxes[0].style.transform
+                await wait(50)
+                await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                expect(readX(boxes[0].style.transform)).toBeGreaterThan(
+                    readX(first)
+                )
+            })
+
+            it("stays on the compositor for a few elements", async () => {
+                const boxes = elements(repaintLimit - 1)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 1, ease: "linear" }
+                    )
+                }
+                await wait(50)
+                await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            /**
+             * Layers of earlier tests' animations end a few frames after
+             * they're stopped.
+             */
+            const settledLayers = async () => {
+                let count = -1
+                for (let same = 0; same < 6; same++) {
+                    await nextFrame()
+                    if (count !== groups.compositorLayers) same = 0
+                    count = groups.compositorLayers
+                }
+                return count
+            }
+
+            it("counts as a compositor layer, for the layout layer budget, while WAAPI runs it", async () => {
+                const before = await settledLayers()
+                const boxes = elements(3)
+
+                for (const element of boxes) {
+                    animateBox(element, move, { duration: 0.2, ease: "linear" })
+                }
+                await nextFrame()
+                expect(groups.compositorLayers).toBe(before + 3)
+
+                started[0].stop()
+                expect(groups.compositorLayers).toBe(before + 2)
+
+                await wait(300)
+                await nextFrame()
+                expect(groups.compositorLayers).toBe(before)
+            })
+
+            it("doesn't count while it's held on the main thread", async () => {
+                const before = await settledLayers()
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 1, ease: "linear" }
+                    )
+                }
+                await nextFrame()
+                await nextFrame()
+
+                /**
+                 * Other tests' layers are held too, so there may be fewer.
+                 */
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                expect(groups.compositorLayers).toBeLessThanOrEqual(before)
+            })
+
+            const held = async () => {
+                const boxes = elements(repaintLimit)
+                const tracks = boxes.map((element) =>
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 10, ease: "linear" }
+                    )
+                )
+                await nextFrame()
+                await nextFrame()
+                await nextFrame()
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                return { boxes, tracks }
+            }
+
+            it("stays stopped when its animation was stopped on the main thread", async () => {
+                const { boxes, tracks } = await held()
+
+                for (const [track] of tracks) (track as any).parent.stop()
+                for (let i = 0; i < 4; i++) await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            })
+
+            it("leaves no layer when its animation was cancelled on the main thread", async () => {
+                const before = await settledLayers()
+                const { boxes, tracks } = await held()
+
+                for (const [track] of tracks) (track as any).parent.cancel()
+                for (let i = 0; i < 4; i++) await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                expect(await settledLayers()).toBe(before)
+            })
+
+            it("returns to the compositor at the speed set on the main thread", async () => {
+                const { boxes, tracks } = await held()
+
+                for (const [track] of tracks) (track as any).parent.speed = 2
+                for (const track of tracks.flat()) {
+                    ;(track as any).name === "borderRadius" && track.stop()
+                }
+                for (let i = 0; i < 4; i++) await nextFrame()
+
+                for (const element of boxes) {
+                    const [waapi] = transforms(element)
+                    expect(waapi.playbackRate).toBe(2)
+                }
+            })
+
+            it("returns to the compositor when fewer elements than the limit still repaint", async () => {
+                groups.layerLimits.touch = repaintLimit + 1
+                const [mover] = elements(1)
+                animateBox(mover, move, { duration: 10, ease: "linear" })
+                const painters = elements(repaintLimit + 2).map((element) =>
+                    animateBox(
+                        element,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 10, ease: "linear" }
+                    )
+                )
+                for (let i = 0; i < 4; i++) await nextFrame()
+                expect(transforms(mover)).toHaveLength(0)
+
+                painters[0][0].stop()
+                painters[1][0].stop()
+                for (let i = 0; i < 6; i++) await nextFrame()
+
+                expect(transforms(mover)).toHaveLength(1)
+            })
+
+            it("moves to the main thread when many elements start to repaint, and back when they stop", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(element, move, { duration: 2, ease: "linear" })
+                }
+                await nextFrame()
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 0.1 }
+                    )
+                }
+                await wait(50)
+                await nextFrame()
+                const first = readX(boxes[0].style.transform)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+                expect(first).toBeGreaterThan(0)
+
+                await wait(200)
+                await nextFrame()
+                await nextFrame()
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+        })
+
+        describe("while the main thread is slow", () => {
+            /**
+             * Another script blocks the main thread for longer than a
+             * frame lasts, between Motion's frames.
+             */
+            let isBlocking = false
+            let timer: ReturnType<typeof setInterval>
+
+            beforeEach(() => {
+                measureThread()
+                isBlocking = true
+                timer = setInterval(() => {
+                    if (!isBlocking) return
+                    const end = performance.now() + 30
+                    while (performance.now() < end);
+                }, 1)
+            })
+
+            afterEach(() => clearInterval(timer))
+
+            const frames = async (count: number) => {
+                for (let i = 0; i < count; i++) await nextFrame()
+            }
+
+            it("move back to the compositor, which keeps them smooth", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 4, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("move a transform animated directly back to the compositor", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        {
+                            transform: ["translateX(0px)", "translateX(100px)"],
+                            borderRadius: ["0px", "10px"],
+                        },
+                        { duration: 4, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("stay on the main thread when their own frames are what's slow", async () => {
+                isBlocking = false
+
+                /**
+                 * Other scripts count from a quarter of the frame's own
+                 * work. Frames this slow keep that above how late a
+                 * timer runs on a machine that's busy with other suites.
+                 */
+                const slow = () => {
+                    const end = performance.now() + 80
+                    while (performance.now() < end);
+                }
+                frame.update(slow, true)
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(30)
+                cancelFrame(slow)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            }, 15000)
+
+            const overLimit = async (
+                isTouch: boolean,
+                count = groups.layerLimits.computer + 1
+            ) => {
+                media.matches = isTouch
+                const boxes = elements(count)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                return [boxes[0], boxes[boxes.length - 1]].map(
+                    (element) => transforms(element).length
+                )
+            }
+
+            it("move to the compositor when more elements than the compositor limit move without touch", async () => {
+                expect(await overLimit(false)).toEqual([1, 1])
+            }, 30000)
+
+            it("stay on the main thread when more elements than the compositor limit move on a touch device", async () => {
+                /**
+                 * A phone can't draw this many layers at the display's
+                 * rate, blocked main thread or not.
+                 */
+                expect(await overLimit(true)).toEqual([0, 0])
+            })
+
+            it("move to the compositor on a touch device past its compositor's limit when blocked for longer than a frame", async () => {
+                expect(
+                    await overLimit(true, groups.layerLimits.max + 1)
+                ).toEqual([1, 1])
+            })
+
+            it("stay on the compositor on a computer with few enough elements", async () => {
+                isBlocking = false
+                media.matches = false
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("stay on the compositor on a touch device with few enough elements", async () => {
+                isBlocking = false
+                groups.layerLimits.touch = touchLimit
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+                groups.layerLimits.touch = 0
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            })
+
+            it("elements that only move stay on the compositor while few enough others repaint", async () => {
+                isBlocking = false
+                groups.layerLimits.touch = touchLimit
+                const painters = elements(repaintLimit)
+                const movers = elements(touchLimit + 1)
+
+                for (const element of painters) {
+                    animateBox(
+                        element,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                for (const element of movers) {
+                    animateBox(
+                        element,
+                        { x: [0, 100] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+                groups.layerLimits.touch = 0
+
+                expect(transforms(movers[0])).toHaveLength(1)
+                expect(transforms(movers[movers.length - 1])).toHaveLength(1)
+            })
+
+            it("run on the main thread on a computer past the compositor limit", async () => {
+                isBlocking = false
+                expect(await overLimit(false)).toEqual([0, 0])
+            })
+
+            it("return to the main thread once it has time again", async () => {
+                const boxes = elements(repaintLimit)
+
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 6, ease: "linear" }
+                    )
+                }
+                await frames(40)
+                expect(transforms(boxes[0])).toHaveLength(1)
+
+                isBlocking = false
+                await frames(120)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            })
         })
 
         it("stay on the compositor with other composited values", async () => {
