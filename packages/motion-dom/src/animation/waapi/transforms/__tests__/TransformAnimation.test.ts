@@ -1,4 +1,4 @@
-import { animateElement } from "../../../animate/element"
+import { animateElement as animate } from "../../../animate/element"
 import { ValueTrack } from "../../../MultiValueAnimation"
 import * as groups from "../groups"
 import { repaintLimit } from "../groups"
@@ -164,7 +164,21 @@ beforeEach(() => {
     animations = []
 })
 
+/**
+ * Compositor layers are counted across the page, and an animation that a
+ * test leaves running holds one until it finishes, which can be during a
+ * later test. So each test's animations are stopped before the next.
+ */
+const unstopped: Array<{ stop: VoidFunction }> = []
+const animateElement: typeof animate = (...args) => {
+    const started = animate(...args)
+    unstopped.push(...started)
+    return started
+}
+
 afterEach(() => {
+    unstopped.forEach((animation) => animation.stop())
+    unstopped.length = 0
     jest.restoreAllMocks()
 })
 
@@ -173,6 +187,20 @@ const nextFrame = () =>
 
 const wait = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/**
+ * How far a WAAPI animation is from the animation that drives it, in
+ * milliseconds. Both are read at one moment, as a busy machine can stall
+ * between two reads, and at twice the speed that doubles.
+ */
+const drift = (waapi: MockAnimation, animation: { time: number }) => {
+    const clock = jest
+        .spyOn(performance, "now")
+        .mockReturnValue(performance.now())
+    const distance = Math.abs(waapi.currentTime! - animation.time * 1000)
+    clock.mockRestore()
+    return distance
+}
 
 /**
  * Wait frames until an element has a WAAPI transform animation, as a
@@ -818,9 +846,7 @@ describe("independent transform acceleration", () => {
         animation.forEach((a) => (a.speed = 2))
         await nextFrame()
         expect(waapi.playbackRate).toBe(2)
-        expect(
-            Math.abs(waapi.currentTime! - animation[0].time * 1000)
-        ).toBeLessThan(20)
+        expect(drift(waapi, animation[0])).toBeLessThan(20)
 
         expect(created(element).length).toBe(count)
         expect(running(element)).toEqual([waapi])
@@ -939,9 +965,7 @@ describe("independent transform acceleration", () => {
         await nextFrame()
 
         expect(waapi.updatePlaybackRate).toHaveBeenCalledWith(2)
-        expect(
-            Math.abs(waapi.currentTime! - animation[0].time * 1000)
-        ).toBeLessThan(20)
+        expect(drift(waapi, animation[0])).toBeLessThan(20)
         expect(running(element)).toEqual([waapi])
     })
 
