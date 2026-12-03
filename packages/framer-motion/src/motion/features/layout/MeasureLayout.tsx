@@ -248,6 +248,7 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
         const projection = this.node
 
         hasTakenAnySnapshot = true
+        measurers.delete(this.props.visualElement)
 
         if (projection) {
             projection.scheduleCheckAfterUnmount()
