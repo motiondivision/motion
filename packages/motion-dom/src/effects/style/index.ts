@@ -17,7 +17,6 @@ import { numberValueTypes } from "../../value/types/maps/number"
 import { getValueAsType } from "../../value/types/utils/get-as-type"
 import { createSelectorEffect } from "../utils/create-dom-effect"
 import { createEffect } from "../utils/create-effect"
-import { frame } from "../../frameloop/frame"
 import { setStyle } from "./output"
 
 /**
@@ -136,7 +135,7 @@ export const getTransformRender = (
              * WAAPI one that sets its final value before it completes.
              * Check again next frame, so none is written once it ends.
              */
-            isHeld && frame.render(render)
+            isHeld && (node as any).schedule?.(render)
 
             if (isSVG) {
                 style.transformOrigin ||= "50% 50%"
