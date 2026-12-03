@@ -2832,7 +2832,13 @@ describe("independent transform acceleration", () => {
                 await frames(40)
                 expect(transforms(boxes[0])).toHaveLength(1)
 
+                /**
+                 * Nothing blocks from here, so the timer is held again:
+                 * a machine busy with other suites runs it late, which
+                 * reads as other scripts.
+                 */
                 isBlocking = false
+                freeThread()
                 await frames(120)
 
                 for (const element of boxes) {
