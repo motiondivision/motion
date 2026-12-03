@@ -140,7 +140,7 @@ export function createMotionComponent<
          * it renders again when they change, as memo stops its parent's
          * renders from reaching it.
          */
-        isStatic && useRenderOnChange(props.style)
+        isStatic && useRenderOnChange(props)
 
         if (!isStatic && typeof window !== "undefined") {
             /**
@@ -227,26 +227,38 @@ export function createMotionComponent<
      * which still re-renders it. Layout and drag measure on every render,
      * so those always render.
      */
-    const ForwardRefMotionComponent = memo(
-        forwardRef(MotionDOMComponent as any),
-        arePropsEqual
-    )
-    ;(ForwardRefMotionComponent as any)[motionComponentSymbol] = Component
+    /**
+     * A custom component can read props a parent mutates, so it renders
+     * whenever its parent does.
+     */
+    const ForwardRefMotionComponent: any = forwardRef(MotionDOMComponent as any)
+    const MemoMotionComponent =
+        typeof Component === "string"
+            ? memo(ForwardRefMotionComponent, arePropsEqual)
+            : ForwardRefMotionComponent
+    MemoMotionComponent[motionComponentSymbol] = Component
 
-    return ForwardRefMotionComponent as unknown as MotionComponent<
-        TagName,
-        Props
-    >
+    return MemoMotionComponent as MotionComponent<TagName, Props>
 }
 
-function useRenderOnChange(style: MotionProps["style"]) {
+/**
+ * Values can be in style or, for SVG, passed as attributes. A value set
+ * while its parent renders renders this after, as React can't render two
+ * components at once.
+ */
+function useRenderOnChange(props: MotionProps) {
     const [, render] = useReducer((n: number) => n + 1, 0)
     useEffect(() => {
         const stops: VoidFunction[] = []
-        for (const key in style) {
-            const value = style[key as keyof typeof style]
-            isMotionValue(value) && stops.push(value.on("change", render))
+        const onChange = () => queueMicrotask(render)
+        const subscribe = (values: any = {}) => {
+            for (const key in values) {
+                const value = values[key]
+                isMotionValue(value) && stops.push(value.on("change", onChange))
+            }
         }
+        subscribe(props)
+        subscribe(props.style)
         return () => stops.forEach((stop) => stop())
     })
 }

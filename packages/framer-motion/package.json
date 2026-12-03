@@ -144,11 +144,11 @@
     "bundlesize": [
         {
             "path": "./dist/size-rollup-motion.js",
-            "maxSize": "47.15 kB"
+            "maxSize": "47.3 kB"
         },
         {
             "path": "./dist/size-rollup-m.js",
-            "maxSize": "5.25 kB"
+            "maxSize": "5.45 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-animation.js",
@@ -156,7 +156,7 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-max.js",
-            "maxSize": "47.25 kB"
+            "maxSize": "47.45 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-drag.js",
@@ -164,7 +164,7 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-layout.js",
-            "maxSize": "43.35 kB"
+            "maxSize": "43.55 kB"
         },
         {
             "path": "./dist/size-rollup-animate.js",

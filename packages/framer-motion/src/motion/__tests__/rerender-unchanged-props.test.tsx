@@ -1,4 +1,4 @@
-import { act, createRef } from "react"
+import { act, createRef, forwardRef } from "react"
 import { motionValue, visualElementStore } from "motion-dom"
 import { motion } from "../../render/components/motion"
 import { AnimatePresence } from "../../components/AnimatePresence"
@@ -201,5 +201,68 @@ describe("re-rendering with unchanged props", () => {
         )
         await act(async () => x.set(20))
         expect(ref.current!.style.transform).toBe("translateX(20px)")
+    })
+    test("static SVG components follow motion values passed as attributes", async () => {
+        const ref = createRef<SVGCircleElement>()
+        const Component = ({ max }: { max: number }) => {
+            const cx = useTransform(() => max / 2)
+            return (
+                <svg>
+                    <motion.circle ref={ref} cx={cx} r={5} />
+                </svg>
+            )
+        }
+        const { rerender } = render(
+            <MotionConfig isStatic>
+                <Component max={100} />
+            </MotionConfig>
+        )
+        expect(ref.current!.getAttribute("cx")).toBe("50")
+        rerender(
+            <MotionConfig isStatic>
+                <Component max={200} />
+            </MotionConfig>
+        )
+        await act(async () => {
+            await nextFrame()
+        })
+        expect(ref.current!.getAttribute("cx")).toBe("100")
+    })
+
+    test("static components don't update while their parent renders", async () => {
+        const error = jest.spyOn(console, "error").mockImplementation(() => {})
+        const ref = createRef<HTMLDivElement>()
+        const Component = ({ max }: { max: number }) => {
+            const opacity = useTransform(() => max / 100)
+            return <motion.div ref={ref} style={{ opacity }} />
+        }
+        const { rerender } = render(
+            <MotionConfig isStatic>
+                <Component max={50} />
+            </MotionConfig>
+        )
+        rerender(
+            <MotionConfig isStatic>
+                <Component max={80} />
+            </MotionConfig>
+        )
+        await act(async () => {
+            await nextFrame()
+        })
+        expect(ref.current!.style.opacity).toBe("0.8")
+        expect(error).not.toHaveBeenCalled()
+    })
+
+    test("custom components render when their parent does", () => {
+        const items = ["a"]
+        const List = forwardRef<HTMLDivElement, { items: string[] }>(
+            ({ items }, ref) => <div ref={ref}>{items.join(",")}</div>
+        )
+        const MotionList = motion.create(List)
+        const ref = createRef<HTMLDivElement>()
+        const { rerender } = render(<MotionList ref={ref} items={items} />)
+        items.push("b")
+        rerender(<MotionList ref={ref} items={items} />)
+        expect(ref.current!.textContent).toBe("a,b")
     })
 })
