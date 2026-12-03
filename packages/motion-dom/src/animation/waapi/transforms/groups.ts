@@ -27,6 +27,12 @@ export interface TransformGroupHooks {
      * Rebuild or retime the WAAPI animation.
      */
     schedule(needsBuild: boolean): void
+
+    /**
+     * Whether it's on a native scroll timeline. Only the compositor moves
+     * it with the scroll, so it's never held on the main thread.
+     */
+    isScrolling?: boolean
 }
 
 export const transformGroups = new WeakMap<object, TransformGroupHooks>()
@@ -42,7 +48,10 @@ export const repaintHook: { mark?: typeof markRepaint } = {}
  * animation of a `transform` set directly. It can move to the main thread
  * and back.
  */
-export type Layer = Pick<TransformGroupHooks, "demote" | "schedule">
+export type Layer = Pick<
+    TransformGroupHooks,
+    "demote" | "schedule" | "isScrolling"
+>
 
 /**
  * Those running on the compositor now, and how many. Layout animations
@@ -257,7 +266,15 @@ export const holdTransforms = (layer: Layer) =>
     isOverLimit() &&
     !!held.add(layer)
 
-const holdLayer = (layer: Layer) => holdTransforms(layer) && layer.demote(true)
+const holdLayer = (layer: Layer) =>
+    layer.isScrolling || (holdTransforms(layer) && layer.demote(true))
+
+/**
+ * A transform that ended while it was held has nothing to return to the
+ * compositor. Forgotten, it doesn't keep its element for as long as the
+ * others repaint.
+ */
+export const forgetLayer = (layer: Layer) => held.delete(layer)
 
 const nextFrame = () => {
     repainted = repainting

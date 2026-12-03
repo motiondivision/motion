@@ -61,7 +61,10 @@ const createAnimation = (
         clearTimeout(timer)
         const { duration, iterations = 1 } = options
         const { playbackRate } = animation
-        if (value === null || iterations === Infinity) return
+        /**
+         * At a rate of 0 it never ends.
+         */
+        if (value === null || iterations === Infinity || !playbackRate) return
         /**
          * Played backwards, it finishes when it gets back to 0.
          */
@@ -2427,8 +2430,245 @@ describe("independent transform acceleration", () => {
             }
         })
 
+        describe("and a transform on a native scroll timeline", () => {
+            beforeAll(() => {
+                supportsFlags.scrollTimeline = true
+            })
+
+            afterAll(() => {
+                supportsFlags.scrollTimeline = undefined
+            })
+
+            const scrollTimeline = {}
+            const follow = (animations: ReturnType<typeof animateBox>) => {
+                const timeline = {
+                    timeline: scrollTimeline,
+                    observe: jest.fn(() => () => {}),
+                }
+                animations.forEach((a) => a.attachTimeline(timeline as any))
+                return timeline
+            }
+            const onTimeline = (element: Element) =>
+                running(element).filter((a) => a.timeline === scrollTimeline)
+
+            const repaint = () => {
+                for (const element of elements(repaintLimit)) {
+                    animateBox(
+                        element,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 0.1 }
+                    )
+                }
+            }
+
+            /**
+             * The compositor moves it with the scroll, which the main
+             * thread can't do. And one moved to the main thread couldn't
+             * return to its timeline.
+             */
+            it("stays on its timeline while many other elements repaint", async () => {
+                const element = document.createElement("div")
+                const timeline = follow(
+                    animateBox(
+                        element,
+                        { x: [0, 100] },
+                        { ease: "linear", duration: 1 }
+                    )
+                )
+                await nextFrame()
+                expect(onTimeline(element)).toHaveLength(1)
+
+                repaint()
+                await wait(50)
+                await nextFrame()
+
+                expect(onTimeline(element)).toHaveLength(1)
+                expect(timeline.observe).not.toHaveBeenCalled()
+
+                await wait(200)
+                await nextFrame()
+                await nextFrame()
+
+                expect(onTimeline(element)).toHaveLength(1)
+                expect(created(element)).toHaveLength(1)
+            })
+
+            it("joins its timeline while many other elements repaint", async () => {
+                repaint()
+                await nextFrame()
+                await nextFrame()
+
+                const element = document.createElement("div")
+                const timeline = follow(
+                    animateBox(
+                        element,
+                        { x: [0, 100] },
+                        { ease: "linear", duration: 1 }
+                    )
+                )
+                await nextFrame()
+                await nextFrame()
+
+                expect(onTimeline(element)).toHaveLength(1)
+                expect(timeline.observe).not.toHaveBeenCalled()
+            })
+
+            it("stays on its timeline when it's a transform animated directly", async () => {
+                const element = document.createElement("div")
+                const timeline = follow(
+                    animateBox(
+                        element,
+                        { transform: ["translateX(0px)", "translateX(100px)"] },
+                        { ease: "linear", duration: 1 }
+                    )
+                )
+                await nextFrame()
+                expect(onTimeline(element)).toHaveLength(1)
+
+                repaint()
+                await wait(50)
+                await nextFrame()
+
+                expect(onTimeline(element)).toHaveLength(1)
+                expect(timeline.observe).not.toHaveBeenCalled()
+
+                await wait(200)
+                await nextFrame()
+                await nextFrame()
+
+                expect(onTimeline(element)).toHaveLength(1)
+                expect(created(element)).toHaveLength(1)
+            })
+
+            it("joins its timeline when it's a transform animated directly while many other elements repaint", async () => {
+                repaint()
+                await nextFrame()
+                await nextFrame()
+
+                const element = document.createElement("div")
+                follow(
+                    animateBox(
+                        element,
+                        { transform: ["translateX(0px)", "translateX(100px)"] },
+                        { ease: "linear", duration: 1 }
+                    )
+                )
+                await nextFrame()
+                await nextFrame()
+                expect(onTimeline(element)).toHaveLength(1)
+
+                await wait(250)
+                await nextFrame()
+                await nextFrame()
+
+                /**
+                 * Once the others stop, it isn't started again on a
+                 * clock.
+                 */
+                expect(onTimeline(element)).toHaveLength(1)
+                expect(running(element)).toHaveLength(1)
+            })
+        })
+
+        /**
+         * Held transforms are remembered so they can return. One that
+         * ended is forgotten, with its element, however long the others
+         * keep repainting.
+         */
+        it("forget a held transform when its animation ends", async () => {
+            const element = document.createElement("div")
+            for (const painter of elements(repaintLimit)) {
+                animateBox(
+                    painter,
+                    { borderRadius: ["0px", "10px"] },
+                    { duration: 0.3 }
+                )
+            }
+            await nextFrame()
+            await nextFrame()
+
+            const [x] = animateBox(element, { x: [0, 100] }, { duration: 2 })
+            await nextFrame()
+            await nextFrame()
+            expect(transforms(element)).toHaveLength(0)
+
+            const group = groups.transformGroups.get(element)!
+            const schedule = jest.spyOn(group, "schedule")
+            x.stop()
+            schedule.mockClear()
+
+            await wait(400)
+            await nextFrame()
+            await nextFrame()
+
+            expect(schedule).not.toHaveBeenCalled()
+        })
+
         describe("with transform animated directly", () => {
             const move = { transform: ["translateX(0px)", "translateX(100px)"] }
+
+            it("forgets one held on the main thread when it's stopped", async () => {
+                const element = document.createElement("div")
+                for (const painter of elements(repaintLimit)) {
+                    animateBox(
+                        painter,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 0.3 }
+                    )
+                }
+                await nextFrame()
+                await nextFrame()
+
+                const [track] = animateBox(element, move, {
+                    duration: 2,
+                    ease: "linear",
+                })
+                await nextFrame()
+                await nextFrame()
+                expect(transforms(element)).toHaveLength(0)
+
+                const schedule = jest.spyOn(track as any, "schedule")
+                track.stop()
+
+                await wait(400)
+                await nextFrame()
+                await nextFrame()
+
+                expect(schedule).not.toHaveBeenCalled()
+            })
+
+            it("returns to the compositor where it was held at a speed of 0", async () => {
+                const boxes = elements(repaintLimit)
+                const tracks = boxes.map((element) =>
+                    animateBox(
+                        element,
+                        { ...move, borderRadius: ["0px", "10px"] },
+                        { duration: 10, ease: "linear" }
+                    )
+                )
+                for (let i = 0; i < 3; i++) await nextFrame()
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+
+                await wait(200)
+                for (const [track] of tracks) track.speed = 0
+                const heldAt = tracks[0][0].time * 1000
+                expect(heldAt).toBeGreaterThan(150)
+
+                /**
+                 * Nothing repaints now, so the transforms return.
+                 */
+                for (const track of tracks.flat()) {
+                    ;(track as any).name === "borderRadius" && track.stop()
+                }
+                for (let i = 0; i < 4; i++) await nextFrame()
+
+                const [waapi] = transforms(boxes[0])
+                expect(waapi).toBeDefined()
+                expect(waapi.playbackRate).toBe(0)
+                expect(Math.abs(waapi.currentTime! - heldAt)).toBeLessThan(20)
+            })
 
             it("runs on the main thread for many elements", async () => {
                 const boxes = elements(repaintLimit)

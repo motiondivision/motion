@@ -168,7 +168,7 @@
         },
         {
             "path": "./dist/size-rollup-animate.js",
-            "maxSize": "27.4 kB"
+            "maxSize": "27.45 kB"
         },
         {
             "path": "./dist/size-rollup-scroll.js",
@@ -180,7 +180,7 @@
         },
         {
             "path": "./dist/size-rollup-remix.js",
-            "maxSize": "53.45 kB"
+            "maxSize": "53.5 kB"
         }
     ],
     "gitHead": "78f3ff51b5508f7e8c1c283d8e80bcd26fec37d7"

@@ -37,6 +37,7 @@ import { acceleratedValues } from "../utils/accelerated-values"
 import { generateLinearEasing } from "../utils/linear"
 import { supportsLinearEasing } from "../../../utils/supports/linear-easing"
 import {
+    forgetLayer,
     holdTransforms,
     setCompositorLayer,
     TransformGroupHooks,
@@ -570,6 +571,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             native.onfinish = native.oncancel = null
             native.cancel()
             native = scrollAnimation = undefined
+            group.isScrolling = false
             setCompositorLayer(group, false)
         }
     }
@@ -973,6 +975,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         animation.timeline = timeline.timeline as AnimationTimeline
         timeline.onAttach ? timeline.onAttach(animation) : animation.play()
         scrollAnimation = animation
+        group.isScrolling = true
     }
 
     /**
@@ -983,6 +986,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         if (tracks.size) return false
 
         isEnded = true
+        forgetLayer(group)
         /**
          * The element may have a newer group if this one was detached
          * (see handOffElementState).
@@ -1038,12 +1042,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         if (end()) return
 
-        /**
-         * While too many elements repaint every frame, it stays on the
-         * main thread.
-         */
-        if (holdTransforms(group)) return demote(true)
-
         let timeline: TimelineWithFallback | undefined | false = false
         for (const track of tracks) {
             const { scrollTimeline } = track
@@ -1055,6 +1053,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
             }
             timeline = scrollTimeline
         }
+
+        /**
+         * While too many elements repaint every frame, it stays on the
+         * main thread, unless it's on a scroll timeline.
+         */
+        if (!timeline && holdTransforms(group)) return demote(true)
 
         /**
          * Everything that kept the group on the main thread has finished,

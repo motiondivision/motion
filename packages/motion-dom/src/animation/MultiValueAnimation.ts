@@ -27,7 +27,11 @@ import {
     joinGroup,
     TransformGroup,
 } from "./waapi/transforms/TransformAnimation"
-import { holdTransforms, setCompositorLayer } from "./waapi/transforms/groups"
+import {
+    forgetLayer,
+    holdTransforms,
+    setCompositorLayer,
+} from "./waapi/transforms/groups"
 
 /**
  * The controls of an animation that only code holding it can use:
@@ -224,7 +228,8 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     }
 
     /**
-     * And back, from where the clock has it.
+     * And back, from where the clock has it. One that follows a timeline
+     * from the main thread stays there, as WAAPI would run it on a clock.
      */
     schedule() {
         const { parent, pooled } = this
@@ -234,6 +239,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
             this.isStopped ||
             parent.isStopped ||
             parent.isCancelled ||
+            parent.unfollow ||
             !pooled
         )
             return
@@ -326,6 +332,7 @@ function finishTrack(track: ValueTrack) {
     track.isDone = true
     track.notifyFinished()
     track.onDone()
+    track.pooled && forgetLayer(track)
     track.plan.transition.onComplete?.()
     group && !group.isFinishing && group.release(track)
     ;(track.native || group) && check(parent)
@@ -348,6 +355,7 @@ function stopTrack(track: ValueTrack) {
     if (track.isStopped) return
     track.parent.state === "idle" || track.options.onStop?.()
     track.isStopped = true
+    track.pooled && forgetLayer(track)
     track.resolver?.cancel()
     endValue(track)
     removeTrack(track.parent, track)
@@ -770,6 +778,12 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
         native.currentTime = anim.holdTime ?? 0
     } else {
         native.startTime = anchor(anim, time.now())
+
+        /**
+         * At a speed of 0 it's running, but held. A start time alone
+         * would leave it at 0.
+         */
+        anim.holdTime === null || (native.currentTime = anim.holdTime)
     }
 }
 

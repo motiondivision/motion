@@ -31,8 +31,15 @@ function attachTimeline(
     let needsFollow = false
 
     for (const track of animation.tracks) {
-        const { native, options } = track
+        const { options } = track
         if (track.isStopped) continue
+
+        /**
+         * A `transform` held on the main thread while too many elements
+         * repaint joins a native timeline on the compositor.
+         */
+        isNative && track.schedule()
+        const { native } = track
         if (track.plan.base.allowFlatten) {
             native
                 ? native.effect?.updateTiming({ easing: "linear" })
