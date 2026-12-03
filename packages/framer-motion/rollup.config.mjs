@@ -113,6 +113,24 @@ const umdMiniProd = createUmd("lib/mini.js", `dist/mini.js`)
 const umdDomProd = createUmd("lib/dom.js", `dist/dom.js`)
 const umdDomMiniProd = createUmd("lib/dom-mini.js", `dist/dom-mini.js`)
 
+/**
+ * CommonJS can't fetch code as a separate download, so its `motion`
+ * components bundle their layout and drag code. Fetching it would only
+ * make them arrive late.
+ */
+const bundledFeatures = {
+    name: "bundled-features",
+    async resolveId(source, importer, options) {
+        const resolved = await this.resolve(source, importer, {
+            ...options,
+            skipSelf: true,
+        })
+        return resolved?.id.endsWith("motion-async/proxy.js")
+            ? resolved.id.replace(/proxy\.js$/, "proxy-sync.js")
+            : resolved
+    },
+}
+
 const cjs = Object.assign({}, config, {
     /**
      * `lib/m.js` is bundled here alongside `lib/index.js` so that the React
@@ -131,7 +149,7 @@ const cjs = Object.assign({}, config, {
         esModule: true,
         sourcemap: true,
     },
-    plugins: [resolve(), replaceSettings(), sourcemaps()],
+    plugins: [bundledFeatures, resolve(), replaceSettings(), sourcemaps()],
     external,
     onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {
