@@ -32,7 +32,7 @@ export function useVisualElement<
     ProjectionNodeConstructor?: any,
     isSVG?: boolean
 ): VisualElement<HTMLElement | SVGElement> | undefined {
-    const { visualElement: parent } = useContext(MotionContext)
+    const { visualElement: parent, project } = useContext(MotionContext)
     const lazyContext = useContext(LazyContext)
     const presenceContext = useContext(PresenceContext)
     const motionConfig = useContext(MotionConfigContext)
@@ -100,6 +100,7 @@ export function useVisualElement<
          * layout and drag features. `create` returns early if the
          * VisualElement already has a node it can't replace.
          */
+        project?.()
         ProjectionNodeConstructor.create(
             visualElement,
             props,

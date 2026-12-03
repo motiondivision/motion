@@ -37,6 +37,8 @@ const external = [
     "motion-utils",
     "framer-motion",
     "framer-motion/dom",
+    "framer-motion/async",
+    "framer-motion/async-client",
     "framer-motion/dom/mini",
     "framer-motion/client",
     "framer-motion/m",
