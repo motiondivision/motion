@@ -26,7 +26,7 @@ export class ExitAnimationFeature extends Feature<unknown> {
          * before the features that animate arrive. A presence waits for
          * each child on its list, and this one couldn't run an exit.
          */
-        this.stop ||= presenceContext.register(this.id, this.node)
+        this.stop ||= presenceContext.register?.(this.id, this.node)
 
         const { isPresent, onExitComplete } = presenceContext
 
