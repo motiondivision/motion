@@ -355,7 +355,6 @@ function stopTrack(track: ValueTrack) {
     if (track.isStopped) return
     track.parent.state === "idle" || track.options.onStop?.()
     track.isStopped = true
-    track.pooled && forgetLayer(track)
     track.resolver?.cancel()
     endValue(track)
     removeTrack(track.parent, track)
@@ -998,6 +997,7 @@ export function teardown(
  * value is where it was stopped.
  */
 function leave(anim: MultiValueAnimation, track: ValueTrack) {
+    track.pooled && forgetLayer(track)
     if (track.native) {
         release(anim, track)
     } else if (track.isAccelerated()) {

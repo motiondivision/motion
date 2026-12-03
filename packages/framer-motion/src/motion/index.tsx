@@ -7,7 +7,14 @@ import {
 } from "motion-dom"
 import { invariant, warnOnce } from "motion-utils"
 import * as React from "react"
-import { forwardRef, memo, useContext, useEffect, useReducer } from "react"
+import {
+    forwardRef,
+    memo,
+    useContext,
+    useEffect,
+    useReducer,
+    useRef,
+} from "react"
 import { LayoutGroupContext } from "../context/LayoutGroupContext"
 import { LazyContext } from "../context/LazyContext"
 import { MotionConfigContext } from "../context/MotionConfigContext"
@@ -171,6 +178,15 @@ export function createMotionComponent<
              */
             const FetchedMeasureLayout = useFeatures?.(configAndProps, context)
 
+            /**
+             * A component keeps the MeasureLayout it first renders.
+             * Features are shared by every component on the page, and
+             * components that fetch theirs load a MeasureLayout of their
+             * own. One given in place of another would mount, and a mount
+             * takes no snapshot of the layout before it changes.
+             */
+            const measure = useRef<typeof MeasureLayout>(undefined)
+
             const layoutProjection = getProjectionFunctionality(configAndProps)
 
             /**
@@ -196,7 +212,7 @@ export function createMotionComponent<
                 layoutProjection.isEnabled ||
                 context.visualElement?.projection?.options.layoutId
             )
-                MeasureLayout =
+                MeasureLayout = measure.current ||=
                     FetchedMeasureLayout || layoutProjection.MeasureLayout
         }
 

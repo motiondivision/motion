@@ -2513,6 +2513,38 @@ describe("independent transform acceleration", () => {
                 expect(timeline.observe).not.toHaveBeenCalled()
             })
 
+            /**
+             * It was held on the main thread, and joined its timeline
+             * since. The end of the hold has nothing to move back.
+             */
+            it("isn't built again when the others stop, if it was held before it joined its timeline", async () => {
+                repaint()
+                await nextFrame()
+                await nextFrame()
+
+                const element = document.createElement("div")
+                const animations = animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { ease: "linear", duration: 1 }
+                )
+                await nextFrame()
+                await nextFrame()
+                expect(running(element)).toHaveLength(0)
+
+                follow(animations)
+                await nextFrame()
+                await nextFrame()
+                expect(onTimeline(element)).toHaveLength(1)
+
+                await wait(250)
+                await nextFrame()
+                await nextFrame()
+
+                expect(onTimeline(element)).toHaveLength(1)
+                expect(created(element)).toHaveLength(1)
+            })
+
             it("stays on its timeline when it's a transform animated directly", async () => {
                 const element = document.createElement("div")
                 const timeline = follow(
@@ -2629,6 +2661,36 @@ describe("independent transform acceleration", () => {
 
                 const schedule = jest.spyOn(track as any, "schedule")
                 track.stop()
+
+                await wait(400)
+                await nextFrame()
+                await nextFrame()
+
+                expect(schedule).not.toHaveBeenCalled()
+            })
+
+            it("forgets one held on the main thread when its whole animation is stopped", async () => {
+                const element = document.createElement("div")
+                for (const painter of elements(repaintLimit)) {
+                    animateBox(
+                        painter,
+                        { borderRadius: ["0px", "10px"] },
+                        { duration: 0.3 }
+                    )
+                }
+                await nextFrame()
+                await nextFrame()
+
+                const [track] = animateBox(element, move, {
+                    duration: 2,
+                    ease: "linear",
+                })
+                await nextFrame()
+                await nextFrame()
+                expect(transforms(element)).toHaveLength(0)
+
+                const schedule = jest.spyOn(track as any, "schedule")
+                ;(track as any).parent.stop()
 
                 await wait(400)
                 await nextFrame()

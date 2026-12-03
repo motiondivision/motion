@@ -976,6 +976,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
         timeline.onAttach ? timeline.onAttach(animation) : animation.play()
         scrollAnimation = animation
         group.isScrolling = true
+
+        /**
+         * If it was held before it joined its timeline, the end of that
+         * hold has nothing to return.
+         */
+        forgetLayer(group)
     }
 
     /**
