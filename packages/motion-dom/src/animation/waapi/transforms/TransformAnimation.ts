@@ -880,11 +880,9 @@ function createGroup(owner: TransformOwner): TransformGroup {
                  * Until shortly before then, it isn't built, so a stagger or
                  * sequence doesn't make every element a compositor layer at
                  * once. Its motion values hold where it starts, for the
-                 * renderer to write.
-                 */
-                /**
-                 * Build in batches, so a stagger changes layout once per batch
-                 * rather than once per frame.
+                 * renderer to write. Builds due in the same window run
+                 * together, 100-200ms early, so a stagger changes layout
+                 * once per batch rather than once per frame.
                  */
                 const wait =
                     Math.floor((start - buildAhead) / buildAhead) * buildAhead -

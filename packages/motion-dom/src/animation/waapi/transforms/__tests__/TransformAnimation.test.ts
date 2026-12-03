@@ -1515,6 +1515,39 @@ describe("independent transform acceleration", () => {
             )
         })
 
+        it("are built together when they start close together", async () => {
+            const [a, b, c] = [0, 1, 2].map(() => document.createElement("div"))
+            const now = performance.now()
+
+            /**
+             * Builds are batched into windows of 100ms. a and b start
+             * in one window, c in the next.
+             */
+            const window = Math.ceil(now / 100) * 100 + 300
+            const animate = (element: HTMLElement, start: number) =>
+                animateElement(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 0.2, delay: (start - now) / 1000 }
+                )
+            const animations = [
+                ...animate(a, window + 30),
+                ...animate(b, window + 70),
+                ...animate(c, window + 130),
+            ]
+
+            while (!running(a).length) await nextFrame()
+
+            expect(running(b)).toHaveLength(1)
+            expect(running(c)).toHaveLength(0)
+            // b still starts on time.
+            expect(
+                Math.abs(running(b)[0].startTime! - (window + 70))
+            ).toBeLessThan(20)
+
+            animations.forEach((animation) => animation.stop())
+        })
+
         it("are built when played after a pause while waiting to start", async () => {
             const element = document.createElement("div")
 

@@ -161,11 +161,15 @@ describe("animateElement", () => {
 
         // A second state would have written transform twice, the last
         // one winning with only its own keys
-        expect(element.style.transform).toBe("translateX(100px) translateY(50px)")
+        expect(element.style.transform).toBe(
+            "translateX(100px) translateY(50px)"
+        )
 
         y.set(20)
         await nextFrame()
-        expect(element.style.transform).toBe("translateX(100px) translateY(20px)")
+        expect(element.style.transform).toBe(
+            "translateX(100px) translateY(20px)"
+        )
     })
 
     it("owns the motion values so WAAPI can be used", () => {
@@ -721,6 +725,47 @@ describe("a value that's read from the DOM at its target", () => {
 
         await Promise.all(animation)
         expect(element.style.transform).toBe("translateX(100px)")
+
+        element.remove()
+    })
+
+    it("writes none once it ends holding its defaults", async () => {
+        const element = document.createElement("div")
+        document.body.appendChild(element)
+
+        /**
+         * The last frames don't change the value, so nothing writes
+         * after the animation ends.
+         */
+        const animation = animateElement(
+            element,
+            { x: [100, 0, 0] },
+            { duration: 0.3, times: [0, 0.5, 1], ease: "linear" }
+        )
+        await Promise.all(animation)
+        await nextFrame()
+        await nextFrame()
+        expect(element.style.transform).toBe("none")
+
+        element.remove()
+    })
+
+    it("writes none once it's stopped at its defaults", async () => {
+        const element = document.createElement("div")
+        document.body.appendChild(element)
+
+        const animation = animateElement(
+            element,
+            { x: [100, 0, 0, 100] },
+            { duration: 0.6, times: [0, 1 / 3, 2 / 3, 1], ease: "linear" }
+        )
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        await nextFrame()
+        expect(element.style.transform).toBe("translateX(0px)")
+        animation.forEach((a) => a.stop())
+        await nextFrame()
+        await nextFrame()
+        expect(element.style.transform).toBe("none")
 
         element.remove()
     })

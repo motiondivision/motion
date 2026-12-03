@@ -319,6 +319,7 @@ function stopTrack(track: ValueTrack) {
     track.parent.state === "idle" || track.options.onStop?.()
     track.isStopped = true
     track.resolver?.cancel()
+    endValue(track)
     removeTrack(track.parent, track)
 }
 
@@ -717,6 +718,7 @@ export class MultiValueAnimation
         this.tick(0)
         teardown(this)
         fire(this, "onCancel")
+        endValues(this)
         this.isCancelling = false
         natives(
             this,
@@ -760,6 +762,7 @@ export class MultiValueAnimation
         }
 
         this.isStopped = true
+        endValues(this)
         if (this.state !== "idle") {
             teardown(this)
             fire(this, "onStop")
@@ -1051,6 +1054,18 @@ function regroup(
             ? joinTrack(track)
             : group && !group.isJS && group.schedule(false, isSeek)
     }
+}
+
+/**
+ * Stopped or cancelled, its values are no longer animating.
+ */
+function endValue(track: ValueTrack) {
+    const { value } = track
+    value.animation === track && (value.animation = undefined)
+}
+
+function endValues(anim: MultiValueAnimation) {
+    anim.tracks.forEach(endValue)
 }
 
 function leaveGroups(anim: MultiValueAnimation) {

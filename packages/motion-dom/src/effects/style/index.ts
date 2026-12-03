@@ -17,6 +17,7 @@ import { numberValueTypes } from "../../value/types/maps/number"
 import { getValueAsType } from "../../value/types/utils/get-as-type"
 import { createSelectorEffect } from "../utils/create-dom-effect"
 import { createEffect } from "../utils/create-effect"
+import { frame } from "../../frameloop/frame"
 import { setStyle } from "./output"
 
 /**
@@ -96,52 +97,57 @@ export const getTransformRender = (
             (element as SVGElement).ownerSVGElement !== undefined &&
             element.tagName !== "svg"
 
-        return Object.assign(
-            () => {
-                transformGroups.get(element)?.check()
+        const render = () => {
+            transformGroups.get(element)?.check()
 
-                const { latestValues } = node
+            const { latestValues } = node
 
-                /**
-                 * A `transform` value is written as any other style, and
-                 * takes the place of one built from independent
-                 * transforms.
-                 */
-                if (latestValues.transform) return
+            /**
+             * A `transform` value is written as any other style, and
+             * takes the place of one built from independent
+             * transforms.
+             */
+            if (latestValues.transform) return
 
-                const { transformTemplate } = node.getProps()
+            const { transformTemplate } = node.getProps()
 
-                const transform = buildTransform(
-                    latestValues,
-                    transformTemplate ? {} : noTemplateTransforms,
-                    transformTemplate,
-                    order
-                )
+            const transform = buildTransform(
+                latestValues,
+                transformTemplate ? {} : noTemplateTransforms,
+                transformTemplate,
+                order
+            )
 
-                /**
-                 * Passing through its defaults mid-animation, a transform
-                 * is kept, as none would stop the element being a
-                 * containing block, and starting again changes layout
-                 * each time. Once it ends, none is written.
-                 */
-                style.transform =
-                    transform === "none" &&
-                    style.transform &&
-                    style.transform !== "none" &&
-                    keys.some(isAnimating)
-                        ? "translateX(0px)"
-                        : transform
+            /**
+             * Passing through its defaults mid-animation, a transform
+             * is kept, as none would stop the element being a
+             * containing block, and starting again changes layout
+             * each time. Once it ends, none is written.
+             */
+            const isHeld =
+                transform === "none" &&
+                style.transform &&
+                style.transform !== "none" &&
+                keys.some(isAnimating)
+            style.transform = isHeld ? "translateX(0px)" : transform
 
-                if (isSVG) {
-                    style.transformOrigin ||= "50% 50%"
-                    style.transformBox ||=
-                        latestValues.transformBox ||
-                        node.getProps().style?.transformBox ||
-                        "fill-box"
-                }
-            },
-            { keys }
-        )
+            /**
+             * An animation can end without writing again, e.g. a
+             * WAAPI one that sets its final value before it completes.
+             * Check again next frame, so none is written once it ends.
+             */
+            isHeld && frame.render(render)
+
+            if (isSVG) {
+                style.transformOrigin ||= "50% 50%"
+                style.transformBox ||=
+                    latestValues.transformBox ||
+                    node.getProps().style?.transformBox ||
+                    "fill-box"
+            }
+        }
+
+        return Object.assign(render, { keys })
     }) as NodeRender & { keys: string[] }
 
     /**
