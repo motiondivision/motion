@@ -83,6 +83,8 @@ export const getTransformRender = (
          * without binding it, so it visits them all.
          */
         const keys: string[] = []
+        const isAnimating = (key: string) =>
+            (node as MotionNode).values?.get(key)?.isAnimating()
         const order = node.scheduleRender ? undefined : keys
         const { style } = element
 
@@ -94,38 +96,57 @@ export const getTransformRender = (
             (element as SVGElement).ownerSVGElement !== undefined &&
             element.tagName !== "svg"
 
-        return Object.assign(
-            () => {
-                transformGroups.get(element)?.check()
+        const render = () => {
+            transformGroups.get(element)?.check()
 
-                const { latestValues } = node
+            const { latestValues } = node
 
-                /**
-                 * A `transform` value is written as any other style, and
-                 * takes the place of one built from independent
-                 * transforms.
-                 */
-                if (latestValues.transform) return
+            /**
+             * A `transform` value is written as any other style, and
+             * takes the place of one built from independent
+             * transforms.
+             */
+            if (latestValues.transform) return
 
-                const { transformTemplate } = node.getProps()
+            const { transformTemplate } = node.getProps()
 
-                style.transform = buildTransform(
-                    latestValues,
-                    transformTemplate ? {} : noTemplateTransforms,
-                    transformTemplate,
-                    order
-                )
+            const transform = buildTransform(
+                latestValues,
+                transformTemplate ? {} : noTemplateTransforms,
+                transformTemplate,
+                order
+            )
 
-                if (isSVG) {
-                    style.transformOrigin ||= "50% 50%"
-                    style.transformBox ||=
-                        latestValues.transformBox ||
-                        node.getProps().style?.transformBox ||
-                        "fill-box"
-                }
-            },
-            { keys }
-        )
+            /**
+             * Passing through its defaults mid-animation, a transform
+             * is kept, as none would stop the element being a
+             * containing block, and starting again changes layout
+             * each time. Once it ends, none is written.
+             */
+            const isHeld =
+                transform === "none" &&
+                style.transform &&
+                style.transform !== "none" &&
+                keys.some(isAnimating)
+            style.transform = isHeld ? "translateX(0px)" : transform
+
+            /**
+             * An animation can end without writing again, e.g. a
+             * WAAPI one that sets its final value before it completes.
+             * Check again next frame, so none is written once it ends.
+             */
+            isHeld && (node as any).schedule?.(render)
+
+            if (isSVG) {
+                style.transformOrigin ||= "50% 50%"
+                style.transformBox ||=
+                    latestValues.transformBox ||
+                    node.getProps().style?.transformBox ||
+                    "fill-box"
+            }
+        }
+
+        return Object.assign(render, { keys })
     }) as NodeRender & { keys: string[] }
 
     /**
