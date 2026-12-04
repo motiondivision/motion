@@ -18,6 +18,7 @@ Undocumented APIs should be considered internal and may change without warning.
 -   `AnimatePresence`: Automatically applies `inert` attribute to exiting elements.
 -   `motion`: Adaptive acceleration dynamically adjusts how values are animated and rendered for optimal framerates.
 -   `motion`: Renders `opacity: 0` on mount as `0.001`.
+-   `motion`: On-demand async loading of `layout` and `drag` for ~30% smaller initial bundlesize.
 
 ### Fixed
 
