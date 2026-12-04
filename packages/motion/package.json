@@ -1,6 +1,6 @@
 {
     "name": "motion",
-    "version": "15.0.0-alpha.0",
+    "version": "15.0.0",
     "description": "An animation library for JavaScript and React.",
     "main": "dist/cjs/index.js",
     "module": "dist/es/index.mjs",
@@ -108,7 +108,7 @@
         "postpublish": "git push --tags"
     },
     "dependencies": {
-        "framer-motion": "15.0.0-alpha.0"
+        "framer-motion": "15.0.0"
     },
     "peerDependencies": {
         "react": "^18.0.0 || ^19.0.0",

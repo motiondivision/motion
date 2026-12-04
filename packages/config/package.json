@@ -1,6 +1,6 @@
 {
     "name": "config",
-    "version": "15.0.0-alpha.0",
+    "version": "15.0.0",
     "main": "index.js",
     "private": true,
     "license": "MIT",
