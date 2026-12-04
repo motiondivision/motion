@@ -78,6 +78,11 @@ export type LazyFeatureBundle = () => Promise<FeatureBundle>
 export interface FeatureLoader {
     keys: Array<keyof HydratedFeatureDefinitions>
     load: () => Promise<FeaturePackages>
+    /**
+     * Runs while the features are fetched. The returned function is called
+     * once components have taken them up.
+     */
+    whileLoading?: () => VoidFunction
     promise?: Promise<void>
     isLoaded?: boolean
     failedAt?: number

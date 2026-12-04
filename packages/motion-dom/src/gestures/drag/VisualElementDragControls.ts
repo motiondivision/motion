@@ -734,6 +734,31 @@ export class VisualElementDragControls {
         this.visualElement.render()
     }
 
+    /**
+     * Start dragging from a press on the element, unless its props say
+     * not to.
+     */
+    press = (event: PointerEvent) => {
+        const element = this.visualElement.current
+        const { drag, dragListener = true } = this.getProps()
+        const target = event.target as Element
+
+        /**
+         * Only block drag if clicking on a text input child element
+         * (input, textarea, select, contenteditable) where users might
+         * want to select text or interact with the control.
+         *
+         * Buttons and links don't block drag since they don't have
+         * click-and-move actions of their own.
+         */
+        const isClickingTextInputChild =
+            target !== element && isElementTextInput(target)
+
+        if (drag && dragListener && !isClickingTextInputChild) {
+            this.start(event)
+        }
+    }
+
     addListeners() {
         if (!this.visualElement.current) return
         elementDragControls.set(this.visualElement, this)
@@ -745,25 +770,7 @@ export class VisualElementDragControls {
         const stopPointerListener = addPointerEvent(
             element,
             "pointerdown",
-            (event) => {
-                const { drag, dragListener = true } = this.getProps()
-                const target = event.target as Element
-
-                /**
-                 * Only block drag if clicking on a text input child element
-                 * (input, textarea, select, contenteditable) where users might
-                 * want to select text or interact with the control.
-                 *
-                 * Buttons and links don't block drag since they don't have
-                 * click-and-move actions of their own.
-                 */
-                const isClickingTextInputChild =
-                    target !== element && isElementTextInput(target)
-
-                if (drag && dragListener && !isClickingTextInputChild) {
-                    this.start(event)
-                }
-            }
+            this.press
         )
 
         /**
