@@ -146,6 +146,8 @@ const fetchFeature = (loaders: FeatureLoaders, name: string) => {
 
     if (loader.promise) return loader.promise
 
+    const stopLoading = loader.whileLoading?.()
+
     loader.promise = loader.load().then(
         (features) => {
             loadFeatures(features)
@@ -172,7 +174,7 @@ const fetchFeature = (loaders: FeatureLoaders, name: string) => {
      * for it carries on. This is its own chain, so an error thrown here
      * is reported and not taken for a failed load.
      */
-    loader.promise.then(() => notify(loader.keys), noop)
+    loader.promise.then(() => notify(loader.keys), noop).finally(stopLoading)
 
     return loader.promise
 }

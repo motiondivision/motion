@@ -1,3 +1,4 @@
+import { watchEarlyPresses } from "../../../gestures/drag/early-press"
 import { FeatureLoaders } from "../../../motion/features/types"
 
 /**
@@ -18,6 +19,10 @@ export const featureLoaders: FeatureLoaders = {
     },
     drag: {
         keys: ["drag", "pan"],
+        /**
+         * A press made before the code arrives starts a drag once it does.
+         */
+        whileLoading: watchEarlyPresses,
         load: () =>
             import("../../../motion/features/drag-measure").then(
                 (m) => m.dragMeasure
