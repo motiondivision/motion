@@ -122,8 +122,12 @@ const animationTarget = 1000
  * It's will-change rather than translate3d as Chrome paints a translate3d
  * layer again whenever its sub-pixel offset changes, and every node rather
  * than only parents as a layer repaints when a child moves inside it.
+ *
+ * Touch devices get a budget of 100, as a phone's GPU loses frames with a
+ * few hundred layers where a computer's doesn't.
  */
-const layerBudget = 400
+const layerBudget = () =>
+    window.matchMedia?.("(pointer: coarse)").matches ? 100 : 400
 
 let layers = 0
 const starting: IProjectionNode[] = []
@@ -1186,7 +1190,7 @@ export function createProjectionNode<I>({
                             innerHeight
                         ))
                 )
-                layers + inView.length > layerBudget &&
+                layers + inView.length > layerBudget() &&
                     inView.forEach((node) => (node.hasLayer = false))
                 starting.length = 0
             }
