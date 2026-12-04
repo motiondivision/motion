@@ -20,7 +20,10 @@ describe("domLayout and domMax feature bundles", () => {
      */
     test("domLayout enables layout projection without loading drag or pan", async () => {
         const x = motionValue(0)
-        const onComplete = jest.fn()
+        let onComplete: VoidFunction
+        const completed = new Promise<void>(
+            (resolve) => (onComplete = resolve)
+        )
 
         const { container } = render(
             <LazyMotion features={domLayout}>
@@ -30,7 +33,7 @@ describe("domLayout and domMax feature bundles", () => {
                     animate={{ x: 20 }}
                     transition={{ duration: 0.01 }}
                     style={{ x }}
-                    onAnimationComplete={onComplete}
+                    onAnimationComplete={() => onComplete()}
                 />
             </LazyMotion>
         )
@@ -48,9 +51,13 @@ describe("domLayout and domMax feature bundles", () => {
         expect(visualElement.projection.instance).toBe(element)
         expect(visualElement.projection.options.layout).toBe(true)
 
-        await new Promise((resolve) => setTimeout(resolve, 40))
+        /**
+         * Not a fixed wait. On a busy machine the first frame can come
+         * late enough that the animation starts from it, and so ends a
+         * frame after that.
+         */
+        await completed
         expect(x.get()).toBe(20)
-        expect(onComplete).toHaveBeenCalled()
     })
 
     test("domMax uses full HTMLProjectionNode for drag + layout interaction", async () => {
