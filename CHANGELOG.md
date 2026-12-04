@@ -4,6 +4,12 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## [15.0.1] 2026-12-04
+
+### Fixed
+
+-   `Reorder`: Initial drag event being swallowed before `drag` loads.
+
 ## [15.0.0] 2026-11-18
 
 ### Changed
