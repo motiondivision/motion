@@ -176,6 +176,35 @@ describe("layer budget", () => {
         }
     })
 
+    describe("on a touch screen", () => {
+        beforeEach(() => {
+            window.matchMedia = jest.fn((query: string) => ({
+                matches: query === "(pointer: coarse)",
+            })) as unknown as typeof window.matchMedia
+        })
+
+        afterEach(() => {
+            delete (window as { matchMedia?: unknown }).matchMedia
+        })
+
+        test("every node in a layout animation within the budget gets will-change", async () => {
+            const nodes = await animate(50)
+            expect(nodes).toHaveLength(100)
+            for (const { style } of nodes) {
+                expect(style.willChange).toBe("transform")
+            }
+        })
+
+        test("past the budget, no node gets will-change", async () => {
+            const nodes = await animate(51)
+            expect(nodes).toHaveLength(102)
+            for (const { style } of nodes) {
+                expect(style.willChange).toBe("")
+                expect(style.transform).toContain("translate(")
+            }
+        })
+    })
+
     const willChanges = (name: string) =>
         Array.from(
             document.querySelectorAll<HTMLElement>("." + name),
