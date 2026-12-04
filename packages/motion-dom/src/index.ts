@@ -18,10 +18,10 @@ export { isTransitionDefined } from "./animation/utils/is-transition-defined"
 export * from "./animation/utils/make-animation-instant"
 
 // Animation interfaces
-export { animateMotionValue } from "./animation/interfaces/motion-value"
+export { animateMotionValueWithPlayback as animateMotionValue } from "./animation/interfaces/with-playback"
 export type { VisualElementAnimationOptions } from "./animation/interfaces/types"
 export { animateVisualElement } from "./animation/interfaces/visual-element"
-export { animateTarget } from "./animation/interfaces/visual-element-target"
+export { animateTargetWithPlayback as animateTarget } from "./animation/interfaces/with-playback"
 export { animateVariant } from "./animation/interfaces/visual-element-variant"
 
 // Optimized appear
@@ -68,6 +68,7 @@ export * from "./animation/waapi/utils/linear"
 
 export * from "./animation/animate/effects"
 export { supportTimelines } from "./animation/animate/attach-timeline"
+export { supportPlayback } from "./animation/playback"
 export * from "./animation/animate/element"
 export * from "./effects/attr"
 export * from "./effects/MotionValueState"
@@ -95,6 +96,7 @@ export {
 } from "./layout/LayoutAnimationBuilder"
 export * from "./gestures/drag"
 export { createDragMeasureNode } from "./gestures/drag/measure-node"
+export * from "./gestures/drag/state/controls"
 export * from "./gestures/drag/state/is-active"
 export * from "./gestures/drag/state/set-active"
 export * from "./gestures/drag/types"

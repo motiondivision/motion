@@ -66,6 +66,8 @@ export const scenarios = {
     // React components
     "motion-div": `import { motion } from "motion/react"; export const D = motion.div`,
     "motion-create": `import { motion } from "motion/react"; export const D = motion.create("div")`,
+    // For builds that write one file: compare the esbuild column with motion-div's
+    "motion-div(sync)": `import { motion } from "motion/react-sync"; export const D = motion.div`,
     "m-div": `export { div } from "motion/react-m"`,
     "m-div(via motion/react)": `import { m } from "motion/react"; export const D = m.div`,
     "m+LazyMotion+domAnimation": `export { m, LazyMotion, domAnimation } from "motion/react"`,
@@ -95,7 +97,9 @@ export const scenarios = {
     useAnimationFrame: `export { useAnimationFrame } from "motion/react"`,
     useVelocity: `export { useVelocity } from "motion/react"`,
     useAnimationControls: `export { useAnimationControls } from "motion/react"`,
-    "react-all": `export * from "motion/react"`,
+    // Not `export *`: with a fetched chunk that imports from the first load,
+    // Rollup would emit the entry as a second file that repeats every export.
+    "react-all": `import * as all from "motion/react"; export { all }`,
 
     // Combinations (marginal cost of mixing APIs in one app)
     "motion-div+AnimatePresence": combo("AnimatePresence"),
@@ -224,6 +228,7 @@ async function warmCache() {
                 "motion/mini",
                 "motion/react",
                 "motion/react-m",
+                "motion/react-sync",
                 "motion/react-mini",
             ]
                 .map((entry) => `import "${entry}"`)

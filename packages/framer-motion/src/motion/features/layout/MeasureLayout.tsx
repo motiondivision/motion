@@ -23,7 +23,7 @@ interface MeasureContextProps {
     safeToRemove?: VoidFunction | null
 }
 
-type MeasureProps = MotionProps &
+export type MeasureProps = MotionProps &
     MeasureContextProps & { visualElement: VisualElement }
 
 /**
@@ -114,12 +114,16 @@ const nodeOf = ({ projection }: VisualElement) =>
     projection?.isMeasureOnly ? undefined : projection
 
 /**
- * Each mounted component's MeasureLayout, to attach it to a projection
- * node made after it mounted.
+ * Drives a component's projection node from React's commit. A class, for
+ * getSnapshotBeforeUpdate: the only point React gives to measure a layout
+ * before it changes.
+ *
+ * A component that fetches the layout feature mounts MeasureLayoutShell
+ * instead, before this code arrives. Its instances run these methods as
+ * their own once it has, so the methods use only what both classes have:
+ * `props`, `node`, `takeOver`, `attach()` and `safeToRemove()`.
  */
-export const measurers = new WeakMap<VisualElement, { attach: VoidFunction }>()
-
-class MeasureLayoutWithContext extends Component<MeasureProps> {
+export class MeasureLayoutWithContext extends Component<MeasureProps> {
     takeOver?: VoidFunction
     node?: VisualElement["projection"]
 
@@ -129,9 +133,7 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
      * in order to incorporate transforms
      */
     componentDidMount() {
-        measurers.set(this.props.visualElement, this)
         this.attach()
-        globalProjectionState.hasEverUpdated = true
     }
 
     /**
@@ -142,6 +144,8 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
         const { visualElement, layoutGroup, switchLayoutGroup, layoutId } =
             this.props
         const projection = nodeOf(visualElement)
+
+        globalProjectionState.hasEverUpdated = true
 
         if (projection && projection !== this.node) {
             this.node = projection
@@ -174,13 +178,7 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
         this.attach()
         const projection = this.node
 
-        /**
-         * Without a node there's no layout animation to hold an exit for.
-         */
-        if (!projection) {
-            isPresent || this.safeToRemove()
-            return null
-        }
+        if (!projection) return null
 
         /**
          * TODO: We use this data in relegate to determine whether to
@@ -248,7 +246,6 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
         const projection = this.node
 
         hasTakenAnySnapshot = true
-        measurers.delete(this.props.visualElement)
 
         if (projection) {
             projection.scheduleCheckAfterUnmount()

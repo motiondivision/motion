@@ -1,9 +1,20 @@
 "use client"
 
-import { isMotionValue, rootProjectionNode } from "motion-dom"
+import {
+    isMotionValue,
+    rootProjectionNode,
+    type VisualElement,
+} from "motion-dom"
 import { invariant, warnOnce } from "motion-utils"
 import * as React from "react"
-import { forwardRef, memo, useContext, useEffect, useReducer } from "react"
+import {
+    forwardRef,
+    memo,
+    useContext,
+    useEffect,
+    useReducer,
+    useRef,
+} from "react"
 import { LayoutGroupContext } from "../context/LayoutGroupContext"
 import { LazyContext } from "../context/LazyContext"
 import { MotionConfigContext } from "../context/MotionConfigContext"
@@ -63,6 +74,15 @@ export interface MotionComponentOptions {
 }
 
 /**
+ * A hook of components that fetch features. It returns the component that
+ * measures their layout, which mounts before the layout feature arrives.
+ */
+export type UseFeatures = (
+    props: MotionProps,
+    context: MotionContextProps
+) => React.ComponentType<MotionProps & { visualElement: VisualElement }>
+
+/**
  * Create a `motion` component.
  *
  * This function accepts a Component argument, which can be either a string (ie "div"
@@ -79,7 +99,7 @@ export function createMotionComponent<
     { forwardMotionProps = false, type }: MotionComponentOptions = {},
     preloadedFeatures?: FeaturePackages,
     createVisualElement?: CreateVisualElement<Props, TagName>,
-    useFeatures?: (props: MotionProps, context: MotionContextProps) => void
+    useFeatures?: UseFeatures
 ) {
     preloadedFeatures && loadFeatures(preloadedFeatures)
 
@@ -151,11 +171,21 @@ export function createMotionComponent<
                 useStrictMode(configAndProps, preloadedFeatures)
 
             /**
-             * Fetches the features these props need. It's fixed for the
-             * life of the component, so this hook is always or never
-             * called.
+             * Fetches the features these props need, and returns the
+             * component that measures layout until they arrive. It's
+             * fixed for the life of the component, so this hook is always
+             * or never called.
              */
-            useFeatures?.(configAndProps, context)
+            const FetchedMeasureLayout = useFeatures?.(configAndProps, context)
+
+            /**
+             * A component keeps the MeasureLayout it first renders.
+             * Features are shared by every component on the page, and
+             * components that fetch theirs load a MeasureLayout of their
+             * own. One given in place of another would mount, and a mount
+             * takes no snapshot of the layout before it changes.
+             */
+            const measure = useRef<typeof MeasureLayout>(undefined)
 
             const layoutProjection = getProjectionFunctionality(configAndProps)
 
@@ -182,7 +212,8 @@ export function createMotionComponent<
                 layoutProjection.isEnabled ||
                 context.visualElement?.projection?.options.layoutId
             )
-                MeasureLayout = layoutProjection.MeasureLayout
+                MeasureLayout = measure.current ||=
+                    FetchedMeasureLayout || layoutProjection.MeasureLayout
         }
 
         /**

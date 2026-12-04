@@ -48,7 +48,6 @@ import {
 import {
     compositorLayers,
     isRepainting,
-    markRepaint,
     transformGroups,
 } from "../../animation/waapi/transforms/groups"
 import { copyAxisDeltaInto, copyAxisInto, copyBoxInto } from "../geometry/copy"
@@ -2770,14 +2769,6 @@ export function createProjectionNode<I>({
                     ? valuesToRender.opacityExit
                     : 0
             )
-
-            /**
-             * Corrected values that change repaint this element, so it
-             * counts towards the elements that repaint (see repaintLimit).
-             */
-            transform !== "none" &&
-                isCorrecting(this) &&
-                markRepaint(this.instance as object)
 
             /**
              * Apply scale correction

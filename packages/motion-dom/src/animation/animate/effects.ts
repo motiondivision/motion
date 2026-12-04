@@ -7,6 +7,7 @@ import { transformProps } from "../../render/utils/keys-transform"
 import { markRepaint } from "../waapi/transforms/groups"
 import { acceleratedValues } from "../waapi/utils/accelerated-values"
 import { MotionValue } from "../../value"
+import { supportPlayback } from "../playback"
 import { MultiValueRef, startValueAnimation } from "./multi-value"
 export type { MultiValueRef }
 import { AnimationElement } from "../keyframes/types"
@@ -79,6 +80,7 @@ export function animateValues(
      */
     animationRef?: MultiValueRef
 ): AnimationPlaybackControlsWithThen[] {
+    supportPlayback()
     const animations: AnimationPlaybackControlsWithThen[] = []
     const { velocity, path } = transition
     const ref: MultiValueRef = animationRef || {}
@@ -99,7 +101,8 @@ export function animateValues(
      */
     let composes = false
 
-    if (element?.current instanceof HTMLElement) {
+    const isHTML = element?.current instanceof HTMLElement
+    if (isHTML) {
         for (const key in keyframes) composes ||= transformProps.has(key)
     }
 
@@ -149,10 +152,10 @@ export function animateValues(
 
         /**
          * A style animating on the main thread repaints the element. It's
-         * counted before its transforms first build, so if too many
-         * elements repaint, they start on the main thread.
+         * counted before any transforms first build, so if too many
+         * elements repaint, transforms start on the main thread.
          */
-        composes &&
+        isHTML &&
             !(
                 transformProps.has(key) ||
                 acceleratedValues.has(key) ||

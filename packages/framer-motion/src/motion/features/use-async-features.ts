@@ -9,7 +9,7 @@ import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
 import { MotionProps } from "../types"
 import { getInitializedFeatureDefinitions } from "./definitions"
-import { measurers } from "./layout/MeasureLayout"
+import { MeasureLayout, measurers } from "./layout/MeasureLayoutShell"
 import { loadFeatures } from "./load-features"
 import { FeatureLoader, FeatureLoaders } from "./types"
 
@@ -183,6 +183,10 @@ const fetchFeature = (loaders: FeatureLoaders, name: string) => {
  *
  * The fetch starts during render, not in an effect, so a server-rendered
  * page asks for its features while it hydrates rather than afterwards.
+ *
+ * Returns the component that measures the layout of these components. It
+ * differs from the layout feature's own, as it mounts before the feature
+ * arrives.
  */
 export function useAsyncFeatures(
     props: MotionProps,
@@ -261,6 +265,8 @@ export function useAsyncFeatures(
      * makes its visual element, so the node is mounted too.
      */
     project(entry)
+
+    return MeasureLayout
 }
 
 /**

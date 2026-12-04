@@ -1,4 +1,7 @@
-import { transformGroups } from "../../animation/waapi/transforms/groups"
+import {
+    repaintHook,
+    transformGroups,
+} from "../../animation/waapi/transforms/groups"
 import { isCSSVar } from "../../render/dom/is-css-var"
 import { acceleratedValues } from "../../animation/waapi/utils/accelerated-values"
 import { readTransformValue } from "../../render/dom/parse-transform"
@@ -194,16 +197,16 @@ const getValueRender = (
 ) => {
     /**
      * A style animating on the main thread repaints the element every
-     * frame. If it also has compositor transforms, count it, as too many
-     * such elements cost more than animating their transforms on the
-     * main thread. A CSS variable is never composited.
+     * frame. Count it, as with too many such elements, transforms cost
+     * less on the main thread than on the compositor. A CSS variable is
+     * never composited.
      */
     const isComposited = acceleratedValues.has(key)
 
     return () => {
         if (!isComposited) {
             const value = (node as MotionNode).values?.get(key)
-            value?.isAnimating() && transformGroups.get(element)?.repaint(value)
+            value?.isAnimating() && repaintHook.mark?.(element, value)
         }
 
         setStyle(element, key, styleValue(node, key) as string)
