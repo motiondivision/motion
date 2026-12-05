@@ -2222,7 +2222,11 @@ describe("independent transform acceleration", () => {
             const movers = elements(3)
 
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await untilRunning(movers[0], 500)
             for (const element of painters) {
@@ -2263,7 +2267,11 @@ describe("independent transform acceleration", () => {
                 )
             }
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await nextFrame()
             await nextFrame()
@@ -2288,7 +2296,11 @@ describe("independent transform acceleration", () => {
                 )
             }
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await untilRunning(movers[0], 500)
             await wait(50)
@@ -3171,6 +3183,124 @@ describe("independent transform acceleration", () => {
                     expect(transforms(element)).toHaveLength(0)
                 }
             })
+        })
+
+        describe("while the browser is slow to render them", () => {
+            /**
+             * JSDOM has no MessageChannel. A message posted from a frame
+             * is read once the browser has rendered it, so this one is
+             * read after a time spent rendering: long while transforms
+             * run on the compositor, as when each repainting element is
+             * rastered on its own layer, and short while they run on the
+             * main thread, where they're rastered together.
+             */
+            let renderCost = (_onCompositor: boolean) => 0
+            let boxes: Element[] = []
+            const isOnCompositor = () =>
+                boxes.some((element) => transforms(element).length)
+            class RenderedChannel {
+                port1: { onmessage: null | (() => void) } = { onmessage: null }
+                port2 = {
+                    postMessage: () => {
+                        setTimeout(() => {
+                            const end =
+                                performance.now() + renderCost(isOnCompositor())
+                            while (performance.now() < end);
+                            this.port1.onmessage?.()
+                        })
+                    },
+                }
+            }
+            const { MessageChannel: channel } = globalThis as any
+            beforeAll(() => {
+                ;(globalThis as any).MessageChannel = RenderedChannel
+            })
+            afterAll(() => {
+                ;(globalThis as any).MessageChannel = channel
+            })
+            afterEach(() => {
+                renderCost = () => 0
+                boxes = []
+            })
+
+            const frames = async (count: number) => {
+                for (let i = 0; i < count; i++) await nextFrame()
+            }
+
+            const animateBoxes = (count: number) => {
+                media.matches = false
+                boxes = elements(count)
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { x: [0, 100], borderRadius: ["0px", "10px"] },
+                        { duration: 10, ease: "linear" }
+                    )
+                }
+                return boxes
+            }
+
+            it("run on the main thread on a computer when rendering the layers is what makes frames slow", async () => {
+                renderCost = (onCompositor) => (onCompositor ? 40 : 1)
+                const boxes = animateBoxes(repaintLimit)
+                await frames(60)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            }, 30000)
+
+            it("stay on the compositor on a computer when rendering is quick", async () => {
+                renderCost = () => 1
+                const boxes = animateBoxes(repaintLimit)
+                await frames(60)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            }, 30000)
+
+            it("stay on the compositor on a computer when the main thread's own frames are what's slow", async () => {
+                renderCost = () => 1
+                const slow = () => {
+                    const end = performance.now() + 40
+                    while (performance.now() < end);
+                }
+                frame.update(slow, true)
+                const boxes = animateBoxes(repaintLimit)
+                await frames(60)
+                cancelFrame(slow)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            }, 30000)
+
+            it("stay on the compositor on a computer when other scripts are what makes frames slow", async () => {
+                renderCost = () => 1
+                measureThread()
+                const timer = setInterval(() => {
+                    const end = performance.now() + 30
+                    while (performance.now() < end);
+                }, 1)
+                const boxes = animateBoxes(repaintLimit)
+                await frames(60)
+                clearInterval(timer)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            }, 30000)
+
+            it("return to the compositor on a computer when the main thread renders them no faster", async () => {
+                renderCost = () => 40
+                const boxes = animateBoxes(repaintLimit)
+                await frames(90)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(1)
+                }
+            }, 30000)
         })
 
         it("stay on the compositor with other composited values", async () => {
