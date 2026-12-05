@@ -3195,7 +3195,7 @@ describe("independent transform acceleration", () => {
              * main thread, where they're rastered together.
              */
             let renderCost = (_onCompositor: boolean) => 0
-            let boxes: Element[] = []
+            let boxes: HTMLElement[] = []
             const isOnCompositor = () =>
                 boxes.some((element) => transforms(element).length)
             class RenderedChannel {
