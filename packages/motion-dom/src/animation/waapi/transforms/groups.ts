@@ -247,7 +247,7 @@ const watch = (gap: number, busy: number, render: number) => {
     slowFrames++
     slowTime += gap
     slowScripts += Math.max(busy - render, 0)
-    if (slowFrames < 4 || slowScripts > slowTime / 2) return
+    if (slowFrames < 2 || slowScripts > slowTime / 2) return
     isSlow = true
     heldFrames = heldTime = 0
     wait = 12
