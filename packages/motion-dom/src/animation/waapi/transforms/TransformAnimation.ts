@@ -526,6 +526,14 @@ function createGroup(owner: TransformOwner): TransformGroup {
     let nativeLength = 0
     let needsBuild = false
     let isScheduled = false
+    /**
+     * A composed WAAPI animation runs on past the end of each of its
+     * animations but the last, which finish on a timer without
+     * rebuilding it.
+     */
+    let endTimer: ReturnType<typeof setTimeout> | undefined
+    let isComposed = false
+    let isEndOnly = false
     let isEnded = false
     let hasChurned = false
     let lastChurn = -Infinity
@@ -566,6 +574,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
     const stop = (shouldCommit = true) => {
         shouldCommit && commit()
         clearTimeout(wakeTimer)
+        clearTimeout(endTimer)
         buildAt = undefined
         if (native) {
             native.onfinish = native.oncancel = null
@@ -646,6 +655,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
     ): Composed | null | undefined => {
         const natives: Record<string, NativeKeyframes> = {}
         let shared: NativeKeyframes | undefined
+        let isSpread = false
         const offsets: number[] = []
         const all = keys.concat(extras)
         /**
@@ -678,27 +688,58 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 keyframes[7] = longest[7]
             }
 
-            if (
-                shared &&
-                (Math.abs(keyframes[0] - shared[0]) > 1 ||
-                    Math.abs(keyframes[1] - shared[1]) > 1 ||
+            if (shared) {
+                if (
                     keyframes[2] !== shared[2] ||
                     keyframes[3] !== shared[3] ||
-                    keyframes[4] !== shared[4])
-            ) {
-                return
+                    keyframes[4] !== shared[4]
+                ) {
+                    return
+                }
+                isSpread ||=
+                    Math.abs(keyframes[0] - shared[0]) > 1 ||
+                    Math.abs(keyframes[1] - shared[1]) > 1
             }
-
             shared ||= keyframes
-            for (const offset of keyframes[5]) {
-                offsets.includes(offset) || offsets.push(offset)
-            }
         }
 
         /**
          * Nothing moves.
          */
         if (!shared) return null
+        let [start, length, iterations, direction, speed] = shared
+
+        /**
+         * Animations played once that start or end at different times
+         * share one timeline, from the first start to the last end. Each
+         * holds its first keyframe before it starts and its last after it
+         * ends.
+         */
+        if (isSpread) {
+            if (iterations !== 1 || !(speed > 0)) return
+            start = Infinity
+            length = 0
+            for (const key in natives) {
+                start = Math.min(start, natives[key][0])
+            }
+            for (const key in natives) {
+                const [from, duration] = natives[key]
+                length = Math.max(length, (from - start) * speed + duration)
+            }
+            for (const key in natives) {
+                const keyframes = natives[key]
+                const lead = (keyframes[0] - start) * speed
+                keyframes[5] = keyframes[5].map(
+                    (offset) => (lead + offset * keyframes[1]) / length
+                )
+            }
+        }
+
+        for (const key in natives) {
+            for (const offset of natives[key][5]) {
+                offsets.includes(offset) || offsets.push(offset)
+            }
+        }
 
         offsets.sort(byTime)
 
@@ -716,32 +757,53 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 if (keyframes) {
                     const kfOffsets = keyframes[5]
                     const kfValues = keyframes[6]
+                    const last = kfOffsets.length - 1
+                    const offset = offsets[i]
                     /**
                      * Its keyframe at this offset or, if it has none, the
-                     * value it holds across it.
+                     * span it's in: -1 before it starts, its last after it
+                     * ends.
                      */
-                    let index = kfOffsets.indexOf(offsets[i])
+                    let index = kfOffsets.indexOf(offset)
                     const isOwn = index >= 0
                     if (!isOwn) {
-                        index = kfOffsets.findIndex((o) => o > offsets[i]) - 1
+                        index =
+                            offset > kfOffsets[last]
+                                ? last
+                                : kfOffsets.findIndex((o) => o > offset) - 1
                     }
-                    value = kfValues[index]
-                    const isMoving = value !== kfValues[index + 1]
-                    if (!isOwn && isMoving) return
+                    value = kfValues[Math.max(index, 0)]
+                    const isMoving =
+                        index >= 0 &&
+                        index < last &&
+                        value !== kfValues[index + 1]
+                    const ease = keyframes[7][index]
 
-                    /**
-                     * The span from this keyframe to the next has the easing
-                     * of every animation that moves over it, which must agree.
-                     */
-                    if (
-                        isOwn &&
-                        isMoving &&
-                        i < offsets.length - 1 &&
-                        kfOffsets[index + 1] === offsets[i + 1]
-                    ) {
-                        const ease = keyframes[7][index]
-                        if (spanEasing && spanEasing !== ease) return
-                        spanEasing = ease
+                    if (isMoving) {
+                        /**
+                         * A span that another animation's keyframe splits
+                         * can only be split exactly if it's linear: its
+                         * value there, then linear either side.
+                         */
+                        const isWhole =
+                            isOwn && kfOffsets[index + 1] === offsets[i + 1]
+                        if (!isWhole && ease !== "linear") return
+                        if (!isOwn) {
+                            value = byKey[key].sampleAt(
+                                start + (offset * length) / speed
+                            )
+                            if (typeof value !== typeof kfValues[index]) return
+                        }
+
+                        /**
+                         * The span from this keyframe to the next has the
+                         * easing of every animation that moves over it,
+                         * which must agree.
+                         */
+                        if (i < offsets.length - 1) {
+                            if (spanEasing && spanEasing !== ease) return
+                            spanEasing = ease
+                        }
                     }
                 }
 
@@ -753,11 +815,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
         }
 
         return [
-            shared[0],
-            shared[1],
-            shared[2],
-            shared[3],
-            shared[4],
+            start,
+            length,
+            iterations,
+            direction,
+            speed,
             offsets,
             props,
             easing,
@@ -846,7 +908,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         const byKey = readStatics(now)
         let composed = compose(byKey)
-        composed === undefined && (composed = sample(byKey, now))
+        isComposed = composed !== undefined
+        isComposed || (composed = sample(byKey, now))
         stop(false)
 
         /**
@@ -1077,11 +1140,18 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         const shouldBuild = needsBuild
         const churned = hasChurned
-        needsBuild = hasChurned = false
+        const endOnly = isEndOnly && native
+        needsBuild = hasChurned = isEndOnly = false
 
         if (timeline) return buildScroll(timeline)
 
-        if (
+        /**
+         * Only an animation reached its end, which the WAAPI animation
+         * holds, so it carries on as it is.
+         */
+        if (endOnly) {
+            arm(now)
+        } else if (
             shouldBuild ||
             !groupSupport.retime?.(
                 tracks,
@@ -1104,12 +1174,15 @@ function createGroup(owner: TransformOwner): TransformGroup {
              * is again, as when a value joining a loop ends.
              */
             if (!animate(now)) return demote(true)
+            arm(now)
         } else if (buildAt !== undefined && !churned) {
             /**
              * Still waiting to build, so the values still hold where
              * they start.
              */
             return
+        } else {
+            arm(now)
         }
 
         /**
@@ -1120,8 +1193,32 @@ function createGroup(owner: TransformOwner): TransformGroup {
         tracks.forEach((track) => isHeld(track) && track.sync())
     }
 
+    /**
+     * Wake when the first animation to end before the last does, to
+     * finish it.
+     */
+    const arm = (now: number) => {
+        clearTimeout(endTimer)
+        if (!native || !isComposed) return
+        let next = Infinity
+        let last = 0
+        for (const track of tracks) {
+            if (isHeld(track) || track.speed <= 0) continue
+            const end = endTime(track)
+            end > now + 1 && (next = Math.min(next, end))
+            last = Math.max(last, end)
+        }
+        next < last - 1 &&
+            (endTimer = setTimeout(() => {
+                const wasScheduled = isScheduled
+                schedule(false)
+                isEndOnly = !wasScheduled
+            }, next - now))
+    }
+
     const schedule = (build_: boolean, isChurn?: boolean) => {
         if (isEnded) return
+        isEndOnly = false
 
         needsBuild ||= build_
         hasChurned ||= !!isChurn

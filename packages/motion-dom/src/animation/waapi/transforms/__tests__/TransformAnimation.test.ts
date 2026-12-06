@@ -443,13 +443,22 @@ describe("independent transform acceleration", () => {
 
         expect(created(element).length).toBeGreaterThan(1)
         expect(running(element)).toHaveLength(1)
-        const [first] = running(element)[0].keyframes.transform
+        const [waapi] = running(element)
         // x carries on from where it was.
-        expect(readX(first)).toBeGreaterThan(5)
-        expect(readX(first)).toBeLessThan(40)
-        const scale = parseFloat(first.match(/scale\(([\d.]+)\)/)![1])
-        expect(scale).toBeGreaterThanOrEqual(1)
-        expect(scale).toBeLessThan(1.1)
+        const x = xAt(waapi, waapi.currentTime!)
+        expect(x).toBeGreaterThan(5)
+        expect(x).toBeLessThan(40)
+        /**
+         * Both are linear, so they're composed exactly: a keyframe where
+         * scale starts, with x where it is then and scale at 1.
+         */
+        const { transform } = waapi.keyframes
+        const start = transform.filter((t) => /scale\(1\)/.test(t)).pop()!
+        expect(readX(start)).toBeGreaterThan(5)
+        expect(readX(start)).toBeLessThan(40)
+        expect(transform[transform.length - 1]).toBe(
+            "translateX(100px) scale(2) "
+        )
     })
 
     it("writes the final transform and cancels the animation on finish", async () => {
@@ -817,6 +826,102 @@ describe("independent transform acceleration", () => {
          * without sampling both every 10ms to compare them.
          */
         expect(sampleAt.mock.calls.length).toBeLessThan(400)
+    })
+
+    it("composes linear values with different durations into one WAAPI animation", async () => {
+        const element = document.createElement("div")
+
+        animateElement(element, { x: 100 }, { duration: 0.5, ease: "linear" })
+        animateElement(element, { y: 50 }, { duration: 0.3, ease: "linear" })
+        animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 0.7, ease: "linear" }
+        )
+        await nextFrame()
+
+        expect(created(element)).toHaveLength(1)
+        const [{ keyframes, options }] = running(element)
+        const { transform, offset } = keyframes as any
+
+        /**
+         * A keyframe where each value ends, and the values that are
+         * still moving split exactly there, as their easing is linear.
+         */
+        expect(transform).toHaveLength(4)
+        expect(offset.map((o: number) => o.toFixed(3))).toEqual([
+            "0.000",
+            (3 / 7).toFixed(3),
+            (5 / 7).toFixed(3),
+            "1.000",
+        ])
+        expect(readX(transform[1])).toBeCloseTo(60, 0)
+        expect(transform[1]).toMatch(/translateY\(50px\)/)
+        expect(transform[3]).toBe(
+            "translateX(100px) translateY(50px) rotate(45deg) "
+        )
+        expect(options.easing).toBe("linear")
+        expect(options.duration).toBeGreaterThan(650)
+        expect(options.duration).toBeLessThan(700.001)
+    })
+
+    it("finishes each value with different durations at its own end without rebuilding", async () => {
+        const element = document.createElement("div")
+        const start = performance.now()
+        const finished: number[] = []
+
+        const [x] = animateElement(
+            element,
+            { x: 100 },
+            { duration: 0.5, ease: "linear" }
+        )
+        const [y] = animateElement(
+            element,
+            { y: 50 },
+            { duration: 0.3, ease: "linear" }
+        )
+        const [rotate] = animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 0.7, ease: "linear" }
+        )
+        const record = (i: number) => () =>
+            (finished[i] = performance.now() - start)
+        const done = Promise.all([
+            x.then(record(0)),
+            y.then(record(1)),
+            rotate.then(record(2)),
+        ])
+
+        await y
+        expect(finished[1]).toBeGreaterThan(280)
+        expect(finished[1]).toBeLessThan(450)
+        expect(element.style.transform).toBe("")
+
+        await done
+        expect(finished[0]).toBeGreaterThan(480)
+        expect(finished[0]).toBeLessThan(650)
+        expect(finished[2]).toBeGreaterThan(680)
+
+        /**
+         * The one WAAPI animation ran throughout.
+         */
+        expect(created(element)).toHaveLength(1)
+        expect(element.style.transform).toBe(
+            "translateX(100px) translateY(50px) rotate(45deg)"
+        )
+    })
+
+    it("samples values with different durations whose easing can't be split", async () => {
+        const element = document.createElement("div")
+
+        animateElement(element, { x: 100 }, { duration: 0.5, ease: "easeOut" })
+        animateElement(element, { y: 50 }, { duration: 0.3, ease: "linear" })
+        await nextFrame()
+
+        const [{ keyframes, options }] = running(element)
+        expect(keyframes.transform.length).toBeGreaterThan(4)
+        expect(options.duration).toBeLessThanOrEqual(300)
     })
 
     it("pauses, seeks and plays the WAAPI animation without rebuilding it", async () => {
