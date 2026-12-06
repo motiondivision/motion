@@ -206,22 +206,27 @@ let calm = 0
 let calmFrames = 30
 
 /**
- * Up to the limit, a computer's compositor usually keeps up. But when it
- * doesn't, the browser spends long enough after each frame rendering the
- * layers of the elements that repaint, one by one, that frames come late
- * on the main thread too. Then the main thread renders them faster
+ * Up to the limit, a computer's compositor usually keeps up. But with
+ * more elements repainting than a phone's limit, it can fall behind
+ * rastering each one's layer on its own, and frames come late on the main
+ * thread too while it waits. Then the main thread renders them faster
  * together, so transforms are held there as past the limit, unless that
- * turns out no faster. A late frame counts only if scripts, Motion's or
- * others, kept the main thread busy for less than half of it: one late
- * because of scripts is one the compositor keeps smoother. A frame on
- * time, or late because of scripts, starts the count again.
+ * turns out no faster.
+ *
+ * A late frame counts only if scripts, Motion's or others, kept the main
+ * thread busy for less than half of it: one late because of scripts is
+ * one the compositor keeps smoother. If frames stay late from scripts,
+ * the timer stops and transforms stay on the compositor. The first frames
+ * of an episode, which start the animations, aren't counted.
  */
 let isSlow = false
 let hasTried = false
 let isLate = false
+let frames = 0
 let slowFrames = 0
 let slowTime = 0
 let slowScripts = 0
+let fastestSlow = 0
 
 /**
  * Frames, and their time, since transforms were held because the
@@ -230,8 +235,8 @@ let slowScripts = 0
 let heldFrames = 0
 let heldTime = 0
 
-const watch = (gap: number, busy: number, render: number) => {
-    isLate = !hasTried && gap > interval * 1.25 && gap < 500
+const watch = (gap: number, busy: number, render: number, own: number) => {
+    isLate = !hasTried && ++frames > 3 && gap > interval * 1.25 && gap < 500
 
     /**
      * The timer that finds how busy the main thread was only runs once
@@ -239,15 +244,22 @@ const watch = (gap: number, busy: number, render: number) => {
      * timer is counted in the frame it runs in, so scripts are summed
      * over the late frames rather than judged one frame at a time.
      */
-    if (!isLate || !probeTime || slowFrames > 11) {
+    if (!isLate || !probeTime) {
         slowFrames = slowTime = slowScripts = 0
+        fastestSlow = 100
         isLate && !probeTime && startProbe()
         return
     }
+    gap = Math.min(gap, 100)
     slowFrames++
     slowTime += gap
-    slowScripts += Math.max(busy - render, 0)
-    if (slowFrames < 2 || slowScripts > slowTime / 2) return
+    fastestSlow = Math.min(fastestSlow, gap)
+    slowScripts += Math.max(busy - render, own)
+    if (slowFrames < 2) return
+    if (slowScripts > slowTime / 2) {
+        if (slowFrames > 11) hasTried = !(isLate = false)
+        return
+    }
     isSlow = true
     heldFrames = heldTime = 0
     wait = 12
@@ -273,6 +285,7 @@ const judge = () => {
     const gap = lastTime ? timestamp - lastTime : 0
     const render = renderTime
     const busy = busyTime
+    const own = workTime - renderTime
     renderTime = 0
 
     /**
@@ -309,16 +322,17 @@ const judge = () => {
         /**
          * No longer past the limit: those held return to the compositor.
          */
-        if (held.size) {
-            move(true)
-            isAway = false
-        }
-        return watch(gap, busy, render)
+        held.size && move(true)
+        isAway = false
+        calmFrames = 30
+        return watch(gap, busy, render, own)
     }
 
     probeTime || startProbe()
 
-    if (isSlow && !hasTried && ++heldFrames > 4) heldTime += gap
+    if (isSlow && !hasTried && gap < 500 && ++heldFrames > 4) {
+        heldTime += Math.min(gap, 100)
+    }
 
     if (wait && --wait) return
 
@@ -329,7 +343,13 @@ const judge = () => {
      */
     if (isSlow && !hasTried) {
         hasTried = true
-        if (heldTime / (heldFrames - 4) > (slowTime / slowFrames) * 0.9) {
+
+        /**
+         * Past the limit, they're held whatever the trial found.
+         */
+        if (isOverLimit()) {
+            isSlow = false
+        } else if (heldTime / Math.max(heldFrames - 4, 1) > fastestSlow * 0.9) {
             isSlow = false
             move(true)
             isAway = false
@@ -389,13 +409,16 @@ const nextFrame = () => {
      * the elements no longer repaint, or are no longer too many. Nothing
      * is measured until they are again.
      */
-    if (isHeavy() && (!isTouch() || isHolding())) {
+    if (
+        isHeavy() &&
+        (isHolding() || (!isTouch() && isOver(layerLimits.touch)))
+    ) {
         judge()
     } else {
         move(true)
         isAway = isSlow = hasTried = false
         isLate = false
-        wait = lastTime = others = work = 0
+        wait = lastTime = others = work = frames = 0
         slowFrames = slowTime = slowScripts = 0
         average = interval = 1000 / 60
         calmFrames = 30

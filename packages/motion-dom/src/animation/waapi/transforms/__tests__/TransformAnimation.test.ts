@@ -3201,8 +3201,12 @@ describe("independent transform acceleration", () => {
             class RenderedChannel {
                 port1: { onmessage: null | (() => void) } = { onmessage: null }
                 port2 = {
+                    /**
+                     * Read straight after the frame, before any timer, so
+                     * the time spent is only rendering.
+                     */
                     postMessage: () => {
-                        setTimeout(() => {
+                        queueMicrotask(() => {
                             const end =
                                 performance.now() + renderCost(isOnCompositor())
                             while (performance.now() < end);
@@ -3221,14 +3225,29 @@ describe("independent transform acceleration", () => {
             afterEach(() => {
                 renderCost = () => 0
                 boxes = []
+                groups.layerLimits.touch = 0
             })
+
+            /**
+             * Never moved to the main thread: one WAAPI animation each.
+             */
+            const stayedOnCompositor = (elements: Element[]) => {
+                for (const element of elements) {
+                    expect(transforms(element)).toHaveLength(1)
+                    expect(
+                        created(element).filter(
+                            ({ keyframes }) => keyframes?.transform
+                        )
+                    ).toHaveLength(1)
+                }
+            }
 
             const frames = async (count: number) => {
                 for (let i = 0; i < count; i++) await nextFrame()
             }
 
-            const animateBoxes = (count: number) => {
-                media.matches = false
+            const animateBoxes = (count: number, isTouch = false) => {
+                media.matches = isTouch
                 boxes = elements(count)
                 for (const element of boxes) {
                     animateBox(
@@ -3255,9 +3274,7 @@ describe("independent transform acceleration", () => {
                 const boxes = animateBoxes(repaintLimit)
                 await frames(60)
 
-                for (const element of boxes) {
-                    expect(transforms(element)).toHaveLength(1)
-                }
+                stayedOnCompositor(boxes)
             }, 30000)
 
             it("stay on the compositor on a computer when the main thread's own frames are what's slow", async () => {
@@ -3271,9 +3288,7 @@ describe("independent transform acceleration", () => {
                 await frames(60)
                 cancelFrame(slow)
 
-                for (const element of boxes) {
-                    expect(transforms(element)).toHaveLength(1)
-                }
+                stayedOnCompositor(boxes)
             }, 30000)
 
             it("stay on the compositor on a computer when other scripts are what makes frames slow", async () => {
@@ -3287,9 +3302,29 @@ describe("independent transform acceleration", () => {
                 await frames(60)
                 clearInterval(timer)
 
-                for (const element of boxes) {
-                    expect(transforms(element)).toHaveLength(1)
-                }
+                stayedOnCompositor(boxes)
+            }, 30000)
+
+            it("stay on the compositor on a computer when few elements repaint", async () => {
+                /**
+                 * Up to a phone's limit, a computer's compositor rasters
+                 * the layers quickly enough, so the rule isn't watched.
+                 */
+                groups.layerLimits.touch = touchLimit
+                renderCost = (onCompositor) => (onCompositor ? 40 : 1)
+                const boxes = animateBoxes(repaintLimit)
+                await frames(60)
+
+                stayedOnCompositor(boxes)
+            }, 30000)
+
+            it("stay on the compositor on a touch device below its limit when rendering is slow", async () => {
+                groups.layerLimits.touch = touchLimit
+                renderCost = (onCompositor) => (onCompositor ? 40 : 1)
+                const boxes = animateBoxes(repaintLimit, true)
+                await frames(60)
+
+                stayedOnCompositor(boxes)
             }, 30000)
 
             it("return to the compositor on a computer when the main thread renders them no faster", async () => {
