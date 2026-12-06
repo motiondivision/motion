@@ -236,7 +236,7 @@ let heldFrames = 0
 let heldTime = 0
 
 const watch = (gap: number, busy: number, render: number, own: number) => {
-    isLate = !hasTried && ++frames > 3 && gap > interval * 1.25 && gap < 500
+    isLate = !hasTried && ++frames > 8 && gap > interval * 1.25 && gap < 500
 
     /**
      * The timer that finds how busy the main thread was only runs once

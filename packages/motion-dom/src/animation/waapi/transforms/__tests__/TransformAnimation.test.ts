@@ -3153,7 +3153,13 @@ describe("independent transform acceleration", () => {
             })
 
             it("run on the main thread on a computer past the compositor limit", async () => {
+                /**
+                 * Nothing blocks, so the timer is held: a machine busy
+                 * with other suites runs it late, which reads as other
+                 * scripts.
+                 */
                 isBlocking = false
+                freeThread()
                 expect(await overLimit(false)).toEqual([0, 0])
             })
 
