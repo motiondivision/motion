@@ -373,8 +373,12 @@ describe("independent transform acceleration", () => {
         await wait(150)
         await nextFrame()
 
+        /**
+         * The WAAPI animation holds opacity where it ended, as does its
+         * inline style.
+         */
         const { keyframes } = running(element).at(-1) as any
-        expect(keyframes.opacity).toBe(undefined)
+        expect(keyframes.opacity?.at(-1) ?? 0.5).toBe(0.5)
         expect(element.style.opacity).toBe("0.5")
 
         await Promise.all(animation)
@@ -482,12 +486,16 @@ describe("independent transform acceleration", () => {
 
         /**
          * x outlasts scale by far, so however slowly the timers run,
-         * scale finishes while x is running and the group makes a new
-         * WAAPI animation for x alone.
+         * scale finishes while x is running. Its repeat can't share x's
+         * timeline, so the group makes a new WAAPI animation for x alone.
          */
         const [x] = animateElement(element, { x: [0, 100] }, { duration: 10 })
         await Promise.all(
-            animateElement(element, { scale: [1, 2] }, { duration: 0.05 })
+            animateElement(
+                element,
+                { scale: [1, 2] },
+                { duration: 0.025, repeat: 1 }
+            )
         )
         await nextFrame()
         x.stop()
@@ -745,12 +753,14 @@ describe("independent transform acceleration", () => {
         expect(options.easing).toBe("linear")
         expect(offset).toHaveLength(transform.length)
         expect(transform.length).toBeGreaterThan(2)
-        // Sampled every frame until scale ends.
-        expect(transform.length).toBeLessThan(40)
-        expect(options.duration).toBeLessThanOrEqual(500)
+        // Sampled once, until x ends, with a keyframe where scale ends.
+        expect(transform.length).toBeLessThan(60)
+        expect(offset.some((o: number) => Math.abs(o - 0.5) < 1e-9)).toBe(true)
+        expect(options.duration).toBeGreaterThan(950)
+        expect(options.duration).toBeLessThan(1000.001)
     })
 
-    it("samples until the first value ends, then rebuilds the rest", async () => {
+    it("samples only while values with different easings overlap, and builds once", async () => {
         const element = document.createElement("div")
 
         animateElement(
@@ -765,22 +775,19 @@ describe("independent transform acceleration", () => {
         const [waapi] = running(element)
         const { transform } = waapi.keyframes as any
         const { duration } = waapi.options as { duration: number }
-        // Sampled every frame while x moves, and no further.
+        // Sampled while x moves, then y alone, linear, to its end.
         expect(transform.length).toBeLessThan(70)
-        expect(duration).toBeLessThanOrEqual(1000)
-        expect(readX(transform[transform.length - 1])).toBeCloseTo(100, 0)
+        expect(duration).toBeGreaterThan(9900)
+        expect(transform[transform.length - 2]).toMatch(/^translateX\(100px\)/)
+        expect(transform[transform.length - 1]).toBe(
+            "translateX(100px) translateY(200px) "
+        )
 
         await wait(1100)
         await nextFrame()
 
-        // y carries on alone, as two keyframes from when it started.
-        const [rest] = running(element)
-        expect(rest).not.toBe(waapi)
-        expect(rest.keyframes.transform).toEqual([
-            "translateX(100px) translateY(0px) ",
-            "translateX(100px) translateY(200px) ",
-        ])
-        expect(rest.startTime).toBeLessThan(performance.now() - 1000)
+        // y carries on in the same WAAPI animation.
+        expect(running(element)).toEqual([waapi])
     })
 
     it("cancels the WAAPI animation it replaces when another value interrupts", async () => {
@@ -802,10 +809,9 @@ describe("independent transform acceleration", () => {
             (animation) => !animation.cancel.mock.calls.length
         )
         /**
-         * One animation of the transform, sampled until x ends.
+         * One animation of the transform.
          */
         expect(live).toHaveLength(1)
-        expect(live[0].options.duration).toBeLessThanOrEqual(1000)
     })
 
     it("samples each value few times to rebuild after an interrupt", async () => {
@@ -915,6 +921,47 @@ describe("independent transform acceleration", () => {
         )
     })
 
+    it("builds values with different durations and easings once", async () => {
+        const element = document.createElement("div")
+
+        const [x] = animateElement(
+            element,
+            { x: 100 },
+            { duration: 0.5, ease: "easeInOut" }
+        )
+        const [y] = animateElement(
+            element,
+            { y: 50 },
+            { duration: 0.3, ease: "easeOut" }
+        )
+        const [rotate] = animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 0.7, ease: "easeIn" }
+        )
+        await nextFrame()
+
+        const [waapi] = running(element)
+        const { transform, offset } = waapi.keyframes as any
+        expect(waapi.options.duration).toBeGreaterThan(650)
+        expect(transform.length).toBeLessThan(60)
+        /**
+         * A keyframe where each value ends, at its end.
+         */
+        const row = (at: number) =>
+            transform[offset.findIndex((o: number) => Math.abs(o - at) < 1e-9)]
+        expect(row(3 / 7)).toMatch(/translateY\(50px\)/)
+        expect(row(5 / 7)).toMatch(/^translateX\(100px\) translateY\(50px\)/)
+
+        await y
+        await x
+        expect(created(element)).toEqual([waapi])
+        await rotate
+        expect(element.style.transform).toBe(
+            "translateX(100px) translateY(50px) rotate(45deg)"
+        )
+    })
+
     it("rebuilds rather than retimes once a value with a different duration has ended", async () => {
         const element = document.createElement("div")
 
@@ -957,7 +1004,7 @@ describe("independent transform acceleration", () => {
         expect(options.duration).toBeLessThanOrEqual(300)
     })
 
-    it("samples values with different durations whose easing can't be split", async () => {
+    it("samples spans of values with different durations whose easing can't be split", async () => {
         const element = document.createElement("div")
 
         animateElement(element, { x: 100 }, { duration: 0.5, ease: "easeOut" })
@@ -966,7 +1013,8 @@ describe("independent transform acceleration", () => {
 
         const [{ keyframes, options }] = running(element)
         expect(keyframes.transform.length).toBeGreaterThan(4)
-        expect(options.duration).toBeLessThanOrEqual(300)
+        expect(options.duration).toBeGreaterThan(450)
+        expect(options.duration).toBeLessThan(500.001)
     })
 
     it("pauses, seeks and plays the WAAPI animation without rebuilding it", async () => {

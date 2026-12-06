@@ -756,67 +756,127 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         offsets.sort(byTime)
 
+        /**
+         * A value's keyframe at an offset or, if it has none, the span
+         * it's in: -1 before it starts, its last after it ends.
+         */
+        const at = (key: string, offset: number) => {
+            const [, , , , , kfOffsets, kfValues, eases] = natives[key]
+            const last = kfOffsets.length - 1
+            let index = kfOffsets.indexOf(offset)
+            const isOwn = index >= 0
+            if (!isOwn) {
+                index =
+                    offset > kfOffsets[last]
+                        ? last
+                        : kfOffsets.findIndex((o) => o > offset) - 1
+            }
+            const value = kfValues[Math.max(index, 0)]
+            return [
+                isOwn,
+                index >= 0 && index < last && value !== kfValues[index + 1],
+                value,
+                eases[index],
+                isOwn && kfOffsets[index + 1],
+            ] as const
+        }
+
+        const canSample = iterations === 1 && !isScroll
+        const timeAt = (offset: number) => start + (offset * length) / speed
+
+        /**
+         * The easing of the span from offset i to the next, if every value
+         * that moves over it has one it can follow exactly: its own, over
+         * a span it moves across whole, or linear, which splits exactly
+         * anywhere. These must agree. Or, if only one value moves over it,
+         * its curve there, traced (empty unless asked for). Undefined if
+         * neither.
+         */
+        const spanEasing = (i: number, shouldTrace?: boolean) => {
+            let ease = "linear"
+            let found: string | undefined
+            let isExact = true
+            let movers = 0
+            let lone = ""
+            for (const key in natives) {
+                const [, isMoving, , own, next] = at(key, offsets[i])
+                if (!isMoving) continue
+                movers++
+                lone = key
+                if (
+                    (next !== offsets[i + 1] &&
+                        (isScroll || own !== "linear")) ||
+                    (found && found !== own)
+                ) {
+                    isExact = false
+                }
+                ease = found = own
+            }
+            if (isExact) return ease
+            if (movers > 1 || !canSample) return
+
+            const track = byKey[lone]
+            const from = timeAt(offsets[i])
+            const span = timeAt(offsets[i + 1]) - from
+            const value = (t: number) => parseFloat(track.sampleAt(t) as any)
+            const first = value(from)
+            const range = value(from + span) - first
+            if (!(Math.abs(range) > 0)) return
+            return shouldTrace
+                ? generateLinearEasing(
+                      (p) => (value(from + p * span) - first) / range,
+                      clamp(2, maxSamples, Math.ceil(span / sampleDelta)) + 1,
+                      1
+                  )
+                : ""
+        }
+
+        /**
+         * Spans that can't be followed exactly are sampled, as keyframes
+         * the browser runs linearly between. Once, rather than until the
+         * first value ends, so the WAAPI animation is built only once.
+         */
+        if (canSample) {
+            const unfit: number[] = []
+            let unfitLength = 0
+            for (let i = 0; i < offsets.length - 1; i++) {
+                if (spanEasing(i) === undefined) {
+                    unfit.push(i)
+                    unfitLength += offsets[i + 1] - offsets[i]
+                }
+            }
+            const step = Math.max(
+                (sampleStep * speed) / length,
+                unfitLength / maxSamples
+            )
+            for (const i of unfit) {
+                for (
+                    let o = offsets[i] + step;
+                    o < offsets[i + 1] - step / 2;
+                    o += step
+                ) {
+                    offsets.push(o)
+                }
+            }
+            offsets.sort(byTime)
+        }
+
         const easing: string[] = []
         const props = listsFor()
 
         for (let i = 0; i < offsets.length; i++) {
             const values: ResolvedValues = {}
-            let spanEasing: string | undefined
+            const offset = offsets[i]
 
             for (const key of all) {
-                const keyframes = natives[key]
                 let value = statics[key]!
 
-                if (keyframes) {
-                    const kfOffsets = keyframes[5]
-                    const kfValues = keyframes[6]
-                    const last = kfOffsets.length - 1
-                    const offset = offsets[i]
-                    /**
-                     * Its keyframe at this offset or, if it has none, the
-                     * span it's in: -1 before it starts, its last after it
-                     * ends.
-                     */
-                    let index = kfOffsets.indexOf(offset)
-                    const isOwn = index >= 0
-                    if (!isOwn) {
-                        index =
-                            offset > kfOffsets[last]
-                                ? last
-                                : kfOffsets.findIndex((o) => o > offset) - 1
-                    }
-                    value = kfValues[Math.max(index, 0)]
-                    const isMoving =
-                        index >= 0 &&
-                        index < last &&
-                        value !== kfValues[index + 1]
-                    const ease = keyframes[7][index]
-
-                    if (isMoving) {
-                        /**
-                         * A span that another animation's keyframe splits
-                         * can only be split exactly if it's linear: its
-                         * value there, then linear either side.
-                         */
-                        const isWhole =
-                            isOwn && kfOffsets[index + 1] === offsets[i + 1]
-                        if (!isWhole && (isScroll || ease !== "linear")) return
-                        if (!isOwn) {
-                            value = byKey[key].sampleAt(
-                                start + (offset * length) / speed
-                            )
-                            if (typeof value !== typeof kfValues[index]) return
-                        }
-
-                        /**
-                         * The span from this keyframe to the next has the
-                         * easing of every animation that moves over it,
-                         * which must agree.
-                         */
-                        if (i < offsets.length - 1) {
-                            if (spanEasing && spanEasing !== ease) return
-                            spanEasing = ease
-                        }
+                if (natives[key]) {
+                    const [isOwn, isMoving, own] = at(key, offset)
+                    value = own
+                    if (isMoving && !isOwn) {
+                        value = byKey[key].sampleAt(timeAt(offset))
+                        if (typeof value !== typeof own) return
                     }
                 }
 
@@ -824,7 +884,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
             }
 
             props.transform?.push(toTransform(values))
-            i < offsets.length - 1 && easing.push(spanEasing || "linear")
+
+            if (i < offsets.length - 1) {
+                const ease = spanEasing(i, true)
+                if (!ease && !canSample) return
+                easing.push(ease || "linear")
+            }
         }
 
         return [
