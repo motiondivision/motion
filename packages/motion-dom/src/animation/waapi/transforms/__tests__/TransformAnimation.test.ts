@@ -3223,12 +3223,6 @@ describe("independent transform acceleration", () => {
             }
             const { MessageChannel: channel } = globalThis as any
 
-            /**
-             * The timer runs: on a machine busy with other suites, frames
-             * come late with the main thread idle, and only a late timer
-             * shows that the time went to other work, not to rendering.
-             */
-            beforeEach(measureThread)
             beforeAll(() => {
                 ;(globalThis as any).MessageChannel = RenderedChannel
             })
@@ -3283,6 +3277,12 @@ describe("independent transform acceleration", () => {
             }, 30000)
 
             it("stay on the compositor on a computer when rendering is quick", async () => {
+                /**
+                 * The timer runs: on a machine busy with other suites,
+                 * frames come late with the main thread idle, and only a
+                 * late timer shows that the time went to other work.
+                 */
+                measureThread()
                 renderCost = () => 1
                 const boxes = animateBoxes(repaintLimit)
                 await frames(60)
@@ -3306,6 +3306,7 @@ describe("independent transform acceleration", () => {
 
             it("stay on the compositor on a computer when other scripts are what makes frames slow", async () => {
                 renderCost = () => 1
+                measureThread()
                 const timer = setInterval(() => {
                     const end = performance.now() + 30
                     while (performance.now() < end);

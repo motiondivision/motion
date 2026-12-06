@@ -231,6 +231,8 @@ let fastestSlow = 0
 /**
  * Frames, and their time, since transforms were held because the
  * compositor was slow. The first few, which move them, aren't timed.
+ * They're compared with the fastest late frame, or the recent average if
+ * that's faster, so a late frame that was a one-off can't keep them held.
  */
 let heldFrames = 0
 let heldTime = 0
@@ -261,6 +263,7 @@ const watch = (gap: number, busy: number, render: number, own: number) => {
         return
     }
     isSlow = true
+    fastestSlow = Math.min(fastestSlow, average)
     heldFrames = heldTime = 0
     wait = 12
     accelerated.forEach(holdLayer)
