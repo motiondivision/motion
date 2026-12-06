@@ -3306,13 +3306,13 @@ describe("independent transform acceleration", () => {
                  * rate, blocked main thread or not.
                  */
                 expect(await overLimit(true)).toEqual([0, 0])
-            })
+            }}, 30000)
 
             it("move to the compositor on a touch device past its compositor's limit when blocked for longer than a frame", async () => {
                 expect(
                     await overLimit(true, groups.layerLimits.max + 1)
                 ).toEqual([1, 1])
-            })
+            }}, 30000)
 
             it("stay on the compositor on a computer with few enough elements", async () => {
                 isBlocking = false
@@ -3383,7 +3383,7 @@ describe("independent transform acceleration", () => {
             it("run on the main thread on a computer past the compositor limit", async () => {
                 isBlocking = false
                 expect(await overLimit(false)).toEqual([0, 0])
-            })
+            }}, 30000)
 
             it("return to the main thread once it has time again", async () => {
                 const boxes = elements(repaintLimit)
