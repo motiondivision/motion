@@ -715,19 +715,16 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * holds its first keyframe before it starts and its last after it
          * ends.
          */
+        const list = Object.values(natives)
         if (isSpread) {
             if (iterations !== 1 || !(speed > 0)) return
-            start = Infinity
-            length = 0
-            for (const key in natives) {
-                start = Math.min(start, natives[key][0])
-            }
-            for (const key in natives) {
-                const [from, duration] = natives[key]
-                length = Math.max(length, (from - start) * speed + duration)
-            }
-            for (const key in natives) {
-                const keyframes = natives[key]
+            start = Math.min(...list.map((keyframes) => keyframes[0]))
+            length = Math.max(
+                ...list.map(
+                    ([from, duration]) => (from - start) * speed + duration
+                )
+            )
+            for (const keyframes of list) {
                 const lead = (keyframes[0] - start) * speed
                 keyframes[5] = keyframes[5].map(
                     (offset) => (lead + offset * keyframes[1]) / length
@@ -735,8 +732,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
             }
         }
 
-        for (const key in natives) {
-            for (const offset of natives[key][5]) {
+        for (const keyframes of list) {
+            for (const offset of keyframes[5]) {
                 offsets.includes(offset) || offsets.push(offset)
             }
         }
@@ -1146,24 +1143,23 @@ function createGroup(owner: TransformOwner): TransformGroup {
         if (timeline) return buildScroll(timeline)
 
         /**
-         * Only an animation reached its end, which the WAAPI animation
-         * holds, so it carries on as it is.
+         * If only an animation reached its end, which the WAAPI animation
+         * holds, it carries on as it is.
          */
-        if (endOnly) {
-            arm(now)
-        } else if (
-            shouldBuild ||
-            !groupSupport.retime?.(
-                tracks,
-                built,
-                native,
-                buildAt,
-                nativeStart,
-                nativeLength,
-                sleep,
-                now,
-                churned
-            )
+        if (
+            !endOnly &&
+            (shouldBuild ||
+                !groupSupport.retime?.(
+                    tracks,
+                    built,
+                    native,
+                    buildAt,
+                    nativeStart,
+                    nativeLength,
+                    sleep,
+                    now,
+                    churned
+                ))
         ) {
             if (churned) {
                 if (now - lastChurn < churnWindow) return demote()
@@ -1174,16 +1170,15 @@ function createGroup(owner: TransformOwner): TransformGroup {
              * is again, as when a value joining a loop ends.
              */
             if (!animate(now)) return demote(true)
-            arm(now)
         } else if (buildAt !== undefined && !churned) {
             /**
              * Still waiting to build, so the values still hold where
              * they start.
              */
             return
-        } else {
-            arm(now)
         }
+
+        arm(now)
 
         /**
          * Held animations don't move, so set their motion values to where

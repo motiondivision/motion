@@ -898,15 +898,18 @@ describe("independent transform acceleration", () => {
         expect(finished[1]).toBeLessThan(450)
         expect(element.style.transform).toBe("")
 
-        await done
+        await x
         expect(finished[0]).toBeGreaterThan(480)
         expect(finished[0]).toBeLessThan(650)
-        expect(finished[2]).toBeGreaterThan(680)
 
         /**
-         * The one WAAPI animation ran throughout.
+         * The one WAAPI animation runs on for rotate.
          */
         expect(created(element)).toHaveLength(1)
+        expect(running(element)).toHaveLength(1)
+
+        await done
+        expect(finished[2]).toBeGreaterThan(680)
         expect(element.style.transform).toBe(
             "translateX(100px) translateY(50px) rotate(45deg)"
         )
