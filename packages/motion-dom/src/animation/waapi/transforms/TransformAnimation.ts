@@ -534,6 +534,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
     let endTimer: ReturnType<typeof setTimeout> | undefined
     let isComposed = false
     let isEndOnly = false
+    /**
+     * Animations have ended that the WAAPI animation still plays, so it
+     * can't be retimed for the others.
+     */
+    let isStale = false
     let isEnded = false
     let hasChurned = false
     let lastChurn = -Infinity
@@ -724,6 +729,17 @@ function createGroup(owner: TransformOwner): TransformGroup {
                     ([from, duration]) => (from - start) * speed + duration
                 )
             )
+            /**
+             * Not across a gap where nothing moves, which would hold a
+             * layer through it.
+             */
+            let end = start
+            for (const [from, duration] of [...list].sort(
+                (a, b) => a[0] - b[0]
+            )) {
+                if (from > end + 1) return
+                end = Math.max(end, from + duration / speed)
+            }
             for (const keyframes of list) {
                 const lead = (keyframes[0] - start) * speed
                 keyframes[5] = keyframes[5].map(
@@ -784,7 +800,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                          */
                         const isWhole =
                             isOwn && kfOffsets[index + 1] === offsets[i + 1]
-                        if (!isWhole && ease !== "linear") return
+                        if (!isWhole && (isScroll || ease !== "linear")) return
                         if (!isOwn) {
                             value = byKey[key].sampleAt(
                                 start + (offset * length) / speed
@@ -898,6 +914,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * undefined if the animations can't be composed.
      */
     const animate = (now: number) => {
+        isStale = false
         built.clear()
         for (const track of tracks) {
             built.set(track, [track.at(now), track.speed, isHeld(track)])
@@ -1146,9 +1163,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * If only an animation reached its end, which the WAAPI animation
          * holds, it carries on as it is.
          */
+        isStale ||= !!endOnly
         if (
             !endOnly &&
             (shouldBuild ||
+                isStale ||
                 !groupSupport.retime?.(
                     tracks,
                     built,

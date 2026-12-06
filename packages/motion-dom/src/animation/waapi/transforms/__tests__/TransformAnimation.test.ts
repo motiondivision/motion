@@ -915,6 +915,48 @@ describe("independent transform acceleration", () => {
         )
     })
 
+    it("rebuilds rather than retimes once a value with a different duration has ended", async () => {
+        const element = document.createElement("div")
+
+        const [x] = animateElement(
+            element,
+            { x: 100 },
+            { duration: 0.3, ease: "linear" }
+        )
+        const [rotate] = animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 2, ease: "linear" }
+        )
+        await x
+        rotate.time = 0.1
+        await nextFrame()
+
+        /**
+         * x has finished, so seeking rotate back doesn't move it.
+         */
+        const [waapi] = running(element)
+        expect(xAt(waapi, waapi.currentTime!)).toBeCloseTo(100, 0)
+    })
+
+    it("doesn't compose values with different timing across a gap where nothing moves", async () => {
+        const element = document.createElement("div")
+
+        animateElement(element, { x: 100 }, { duration: 0.3, ease: "linear" })
+        animateElement(
+            element,
+            { y: 50 },
+            { duration: 0.3, delay: 1, ease: "linear" }
+        )
+        await nextFrame()
+
+        /**
+         * Only until x ends, so no layer is held while nothing moves.
+         */
+        const [{ options }] = running(element)
+        expect(options.duration).toBeLessThanOrEqual(300)
+    })
+
     it("samples values with different durations whose easing can't be split", async () => {
         const element = document.createElement("div")
 
@@ -2030,6 +2072,36 @@ describe("independent transform acceleration", () => {
             animation.forEach((a) => a.stop())
         })
 
+        it("doesn't split a span of one value at another's keyframe", async () => {
+            const element = document.createElement("div")
+            const scrollTimeline = {}
+            const timeline = {
+                timeline: scrollTimeline,
+                observe: jest.fn(() => () => {}),
+            }
+
+            const animation = animateElement(
+                element,
+                { x: [0, 100, 0], y: [0, 50] },
+                { ease: "linear", duration: 1 }
+            )
+            animation.forEach((a) => a.attachTimeline(timeline as any))
+            await nextFrame()
+
+            /**
+             * Its value at the split would be read from the scroll
+             * position, not the timeline's offset, so it follows the
+             * timeline from JS instead.
+             */
+            const native = created(element).filter(
+                (a) =>
+                    a.timeline === scrollTimeline && !a.cancel.mock.calls.length
+            )
+            expect(native).toHaveLength(0)
+            expect(timeline.observe).toHaveBeenCalled()
+            animation.forEach((a) => a.stop())
+        })
+
         it("follows the timeline from JS if other values don't follow it", async () => {
             const element = document.createElement("div")
             const timeline = { timeline: {}, observe: jest.fn(() => () => {}) }
@@ -2330,7 +2402,11 @@ describe("independent transform acceleration", () => {
             const movers = elements(3)
 
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await untilRunning(movers[0], 500)
             for (const element of painters) {
@@ -2371,7 +2447,11 @@ describe("independent transform acceleration", () => {
                 )
             }
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await nextFrame()
             await nextFrame()
@@ -2396,7 +2476,11 @@ describe("independent transform acceleration", () => {
                 )
             }
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await untilRunning(movers[0], 500)
             await wait(50)
