@@ -845,22 +845,19 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * The easing of each span between offsets, if every value that
          * moves over it has one it can follow exactly: its own, over a
          * span it moves across whole, or linear, which splits exactly
-         * anywhere. These must agree. Or, if only one value moves over it,
-         * its curve there, traced. Undefined if neither, so it's sampled.
+         * anywhere. These must agree. Undefined if not, so it's sampled
+         * rather than traced: Safari runs an animation with a linear()
+         * easing on the main thread.
          */
         const eases = offsets.slice(1).map((end, i) => {
             let ease = "linear"
             let found: string | undefined
             let isExact = true
-            let movers = 0
-            let lone = ""
             for (const key in natives) {
                 const { 5: kfOffsets, 6: kfValues, 7: kfEases } = natives[key]
                 const index = indexAt(kfOffsets, offsets[i])
                 if (!isMovingAt(kfValues, index)) continue
                 const own = kfEases[index]
-                movers++
-                lone = key
                 if (
                     ((kfOffsets[index] !== offsets[i] ||
                         kfOffsets[index + 1] !== end) &&
@@ -872,20 +869,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 ease = found = own
             }
             if (isExact) return ease
-            if (movers > 1 || !canSample) return
-
-            const track = byKey[lone]
-            const from = timeAt(offsets[i])
-            const span = timeAt(offsets[i + 1]) - from
-            const value = (t: number) => parseFloat(track.sampleAt(t) as any)
-            const first = value(from)
-            const range = value(from + span) - first
-            if (!(Math.abs(range) > 0)) return
-            return generateLinearEasing(
-                (p) => (value(from + p * span) - first) / range,
-                clamp(2, maxSamples, Math.ceil(span / sampleDelta / 2)) + 1,
-                1
-            )
         })
 
         /**
