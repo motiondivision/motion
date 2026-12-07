@@ -308,7 +308,11 @@ describe("domDrag feature bundle", () => {
         await pointer.to(100, 0)
         pointer.end()
 
-        await sleep(50)
+        /**
+         * Inertia carries it on from its next frame, which a busy machine
+         * can run late.
+         */
+        for (let i = 0; i < 20 && x.get() <= 100; i++) await sleep(50)
 
         expect(x.get()).toBeGreaterThan(100)
     })
