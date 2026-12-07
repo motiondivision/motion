@@ -126,7 +126,7 @@ const animationTarget = 1000
  * few hundred layers where a computer's doesn't.
  */
 const layerBudget = () =>
-    window.matchMedia?.("(pointer: coarse)").matches ? 100 : 400
+    window.matchMedia?.("(pointer: coarse)").matches ? 100 : 200
 
 let layers = 0
 const starting: IProjectionNode[] = []
