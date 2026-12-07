@@ -122,8 +122,10 @@ const animationTarget = 1000
  * layer again whenever its sub-pixel offset changes, and every node rather
  * than only parents as a layer repaints when a child moves inside it.
  *
- * Touch devices get a budget of 100, as a phone's GPU loses frames with a
- * few hundred layers where a computer's doesn't.
+ * A computer gets a budget of 300: with a few hundred layers in view, Chrome
+ * spends more main-thread time making and committing them than the repaints
+ * would cost. Touch devices get 100, as a phone's GPU loses frames with a few
+ * hundred layers where a computer's doesn't.
  */
 const layerBudget = () =>
     window.matchMedia?.("(pointer: coarse)").matches ? 100 : 300

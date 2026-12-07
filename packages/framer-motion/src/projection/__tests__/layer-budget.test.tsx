@@ -159,21 +159,27 @@ describe("layer budget", () => {
     })
 
     test("every node in a layout animation within the budget gets will-change", async () => {
-        const nodes = await animate(200)
-        expect(nodes).toHaveLength(400)
+        const nodes = await animate(150)
+        expect(nodes).toHaveLength(300)
         for (const { style } of nodes) {
             expect(style.willChange).toBe("transform")
         }
     })
 
     test("past the budget, no node gets will-change", async () => {
-        const nodes = await animate(201)
-        expect(nodes).toHaveLength(402)
+        const nodes = await animate(151)
+        expect(nodes).toHaveLength(302)
         for (const { style } of nodes) {
             expect(style.willChange).toBe("")
             expect(style.transform).toContain("translate(")
             expect(style.transform).not.toContain("translate3d(")
         }
+    })
+
+    test("a few hundred nodes in view get no will-change on a computer", async () => {
+        const nodes = await animate(190)
+        expect(nodes).toHaveLength(380)
+        for (const { style } of nodes) expect(style.willChange).toBe("")
     })
 
     describe("on a touch screen", () => {
@@ -237,7 +243,7 @@ describe("layer budget", () => {
     test("nodes with will-change keep it when more start, and those past the budget get none", async () => {
         render(
             <>
-                <Cards count={199} name="first" />
+                <Cards count={149} name="first" />
                 <Cards count={3} name="second" />
             </>
         )
