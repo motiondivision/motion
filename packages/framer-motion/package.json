@@ -144,7 +144,7 @@
     "bundlesize": [
         {
             "path": "./dist/size-rollup-motion.js",
-            "maxSize": "48.03 kB"
+            "maxSize": "48.15 kB"
         },
         {
             "path": "./dist/size-rollup-m.js",
@@ -152,23 +152,23 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-animation.js",
-            "maxSize": "32.24 kB"
+            "maxSize": "32.36 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-max.js",
-            "maxSize": "48.19 kB"
+            "maxSize": "48.31 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-drag.js",
-            "maxSize": "36.81 kB"
+            "maxSize": "36.93 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-layout.js",
-            "maxSize": "44.26 kB"
+            "maxSize": "44.38 kB"
         },
         {
             "path": "./dist/size-rollup-animate.js",
-            "maxSize": "28.25 kB"
+            "maxSize": "28.37 kB"
         },
         {
             "path": "./dist/size-rollup-scroll.js",
@@ -180,7 +180,7 @@
         },
         {
             "path": "./dist/size-rollup-remix.js",
-            "maxSize": "54.38 kB"
+            "maxSize": "54.5 kB"
         }
     ],
     "gitHead": "78f3ff51b5508f7e8c1c283d8e80bcd26fec37d7"

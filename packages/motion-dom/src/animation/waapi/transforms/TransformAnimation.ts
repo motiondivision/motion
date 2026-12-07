@@ -527,8 +527,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
     let needsBuild = false
     let isScheduled = false
     /**
-     * A composed WAAPI animation runs on past the end of each of its
-     * animations but the last, which finish on a timer without
+     * A WAAPI animation composed from animations with different timing
+     * runs on past the end of each of them but the last, which finish on a timer without
      * rebuilding it.
      */
     let endTimer: ReturnType<typeof setTimeout> | undefined
@@ -762,6 +762,44 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         offsets.sort(byTime)
 
+        /**
+         * Every value has a keyframe at every offset, as when they share
+         * their timing, so each span has the easing of the values that
+         * move over it, if they agree.
+         */
+        if (list.every((keyframes) => keyframes[5].length === offsets.length)) {
+            const easing: string[] = []
+            const props = listsFor()
+            let fits = true
+            for (let i = 0; i < offsets.length; i++) {
+                const values: ResolvedValues = {}
+                let ease: string | undefined
+                for (const key of all) {
+                    const keyframes = natives[key]
+                    const value = keyframes ? keyframes[6][i] : statics[key]!
+                    if (keyframes && value !== keyframes[6][i + 1]) {
+                        if (ease && ease !== keyframes[7][i]) fits = false
+                        ease = keyframes[7][i]
+                    }
+                    props[key] ? props[key].push(value) : (values[key] = value)
+                }
+                props.transform?.push(toTransform(values))
+                i < offsets.length - 1 && easing.push(ease || "linear")
+            }
+            if (fits) {
+                return [
+                    start,
+                    length,
+                    iterations,
+                    direction,
+                    speed,
+                    offsets,
+                    props,
+                    easing,
+                ]
+            }
+        }
+
         const canSample = iterations === 1 && !isScroll
         const timeAt = (offset: number) => start + (offset * length) / speed
 
@@ -899,6 +937,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             }
         }
 
+        isComposed = isSpread
         return [
             start,
             length,
@@ -993,9 +1032,9 @@ function createGroup(owner: TransformOwner): TransformGroup {
         }
 
         const byKey = readStatics(now)
+        isComposed = false
         let composed = compose(byKey)
-        isComposed = composed !== undefined
-        isComposed || (composed = sample(byKey, now))
+        composed === undefined && (composed = sample(byKey, now))
         stop(false)
 
         /**
