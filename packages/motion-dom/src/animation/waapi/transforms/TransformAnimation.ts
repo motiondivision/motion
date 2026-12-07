@@ -167,6 +167,26 @@ type Composed = [
 const maxSamples = 50
 
 /**
+ * One timer for every callback due at the same millisecond, as when many
+ * elements' animations end together. Returns a function that cancels it.
+ */
+const timers = new Map<number, Set<VoidFunction>>()
+const after = (at: number, now: number, callback: VoidFunction) => {
+    at = Math.ceil(at)
+    let due = timers.get(at)
+    if (!due) {
+        const callbacks = (due = new Set())
+        timers.set(at, due)
+        setTimeout(() => {
+            timers.delete(at)
+            callbacks.forEach((callback) => callback())
+        }, at - now)
+    }
+    due.add(callback)
+    return () => due!.delete(callback)
+}
+
+/**
  * The gap between samples: a frame, so no two are needed in one.
  */
 const sampleStep = 16
@@ -531,7 +551,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * runs on past the end of each of them but the last, which finish on a timer without
      * rebuilding it.
      */
-    let endTimer: ReturnType<typeof setTimeout> | undefined
+    let cancelEnd: VoidFunction | undefined
     let isComposed = false
     let isEndOnly = false
     /**
@@ -579,7 +599,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
     const stop = (shouldCommit = true) => {
         shouldCommit && commit()
         clearTimeout(wakeTimer)
-        clearTimeout(endTimer)
+        cancelEnd?.()
         buildAt = undefined
         if (native) {
             native.onfinish = native.oncancel = null
@@ -863,7 +883,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             if (!(Math.abs(range) > 0)) return
             return generateLinearEasing(
                 (p) => (value(from + p * span) - first) / range,
-                clamp(2, maxSamples, Math.ceil(span / sampleDelta)) + 1,
+                clamp(2, maxSamples, Math.ceil(span / sampleDelta / 2)) + 1,
                 1
             )
         })
@@ -1323,7 +1343,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * finish it.
      */
     const arm = (now: number) => {
-        clearTimeout(endTimer)
+        cancelEnd?.()
         if (!native || !isComposed) return
         let next = Infinity
         let last = 0
@@ -1334,11 +1354,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
             last = Math.max(last, end)
         }
         next < last - 1 &&
-            (endTimer = setTimeout(() => {
+            (cancelEnd = after(next, now, () => {
                 const wasScheduled = isScheduled
                 schedule(false)
                 isEndOnly = !wasScheduled
-            }, next - now))
+            }))
     }
 
     const schedule = (build_: boolean, isChurn?: boolean) => {
