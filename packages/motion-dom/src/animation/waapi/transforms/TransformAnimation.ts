@@ -39,6 +39,7 @@ import { supportsLinearEasing } from "../../../utils/supports/linear-easing"
 import {
     forgetLayer,
     holdTransforms,
+    noteStart,
     setCompositorLayer,
     TransformGroupHooks,
     transformGroups,
@@ -473,6 +474,7 @@ export function joinGroup(track: TransformMember) {
     const owner = getOwner(track.options)
     const group = getGroup(owner.current) || createGroup(owner)
     group.tracks.add(track)
+    noteStart()
     return group
 }
 

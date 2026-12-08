@@ -237,7 +237,16 @@ let fastestSlow = 0
 let heldFrames = 0
 let heldTime = 0
 
+/**
+ * Starting transforms is a long frame once, which isn't why the frames
+ * after it are late. So it isn't counted, nor the next two, which the
+ * timer it held up is counted in.
+ */
+let starting = 0
+export const noteStart = () => (starting = 3)
+
 const watch = (gap: number, busy: number, render: number, own: number) => {
+    const isStart = starting && starting--
     isLate = !hasTried && ++frames > 8 && gap > interval * 1.25 && gap < 500
 
     /**
@@ -252,6 +261,7 @@ const watch = (gap: number, busy: number, render: number, own: number) => {
         isLate && !probeTime && startProbe()
         return
     }
+    if (isStart) return
     gap = Math.min(gap, 100)
     slowFrames++
     slowTime += gap

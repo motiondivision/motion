@@ -3276,6 +3276,39 @@ describe("independent transform acceleration", () => {
                 }
             }, 30000)
 
+            it("run on the main thread on a computer when rendering the layers becomes slow as more transforms start", async () => {
+                let isSlow = false
+                renderCost = (onCompositor) =>
+                    onCompositor && isSlow ? 25 : 1
+                const boxes = animateBoxes(repaintLimit)
+                await frames(20)
+                stayedOnCompositor(boxes)
+
+                /**
+                 * Starting them takes a long frame once, which isn't why
+                 * the frames after it are late.
+                 */
+                isSlow = true
+                await frames(2)
+                const start = () => {
+                    const end = performance.now() + 300
+                    while (performance.now() < end);
+                }
+                frame.update(start)
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        { y: [0, 100] },
+                        { duration: 10, ease: "linear" }
+                    )
+                }
+                await frames(60)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                }
+            }, 30000)
+
             it("stay on the compositor on a computer when rendering is quick", async () => {
                 /**
                  * The timer runs: on a machine busy with other suites,
