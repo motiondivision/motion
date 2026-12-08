@@ -14,6 +14,14 @@ import {
     type ElementOrSelector,
 } from "../utils/resolve-elements"
 import { layoutProjection } from "../gestures/drag/projection"
+import type { MultiValueRef } from "../animation/animate/multi-value"
+import { defaultLayoutTransition } from "../projection/node/create-projection-node"
+import {
+    animateStyles,
+    defaultLayoutStyles,
+    readStyles,
+    type StyleValues,
+} from "./styles"
 
 type LayoutAnimationScope = Element | Document
 type LayoutBuilderResolve = (animation: GroupAnimation) => void
@@ -236,6 +244,8 @@ function flushPendingBuilders() {
         union.set(element, node)
     }
 
+    for (const builder of builders) builder.readStyles()
+
     union.forEach((node) => {
         node.isLayoutDirty = false
         node.willUpdate()
@@ -289,7 +299,7 @@ function flushPendingBuilders() {
 export const flushLayoutSnapshots = flushPendingBuilders
 
 export class LayoutAnimationBuilder {
-    private sharedTransitions = new Map<string, AnimationOptions>()
+    private sharedTransitions = new Map<string, LayoutAnimationOptions>()
 
     private notifyReady: LayoutBuilderResolve = () => {}
     private rejectReady: LayoutBuilderReject = () => {}
@@ -297,12 +307,13 @@ export class LayoutAnimationBuilder {
 
     private tracked = new Map<HTMLElement, IProjectionNode>()
     private restorePoints = new Map<HTMLElement, RestorePoint>()
+    private styleOrigins = new Map<HTMLElement, StyleValues>()
     private updateError: unknown
 
     constructor(
         private scope: LayoutAnimationScope,
         private updateDom: () => void | Promise<void>,
-        private defaultOptions?: AnimationOptions
+        private defaultOptions?: LayoutAnimationOptions
     ) {
         registerLayoutProjection()
         supportPlayback()
@@ -318,7 +329,7 @@ export class LayoutAnimationBuilder {
         pendingBuilders.push(this)
     }
 
-    shared(id: string, transition: AnimationOptions): this {
+    shared(id: string, transition: LayoutAnimationOptions): this {
         this.sharedTransitions.set(id, transition)
         return this
     }
@@ -338,6 +349,18 @@ export class LayoutAnimationBuilder {
         this.restorePoints.set(element, {
             parent: element.parentElement!,
             next: element.nextSibling,
+        })
+    }
+
+    /**
+     * Read the styles each element animates, before updateDom changes them.
+     */
+    readStyles() {
+        this.tracked.forEach((_, element) => {
+            const keys =
+                (this.transitionFor(element) as LayoutAnimationOptions)
+                    ?.styles ?? defaultLayoutStyles
+            keys && this.styleOrigins.set(element, readStyles(element, keys))
         })
     }
 
@@ -436,31 +459,61 @@ export class LayoutAnimationBuilder {
             return
         }
 
-        const animations = new Set<GroupAnimation["animations"][number]>()
+        const animations: GroupAnimation["animations"] = []
         this.tracked.forEach((node) => {
             if (node.instance && node.currentAnimation) {
-                animations.add(node.currentAnimation)
+                animations.push(node.currentAnimation)
             }
         })
 
-        this.notifyReady(new GroupAnimation([...animations]))
+        /**
+         * Styles updateDom changed animate on one clock of their own, with
+         * the transition of their element's layout animation.
+         */
+        const ref: MultiValueRef = {}
+        this.styleOrigins.forEach((from, element) => {
+            const node = this.tracked.get(element)
+            node?.instance &&
+                animateStyles(
+                    element,
+                    node.options.visualElement!,
+                    from,
+                    this.transitionFor(element) || defaultLayoutTransition,
+                    ref,
+                    animations
+                )
+        })
+        ref.animation?.start()
+
+        this.notifyReady(new GroupAnimation(animations))
     }
+}
+
+/**
+ * Options for animateLayout(): the transition of its layout animations,
+ * and `styles`, the styles that animate from their values before
+ * updateDom to those after. `false` animates none.
+ */
+export type LayoutAnimationOptions = AnimationOptions & {
+    styles?: string[] | false
 }
 
 export function parseAnimateLayoutArgs(
     scopeOrUpdateDom: ElementOrSelector | (() => void),
-    updateDomOrOptions?: (() => void) | AnimationOptions,
-    options?: AnimationOptions
+    updateDomOrOptions?: (() => void) | LayoutAnimationOptions,
+    options?: LayoutAnimationOptions
 ): {
     scope: Element | Document
     updateDom: () => void
-    defaultOptions?: AnimationOptions
+    defaultOptions?: LayoutAnimationOptions
 } {
     if (typeof scopeOrUpdateDom === "function") {
         return {
             scope: activeScope.current?.root || document,
             updateDom: scopeOrUpdateDom,
-            defaultOptions: updateDomOrOptions as AnimationOptions | undefined,
+            defaultOptions: updateDomOrOptions as
+                | LayoutAnimationOptions
+                | undefined,
         }
     }
 

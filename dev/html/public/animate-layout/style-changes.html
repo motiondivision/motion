@@ -1,0 +1,100 @@
+<html>
+    <head>
+        <style>
+            body {
+                padding: 0;
+                margin: 0;
+            }
+
+            #box {
+                width: 100px;
+                height: 100px;
+                background-color: rgb(0, 0, 0);
+                color: rgb(0, 0, 0);
+                opacity: 1;
+                filter: none;
+            }
+
+            #box.open {
+                width: 200px;
+                background-color: rgb(255, 255, 255);
+                color: rgb(255, 0, 0);
+                opacity: 0.5;
+                filter: blur(4px);
+            }
+        </style>
+    </head>
+    <body>
+        <div id="box" data-layout></div>
+        <script type="module" src="/src/imports/animate-layout.js"></script>
+        <script type="module" src="/src/imports/script-assert.js"></script>
+        <script type="module">
+            const { animateLayout, frame } = window.AnimateLayout
+            const { matchViewportBox } = window.Assert
+            const box = document.getElementById("box")
+            const nextFrame = () =>
+                new Promise((resolve) => frame.postRender(resolve))
+            const check = (condition, msg) =>
+                condition || window.showError(box, msg)
+
+            async function runTest() {
+                const animation = await animateLayout(
+                    () => box.classList.add("open"),
+                    { duration: 10, ease: "linear" }
+                )
+
+                animation.pause()
+                animation.time = 5
+                await nextFrame()
+
+                // The box and its styles are both halfway.
+                matchViewportBox(box, {
+                    top: 0,
+                    left: 0,
+                    right: 150,
+                    bottom: 100,
+                })
+
+                const style = getComputedStyle(box)
+                const channel = parseFloat(style.backgroundColor.slice(4))
+                check(
+                    channel > 20 && channel < 235,
+                    "background-color isn't halfway: " + style.backgroundColor
+                )
+                const opacity = parseFloat(style.opacity)
+                check(
+                    opacity > 0.6 && opacity < 0.9,
+                    "opacity isn't halfway: " + style.opacity
+                )
+                check(
+                    style.filter.startsWith("blur("),
+                    "filter doesn't animate: " + style.filter
+                )
+
+                animation.complete()
+                await animation.finished
+                await nextFrame()
+
+                // Its styles are the stylesheet's again.
+                for (const key of [
+                    "backgroundColor",
+                    "color",
+                    "opacity",
+                    "filter",
+                ]) {
+                    check(
+                        box.style[key] === "",
+                        `inline ${key} wasn't removed: ${box.style[key]}`
+                    )
+                }
+                check(
+                    getComputedStyle(box).backgroundColor ===
+                        "rgb(255, 255, 255)",
+                    "background-color didn't end on the stylesheet's"
+                )
+            }
+
+            runTest().catch((error) => window.showError(box, String(error)))
+        </script>
+    </body>
+</html>

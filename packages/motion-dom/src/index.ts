@@ -93,6 +93,7 @@ export {
     flushLayoutSnapshots,
     LayoutAnimationBuilder,
     parseAnimateLayoutArgs,
+    type LayoutAnimationOptions,
 } from "./layout/LayoutAnimationBuilder"
 export * from "./gestures/drag"
 export { createDragMeasureNode } from "./gestures/drag/measure-node"

@@ -58,6 +58,7 @@ export const scenarios = {
     motionValue: `export { motionValue } from "motion"`,
     styleEffect: `export { styleEffect } from "motion"`,
     animateView: `export { animateView } from "motion"`,
+    animateLayout: `export { animateLayout } from "motion"`,
     stagger: `export { stagger } from "motion"`,
     frame: `export { frame, cancelFrame } from "motion"`,
     mix: `export { mix } from "motion"`,

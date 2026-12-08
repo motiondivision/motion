@@ -3294,7 +3294,7 @@ function hasOpacityCrossfade(node: IProjectionNode) {
     return node.animationValues?.opacityExit !== undefined
 }
 
-const defaultLayoutTransition = {
+export const defaultLayoutTransition = {
     duration: 0.45,
     ease: [0.4, 0, 0.1, 1],
 }
