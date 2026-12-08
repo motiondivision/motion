@@ -154,7 +154,7 @@ const probe = () => {
  * layer that moves over an element makes the browser give that element a
  * layer too, so one that repaints is rastered on its own again.
  */
-export const layerLimits = { computer: 2000, touch: 100, max: 500 }
+export const layerLimits = { computer: 50, touch: 100, max: 500 }
 
 let touch: MediaQueryList | undefined
 const isTouch = () =>
