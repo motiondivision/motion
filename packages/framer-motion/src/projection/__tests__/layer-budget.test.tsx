@@ -182,6 +182,18 @@ describe("layer budget", () => {
         for (const { style } of nodes) expect(style.willChange).toBe("")
     })
 
+    test("with matchMedia but a fine pointer, the computer budget applies", async () => {
+        window.matchMedia = jest.fn(() => ({
+            matches: false,
+        })) as unknown as typeof window.matchMedia
+        try {
+            const nodes = await animate(150)
+            for (const { style } of nodes) expect(style.willChange).toBe("transform")
+        } finally {
+            delete (window as { matchMedia?: unknown }).matchMedia
+        }
+    })
+
     describe("on a touch screen", () => {
         beforeEach(() => {
             window.matchMedia = jest.fn((query: string) => ({
@@ -221,7 +233,7 @@ describe("layer budget", () => {
         render(
             <>
                 <Cards count={1} name="short" duration={0.1} />
-                <Cards count={200} name="long" />
+                <Cards count={150} name="long" />
             </>
         )
         await frames(2)
@@ -232,7 +244,7 @@ describe("layer budget", () => {
         await frames(3)
         expect(new Set(willChanges("long"))).toEqual(new Set([""]))
 
-        // The short animation is over: 400 nodes still move
+        // The short animation is over: 300 nodes still move
         await frames(17)
         expect(document.querySelector<HTMLElement>(".short")!.style.transform).toBe(
             "none"
@@ -572,7 +584,7 @@ describe("layer budget", () => {
     test("finished nodes give their place in the budget back", async () => {
         render(
             <>
-                <Cards count={199} name="first" duration={0.1} />
+                <Cards count={149} name="first" duration={0.1} />
                 <Cards count={3} name="second" />
             </>
         )

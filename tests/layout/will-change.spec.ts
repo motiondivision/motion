@@ -32,14 +32,14 @@ test.describe("layout animation layers", () => {
     test("past the layer budget, no element gets will-change", async ({
         page,
     }) => {
-        await page.goto("layout/will-change.html?count=201&small")
+        await page.goto("layout/will-change.html?count=151&small")
         await page.evaluate(() => {
             ;(window as any).run()
         })
         await page.waitForTimeout(200)
 
         const during = await page.evaluate(read)
-        expect(during).toHaveLength(402)
+        expect(during).toHaveLength(302)
         for (const [willChange, transform] of during) {
             expect(willChange).toBe("")
             expect(transform).toContain("translate(")
@@ -49,14 +49,14 @@ test.describe("layout animation layers", () => {
     test("at the layer budget, every element gets will-change", async ({
         page,
     }) => {
-        await page.goto("layout/will-change.html?count=200&small")
+        await page.goto("layout/will-change.html?count=150&small")
         await page.evaluate(() => {
             ;(window as any).run()
         })
         await page.waitForTimeout(200)
 
         const during = await page.evaluate(read)
-        expect(during).toHaveLength(400)
+        expect(during).toHaveLength(300)
         for (const [willChange] of during) {
             expect(willChange).toBe("transform")
         }
@@ -133,10 +133,10 @@ test.describe("layout animation layers", () => {
     test("elements animating on the compositor share the layer budget", async ({
         page,
     }) => {
-        await page.goto("layout/will-change.html?animated=398")
+        await page.goto("layout/will-change.html?animated=298")
         await page.waitForTimeout(100)
         expect(await page.evaluate(() => (window as any).accelerated())).toBe(
-            398
+            298
         )
 
         await page.evaluate(() => {
