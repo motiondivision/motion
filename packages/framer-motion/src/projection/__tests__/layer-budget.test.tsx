@@ -159,20 +159,38 @@ describe("layer budget", () => {
     })
 
     test("every node in a layout animation within the budget gets will-change", async () => {
-        const nodes = await animate(200)
-        expect(nodes).toHaveLength(400)
+        const nodes = await animate(150)
+        expect(nodes).toHaveLength(300)
         for (const { style } of nodes) {
             expect(style.willChange).toBe("transform")
         }
     })
 
     test("past the budget, no node gets will-change", async () => {
-        const nodes = await animate(201)
-        expect(nodes).toHaveLength(402)
+        const nodes = await animate(151)
+        expect(nodes).toHaveLength(302)
         for (const { style } of nodes) {
             expect(style.willChange).toBe("")
             expect(style.transform).toContain("translate(")
             expect(style.transform).not.toContain("translate3d(")
+        }
+    })
+
+    test("a few hundred nodes in view get no will-change on a computer", async () => {
+        const nodes = await animate(190)
+        expect(nodes).toHaveLength(380)
+        for (const { style } of nodes) expect(style.willChange).toBe("")
+    })
+
+    test("with matchMedia but a fine pointer, the computer budget applies", async () => {
+        window.matchMedia = jest.fn(() => ({
+            matches: false,
+        })) as unknown as typeof window.matchMedia
+        try {
+            const nodes = await animate(150)
+            for (const { style } of nodes) expect(style.willChange).toBe("transform")
+        } finally {
+            delete (window as { matchMedia?: unknown }).matchMedia
         }
     })
 
@@ -215,7 +233,7 @@ describe("layer budget", () => {
         render(
             <>
                 <Cards count={1} name="short" duration={0.1} />
-                <Cards count={200} name="long" />
+                <Cards count={150} name="long" />
             </>
         )
         await frames(2)
@@ -226,7 +244,7 @@ describe("layer budget", () => {
         await frames(3)
         expect(new Set(willChanges("long"))).toEqual(new Set([""]))
 
-        // The short animation is over: 400 nodes still move
+        // The short animation is over: 300 nodes still move
         await frames(17)
         expect(document.querySelector<HTMLElement>(".short")!.style.transform).toBe(
             "none"
@@ -237,7 +255,7 @@ describe("layer budget", () => {
     test("nodes with will-change keep it when more start, and those past the budget get none", async () => {
         render(
             <>
-                <Cards count={199} name="first" />
+                <Cards count={149} name="first" />
                 <Cards count={3} name="second" />
             </>
         )
@@ -566,7 +584,7 @@ describe("layer budget", () => {
     test("finished nodes give their place in the budget back", async () => {
         render(
             <>
-                <Cards count={199} name="first" duration={0.1} />
+                <Cards count={149} name="first" duration={0.1} />
                 <Cards count={3} name="second" />
             </>
         )

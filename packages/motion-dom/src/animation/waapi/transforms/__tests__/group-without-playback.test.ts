@@ -199,6 +199,37 @@ describe("transform groups of animations without playback controls", () => {
         expect(element.style.transform).toBe("translateX(100px)")
     })
 
+    it("finishes a value that ends first without rebuilding", async () => {
+        const { element, visualElement } = mount()
+
+        animateVisualElement(visualElement, {
+            x: 100,
+            y: 50,
+            transition: {
+                x: { duration: 0.05, ease: "linear" },
+                y: { duration: 1, ease: "linear" },
+            },
+        })
+        await nextFrame()
+
+        expect(running(element)).toHaveLength(1)
+        const [native] = running(element)
+        expect(native.keyframes!.transform).toHaveLength(3)
+
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        await nextFrame()
+
+        /**
+         * x has finished, and the WAAPI animation it shares with y runs on.
+         */
+        expect(visualElement.getValue("x")!.get()).toBe(100)
+        expect(visualElement.getValue("x")!.animation).toBeUndefined()
+        expect(animations.filter((a) => a.element === element)).toEqual([
+            native,
+        ])
+        expect(native.cancel).not.toHaveBeenCalled()
+    })
+
     it("gives animations that are already running their controls", async () => {
         const { element, visualElement } = mount()
 
