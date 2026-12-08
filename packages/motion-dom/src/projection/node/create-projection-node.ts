@@ -164,7 +164,7 @@ const repaints = (node: IProjectionNode) =>
 const countLayer = (node: IProjectionNode) => {
     const { projectionDelta, treeScale } = node
     if (!((node.relativeTarget || node.targetDelta) && node.layout)) {
-        node.hasLayer = undefined
+        node.hasLayer = node.over3d = undefined
     } else if (node.hasLayer) {
         repaints(node) ? (node.hasLayer = false) : layers++
     } else if (
@@ -1122,6 +1122,7 @@ export function createProjectionNode<I>({
         projectionUpdateScheduled = false
 
         declare hasLayer?: boolean
+        declare over3d?: boolean
 
         /**
          * Whether this node's will-change is the one it wrote for its
@@ -1190,7 +1191,9 @@ export function createProjectionNode<I>({
                         ))
                 )
                 layers + inView.length > layerBudget() &&
-                    inView.forEach((node) => (node.hasLayer = false))
+                    inView.forEach(
+                        (node) => ((node.hasLayer = false), (node.over3d = true))
+                    )
                 starting.length = 0
             }
 
@@ -2733,6 +2736,12 @@ export function createProjectionNode<I>({
             )
 
             setLayer(transform !== "none" && this.hasLayer)
+            if (this.over3d) {
+                transform = transform.replace(
+                    /^translate\(([^,]+), ([^)]+)\)/,
+                    "translate3d($1, $2, 0)"
+                )
+            }
 
             if (transformTemplate) {
                 transform = transformTemplate(valuesToRender, transform)
