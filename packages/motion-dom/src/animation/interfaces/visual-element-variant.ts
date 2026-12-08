@@ -45,6 +45,12 @@ export function animateVariant(
             (typeof delayChildren === "function" || staggerChildren) &&
             getChildOrder(variantChildren)
 
+        /**
+         * Their elements, in the same order, for a delayChildren function
+         * such as stagger() that reads their layout.
+         */
+        const targets = order && order.map((child) => child.current)
+
         variantChildren?.forEach((child) => {
             child.notify("AnimationStart", variant)
             animations.push(
@@ -61,7 +67,8 @@ export function animateVariant(
                             delayChildren,
                             staggerChildren,
                             staggerDirection,
-                            order || undefined
+                            order || undefined,
+                            targets || undefined
                         ),
                 }).then(() => child.notify("AnimationComplete", variant))
             )

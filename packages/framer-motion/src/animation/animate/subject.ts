@@ -146,7 +146,10 @@ export function animateSubject<O extends Object>(
              */
             const transition =
                 typeof options?.delay === "function"
-                    ? { ...options, delay: options.delay(i, numSubjects) }
+                    ? {
+                          ...options,
+                          delay: options.delay(i, numSubjects, subjects),
+                      }
                     : options
 
             if (thisSubject instanceof Element) {

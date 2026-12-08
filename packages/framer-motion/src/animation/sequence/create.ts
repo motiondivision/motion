@@ -131,7 +131,8 @@ export function createAnimationsFromSequence(
                 valueTransition: Transition | DynamicAnimationOptions,
                 valueSequence: ValueSequence,
                 elementIndex = 0,
-                numSubjects = 0
+                numSubjects = 0,
+                subjects?: unknown[]
             ) => {
                 const valueKeyframesAsList = keyframesAsList(valueKeyframes)
                 const {
@@ -157,7 +158,7 @@ export function createAnimationsFromSequence(
                  */
                 const calculatedDelay =
                     typeof delay === "function"
-                        ? delay(elementIndex, numSubjects)
+                        ? delay(elementIndex, numSubjects, subjects)
                         : delay
 
                 /**
@@ -404,7 +405,8 @@ export function createAnimationsFromSequence(
                             getValueTransition(transition, key),
                             getValueSequence(key, subjectSequence),
                             subjectIndex,
-                            numSubjects
+                            numSubjects,
+                            subjects
                         )
                     }
                 }

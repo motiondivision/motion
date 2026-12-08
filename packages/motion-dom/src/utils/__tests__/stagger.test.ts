@@ -177,6 +177,167 @@ describe("stagger grid", () => {
     })
 })
 
+describe("stagger grid: auto", () => {
+    const round = (v: number) => Math.round(v * 1000) / 1000
+
+    /**
+     * Elements whose boxes are given as [left, top, width, height].
+     */
+    const place = (boxes: number[][]) =>
+        boxes.map(([left, top, width, height]) => {
+            const element = document.createElement("div")
+            element.getBoundingClientRect = jest.fn(
+                () => ({ left, top, width, height } as DOMRect)
+            )
+            return element
+        })
+
+    /**
+     * Square 100px cells with a 20px gap, laid out in rows of `columns`.
+     */
+    const layout = (total: number, columns: number) =>
+        place(
+            Array.from({ length: total }, (_, i) => [
+                (i % columns) * 120,
+                Math.floor(i / columns) * 120,
+                100,
+                100,
+            ])
+        )
+
+    const delays = (delay: ReturnType<typeof stagger>, targets: Element[]) =>
+        targets.map((_, i) => round(delay(i, targets.length, targets)))
+
+    const explicit = (
+        options: Parameters<typeof stagger>[1],
+        total: number
+    ) => {
+        const delay = stagger(0.1, options)
+        return Array.from({ length: total }, (_, i) => round(delay(i, total)))
+    }
+
+    test("Reads the columns from the layout", () => {
+        const delay = stagger(0.1, { grid: "auto" })
+        expect(delays(delay, layout(6, 3))).toEqual(
+            explicit({ grid: [3, 2] }, 6)
+        )
+    })
+
+    test("Follows the layout when the columns change", () => {
+        expect(delays(stagger(0.1, { grid: "auto" }), layout(12, 4))).toEqual(
+            explicit({ grid: [4, 3] }, 12)
+        )
+        expect(delays(stagger(0.1, { grid: "auto" }), layout(12, 3))).toEqual(
+            explicit({ grid: [3, 4] }, 12)
+        )
+    })
+
+    test("Matches an explicit grid for each from", () => {
+        for (const from of ["first", "last", "center", "edges", 7] as const) {
+            expect(
+                delays(stagger(0.1, { grid: "auto", from }), layout(12, 4))
+            ).toEqual(explicit({ grid: [4, 3], from }, 12))
+        }
+    })
+
+    test("Eases across the farthest element", () => {
+        const options = {
+            from: "center" as const,
+            ease: (v: number) => v * v,
+        }
+        expect(
+            delays(stagger(0.1, { ...options, grid: "auto" }), layout(9, 3))
+        ).toEqual(explicit({ ...options, grid: [3, 3] }, 9))
+    })
+
+    test("Gives each element a distinct step with from: random", () => {
+        const targets = layout(9, 3)
+        const result = delays(
+            stagger(0.1, { grid: "auto", from: "random" }),
+            targets
+        ).map((v) => Math.round(v * 10))
+        expect(result.sort((a, b) => a - b)).toEqual([
+            0, 1, 2, 3, 4, 5, 6, 7, 8,
+        ])
+    })
+
+    test("Uses pixel distances in an irregular layout", () => {
+        // A wrapping row: a wide element, then two narrow ones, then a
+        // second line with one element under the gap between them.
+        const targets = place([
+            [0, 0, 200, 100],
+            [220, 0, 100, 100],
+            [340, 0, 100, 100],
+            [270, 120, 100, 100],
+        ])
+        const result = delays(stagger(0.1, { grid: "auto" }), targets)
+
+        // Centres: (100, 50), (270, 50), (390, 50), (320, 170)
+        const centres = [
+            [100, 50],
+            [270, 50],
+            [390, 50],
+            [320, 170],
+        ]
+        const nearest = centres.map(([x, y]) =>
+            Math.min(
+                ...centres.map(([u, v]) => Math.hypot(u - x, v - y) || Infinity)
+            )
+        )
+        const unit = nearest.reduce((a, b) => a + b) / nearest.length
+        // from: "first" is the top left of the layout's bounds
+        expect(result).toEqual(
+            centres.map(([x, y]) =>
+                round((0.1 * Math.hypot(x - 100, y - 50)) / unit)
+            )
+        )
+        // The element under the gap starts after the wide one, but before
+        // the far right one
+        expect(result[3]).toBeGreaterThan(result[1])
+        expect(result[3]).toBeLessThan(result[2])
+    })
+
+    test("Measures each element once for a set of targets", () => {
+        const targets = layout(9, 3)
+        const delay = stagger(0.1, { grid: "auto" })
+        delays(delay, targets)
+        delays(delay, targets)
+
+        for (const target of targets) {
+            expect(target.getBoundingClientRect).toHaveBeenCalledTimes(1)
+        }
+    })
+
+    test("Measures again for a new set of targets", () => {
+        const delay = stagger(0.1, { grid: "auto", from: "last" })
+        expect(delays(delay, layout(6, 3))).toEqual(
+            explicit({ grid: [3, 2], from: "last" }, 6)
+        )
+        expect(delays(delay, layout(6, 2))).toEqual(
+            explicit({ grid: [2, 3], from: "last" }, 6)
+        )
+    })
+
+    test("Falls back to a single row without measurable targets", () => {
+        const delay = stagger(0.1, { grid: "auto", from: "center" })
+        expect(Array.from({ length: 5 }, (_, i) => delay(i, 5))).toEqual(
+            explicit({ from: "center" }, 5)
+        )
+        expect(
+            [{}, {}, {}].map((_, i, all) => round(delay(i, 3, all)))
+        ).toEqual(explicit({ from: "center" }, 3))
+        expect(
+            delays(
+                delay,
+                place([
+                    [0, 0, 0, 0],
+                    [0, 0, 0, 0],
+                ])
+            )
+        ).toEqual(explicit({ from: "center" }, 2))
+    })
+})
+
 describe("getOriginIndex", () => {
     test("Returns correct index", () => {
         expect(getOriginIndex("first", 9)).toEqual(0)

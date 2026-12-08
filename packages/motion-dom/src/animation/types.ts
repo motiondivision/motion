@@ -766,7 +766,16 @@ export interface MotionPath {
     interpolateProjection(delta: Delta): PathInterpolator | undefined
 }
 
-export type DynamicOption<T> = (i: number, total: number) => T
+/**
+ * Resolves an option for each animated subject, like stagger(). `targets`
+ * are the subjects being animated, in order, where the caller has them:
+ * elements for animate(), sequences and variant children.
+ */
+export type DynamicOption<T> = (
+    i: number,
+    total: number,
+    targets?: readonly unknown[]
+) => T
 
 export type ValueAnimationWithDynamicDelay = Omit<
     ValueAnimationTransition<any>,

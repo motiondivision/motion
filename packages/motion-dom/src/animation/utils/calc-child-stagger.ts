@@ -14,7 +14,8 @@ export function calcChildStagger(
     delayChildren?: number | DynamicOption<number>,
     staggerChildren: number = 0,
     staggerDirection: number = 1,
-    order?: VisualElement[]
+    order?: VisualElement[],
+    targets?: unknown[]
 ): number {
     const isFunction = typeof delayChildren === "function"
 
@@ -24,11 +25,19 @@ export function calcChildStagger(
      */
     if (!isFunction && !staggerChildren) return 0
 
-    const index = (order || getChildOrder(children)).indexOf(child)
+    order ||= getChildOrder(children)
+    const index = order.indexOf(child)
     const numChildren = children.size
 
+    /**
+     * The children's elements, in order, so a stagger can read their layout.
+     */
     return isFunction
-        ? delayChildren(index, numChildren)
+        ? delayChildren(
+              index,
+              numChildren,
+              targets || order.map((c) => c.current)
+          )
         : staggerDirection === 1
         ? index * staggerChildren
         : (numChildren - 1 - index) * staggerChildren
