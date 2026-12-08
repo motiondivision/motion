@@ -21,7 +21,7 @@ export function buildProjectionTransform(
     if (zTranslate) {
         transform = `translate3d(${xTranslate}px, ${yTranslate}px, ${zTranslate}px) `
     } else if (xTranslate || yTranslate) {
-        transform = `translate(${xTranslate}px, ${yTranslate}px) `
+        transform = `translate3d(${xTranslate}px, ${yTranslate}px, 0) `
     }
 
     let angles = ""

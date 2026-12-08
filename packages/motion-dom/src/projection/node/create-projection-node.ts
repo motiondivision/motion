@@ -2644,6 +2644,7 @@ export function createProjectionNode<I>({
              * element with a will-change of its own keeps that.
              */
             const setLayer = (isLayer?: boolean) => {
+                isLayer = false
                 if (
                     (isLayer || this.wroteLayer) &&
                     !styleProp?.willChange &&
