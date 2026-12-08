@@ -936,9 +936,20 @@ export interface MotionNodeLayoutOptions {
      * If `layout` is set to `"preserve-aspect"`, the component will animate size & position if
      * the aspect ratio remains the same between renders, and just position if the ratio changes.
      *
+     * If `layout` is set to `"reflow"`, the component's real width and height animate, so its
+     * content reflows every frame instead of being scaled. Its position animates with a
+     * transform. This runs layout every frame, so use it for a few elements at a time.
+     *
      * @public
      */
-    layout?: boolean | "position" | "size" | "preserve-aspect" | "x" | "y"
+    layout?:
+        | boolean
+        | "position"
+        | "size"
+        | "preserve-aspect"
+        | "x"
+        | "y"
+        | "reflow"
 
     /**
      * Enable shared layout transitions between different components with the same `layoutId`.

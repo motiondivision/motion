@@ -86,6 +86,24 @@ export interface IProjectionNode<I = unknown> {
     treeScale?: Point
     projectionDelta?: Delta
     projectionDeltaWithTransform?: Delta
+    layoutCorrected: Box
+    isSVG: boolean
+    /**
+     * layout="reflow": the size (px) the element is given this frame, the
+     * inline styles it had before, and the root's flag for whether any
+     * element in the tree reflows.
+     */
+    reflowSize?: number[]
+    reflowRestore?: Record<string, string>
+    reflowBox?: Box
+    isReflowing?: boolean
+    /**
+     * While an element in the tree reflows, a node's layout offsets
+     * (x, y, width, height) when the reflow began, and how far they've
+     * moved since.
+     */
+    liveBase?: number[]
+    liveDelta?: number[]
     latestValues: ResolvedValues
     isLayoutDirty: boolean
     isProjectionDirty: boolean
@@ -235,7 +253,14 @@ export interface ProjectionNodeOptions {
     layoutRoot?: boolean
     alwaysMeasureLayout?: boolean
     onExitComplete?: VoidFunction
-    animationType?: "size" | "position" | "both" | "preserve-aspect" | "x" | "y"
+    animationType?:
+        | "size"
+        | "position"
+        | "both"
+        | "preserve-aspect"
+        | "x"
+        | "y"
+        | "reflow"
     layoutId?: string
     layout?: boolean | string
     visualElement?: VisualElement

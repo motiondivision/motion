@@ -75,6 +75,12 @@ import {
     isDeltaZero,
 } from "../geometry/utils"
 import { NodeStack } from "../shared/stack"
+import {
+    applyLiveDelta,
+    clearReflowSize,
+    reflowSource,
+    updateReflow,
+} from "./reflow"
 import { defaultScaleCorrectors } from "../styles/default-scale-correctors"
 import { buildProjectionTransform } from "../styles/transform"
 import { eachAxis } from "../utils/each-axis"
@@ -583,6 +589,16 @@ export function createProjectionNode<I>({
         isSVG = false
 
         /**
+         * layout="reflow" (see ./reflow)
+         */
+        reflowSize?: number[]
+        reflowRestore?: Record<string, string>
+        reflowBox?: Box
+        isReflowing?: boolean
+        liveBase?: number[]
+        liveDelta?: number[]
+
+        /**
          * Flag to true (during promotion) if a node doing an instant layout transition needs to reset
          * its projection styles.
          */
@@ -879,6 +895,7 @@ export function createProjectionNode<I>({
 
         unmount() {
             this.options.layoutId && this.willUpdate(true, true)
+            clearReflowSize(this)
             this.root.nodes!.remove(this)
             this.getStack()?.remove(this)
             this.parent?.children.delete(this)
@@ -1167,6 +1184,7 @@ export function createProjectionNode<I>({
 
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
+            updateReflow(this)
             this.nodes!.forEach(calcProjection)
             this.nodes!.forEach(cleanDirtyNodes)
 
@@ -1834,6 +1852,7 @@ export function createProjectionNode<I>({
              * to perform mutative operations on it.
              */
             copyBoxInto(this.layoutCorrected, this.layout.layoutBox)
+            applyLiveDelta(this.layoutCorrected, this.liveDelta)
 
             /**
              * Record previous tree scales before updating.
@@ -1913,7 +1932,7 @@ export function createProjectionNode<I>({
              */
             calcBoxDelta(
                 this.projectionDelta!,
-                this.layoutCorrected,
+                reflowSource(this),
                 target,
                 this.latestValues
             )
@@ -2490,7 +2509,7 @@ export function createProjectionNode<I>({
              */
             calcBoxDelta(
                 this.projectionDeltaWithTransform!,
-                this.layoutCorrected,
+                reflowSource(this),
                 targetWithTransforms!,
                 latestValues
             )
@@ -3194,6 +3213,13 @@ function resetTransformStyle(node: IProjectionNode) {
         visualElement.notify("BeforeLayoutMeasure")
     }
 
+    /**
+     * Layout is measured without the sizes reflowing elements were given,
+     * and offsets are read again from that layout.
+     */
+    clearReflowSize(node)
+    node.root!.isReflowing = false
+    node.liveBase = node.liveDelta = undefined
     node.resetTransform()
 }
 
