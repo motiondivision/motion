@@ -63,6 +63,9 @@
             and ?grow makes the cards change size as they move.
             ?animated adds that many boxes with a transform animating on
             the compositor, which count towards the same budget.
+            ?duration sets the layout animation's duration in seconds
+            (default 0.5). The tests use a long one, so a busy machine
+            can't finish it before they look.
         -->
         <div id="list"></div>
         <script type="module" src="/src/inc.js"></script>
@@ -112,7 +115,7 @@
 
             window.run = () =>
                 animateLayout(() => list.classList.toggle("moved"), {
-                    duration: 0.5,
+                    duration: Number(params.get("duration") || 0.5),
                     ease: "linear",
                 })
         </script>
