@@ -153,6 +153,7 @@ export interface IProjectionNode<I = unknown> {
      * starts to move in a layout animation. Undefined when it isn't moving.
      */
     hasLayer?: boolean
+    over3d?: boolean
     animationValues?: ResolvedValues
     currentAnimation?: AnimationPlaybackControlsWithThen
     /**
