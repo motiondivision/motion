@@ -163,7 +163,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
         if (this.isTransform) {
             this.canAccelerate = canAccelerateTransform(this.options)
         }
-        initTrack(this)
+        initTrack(this, this.canAccelerate)
         this.parent.onTrackReady(this)
         this.isTransform && this.parent.state === "running" && joinTrack(this)
     }
@@ -666,6 +666,7 @@ export class MultiValueAnimation
                 continue
             }
 
+            track.generator || initTrack(track)
             const state = generateTrack(track, t, isInDelayPhase)
             let { value } = state
             const done =

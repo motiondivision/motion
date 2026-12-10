@@ -8,6 +8,8 @@ import { styleEffect } from "../../../../effects/style"
 import { motionValue } from "../../../../value"
 import { supportsFlags } from "../../../../utils/supports/flags"
 import { supportTimelines } from "../../../animate/attach-timeline"
+import { MultiValueRef } from "../../../animate/effects"
+import * as buildTransform from "../../../../render/html/utils/build-transform"
 
 /**
  * The code that attaches a timeline loads this, as a Timeline does.
@@ -1095,6 +1097,127 @@ describe("independent transform acceleration", () => {
         await nextFrame()
 
         elements.forEach((element) => expect(running(element)).toHaveLength(1))
+    })
+
+    /**
+     * Animate elements in one call, as animate() does for a list of them.
+     */
+    const animateCall = (
+        elements: HTMLElement[],
+        keyframes: any,
+        transition: any = {}
+    ) => {
+        const ref: MultiValueRef = {}
+        elements.forEach((element, i) =>
+            animateElement(
+                element,
+                keyframes,
+                { ...transition, delay: transition.delay?.(i) },
+                undefined,
+                ref
+            )
+        )
+        ref.animation!.start()
+    }
+
+    it("composes the keyframes of a call's elements once when they match", async () => {
+        const count = (n: number) => {
+            const elements = Array.from({ length: n }, () =>
+                document.createElement("div")
+            )
+            const spy = jest.spyOn(buildTransform, "transformFunction")
+            animateCall(
+                elements,
+                { x: [0, 100], rotate: [0, 45] },
+                { duration: 1, ease: "linear" }
+            )
+            return nextFrame().then(() => {
+                const calls = spy.mock.calls.length
+                spy.mockRestore()
+                elements.forEach((element) => {
+                    expect(running(element)).toHaveLength(1)
+                    expect(running(element)[0].keyframes.transform).toEqual([
+                        "translateX(0px) rotate(0deg) ",
+                        "translateX(100px) rotate(45deg) ",
+                    ])
+                })
+                return calls
+            })
+        }
+
+        expect(await count(5)).toBe(await count(1))
+    })
+
+    it("doesn't share keyframes between elements that compose different ones", async () => {
+        const [a, b, c] = Array.from({ length: 3 }, () =>
+            document.createElement("div")
+        )
+        styleEffect(b, { rotate: motionValue(45) })
+        animateElement(c, { x: 50 }, { duration: 0 })
+        await nextFrame()
+
+        animateCall([a, b, c], { x: 100 }, { duration: 1, ease: "linear" })
+        await nextFrame()
+
+        expect(running(a)[0].keyframes.transform).toEqual([
+            "translateX(0px) ",
+            "translateX(100px) ",
+        ])
+        expect(running(b)[0].keyframes.transform).toEqual([
+            "translateX(0px) rotate(45deg) ",
+            "translateX(100px) rotate(45deg) ",
+        ])
+        expect(running(c)[0].keyframes.transform).toEqual([
+            "translateX(50px) ",
+            "translateX(100px) ",
+        ])
+    })
+
+    it("doesn't share keyframes between staggered elements", async () => {
+        const elements = Array.from({ length: 3 }, () =>
+            document.createElement("div")
+        )
+        animateCall(
+            elements,
+            { x: [0, 100] },
+            { duration: 1, ease: "linear", delay: (i: number) => i * 0.05 }
+        )
+        await nextFrame()
+
+        const starts = elements.map((element) => running(element)[0].startTime!)
+        expect(starts[1] - starts[0]).toBeCloseTo(50, 0)
+        expect(starts[2] - starts[1]).toBeCloseTo(50, 0)
+    })
+
+    it("makes a tween's generator only once it's sampled on the main thread", async () => {
+        const element = document.createElement("div")
+
+        const [animation] = animateElement(
+            element,
+            { x: [0, 100] },
+            { duration: 1, ease: "linear" }
+        )
+        await nextFrame()
+        expect(running(element)).toHaveLength(1)
+        expect((animation as unknown as ValueTrack).generator).toBeUndefined()
+
+        /**
+         * Another value that can't be accelerated moves both to the main
+         * thread, which samples x from its generator.
+         */
+        animateElement(
+            element,
+            { y: [0, 100] },
+            { type: "inertia", velocity: 500 }
+        )
+        await nextFrame()
+        expect(running(element)).toHaveLength(0)
+        await wait(50)
+        await nextFrame()
+        expect((animation as unknown as ValueTrack).generator).toBeDefined()
+        const x = readX(element.style.transform)
+        expect(x).toBeGreaterThan(0)
+        expect(x).toBeLessThan(100)
     })
 
     it("seeks a paused animation every frame without moving to the main thread", async () => {

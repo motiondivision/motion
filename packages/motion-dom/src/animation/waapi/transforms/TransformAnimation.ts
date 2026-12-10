@@ -466,6 +466,51 @@ function nativeOf(
 }
 
 /**
+ * The keyframes the last group composed, and from what, as the elements
+ * of one call usually compose the same ones: [time, keys, extras,
+ * statics, tracks by key, composed, isComposed]. Kept until the end of
+ * the frame.
+ */
+type LastComposed = [
+    now: number,
+    keys: string[],
+    extras: string[],
+    statics: Record<string, AnyResolvedKeyframe | undefined>,
+    byKey: Record<string, TransformMember>,
+    composed: Composed,
+    isComposed: boolean
+]
+let lastComposed: LastComposed | undefined
+const forgetComposed = () => (lastComposed = undefined)
+
+const isSameList = (a?: unknown[], b?: unknown[]) =>
+    a === b ||
+    (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]))
+
+const isMoving = (track?: TransformMember) => !!track && !isHeld(track)
+
+/**
+ * Whether two animations compose the same keyframes: they share a plan,
+ * which settles their options but these, and are at the same point.
+ */
+const isSameTrack = (a: TransformMember, b?: TransformMember) => {
+    if (a === b) return true
+    if (!b) return false
+    const { options } = a
+    const other = b.options
+    return (
+        a.plan === b.plan &&
+        a.startTime === b.startTime &&
+        a.speed === b.speed &&
+        isHeld(a) === isHeld(b) &&
+        options.delay === other.delay &&
+        options.velocity === other.velocity &&
+        isSameList(options.keyframes, other.keyframes) &&
+        isSameList(options.times, other.times)
+    )
+}
+
+/**
  * Groups that build straight after the current task build in one
  * microtask, rather than one each.
  */
@@ -954,6 +999,53 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     /**
+     * The keyframes compose() makes, or those the last group made, if it
+     * composed them from the same animations and statics.
+     */
+    const composeShared = (
+        byKey: Record<string, TransformMember>,
+        now: number
+    ) => {
+        let composed: Composed | null | undefined
+        const last = lastComposed
+        const isSameKey = (key: string) =>
+            isMoving(byKey[key])
+                ? isSameTrack(byKey[key], last![4][key])
+                : !isMoving(last![4][key]) && last![3][key] === statics[key]
+        if (
+            last &&
+            last[0] === now &&
+            isSameList(last[1], keys) &&
+            isSameList(last[2], extras) &&
+            keys.every(isSameKey) &&
+            extras.every(isSameKey)
+        ) {
+            composed = last[5]
+            isComposed = last[6]
+        } else {
+            composed = compose(byKey)
+            if (!composed) return composed
+            lastComposed || frame.postRender(forgetComposed)
+            lastComposed = [
+                now,
+                keys,
+                extras,
+                { ...statics },
+                byKey,
+                composed,
+                isComposed,
+            ]
+        }
+
+        /**
+         * Building replaces its keyframe lists, so it's given its own set.
+         */
+        const copy = [...composed] as Composed
+        copy[6] = { ...composed[6] }
+        return copy
+    }
+
+    /**
      * Animations whose timing isn't shared, as when one interrupts
      * another part way through, are sampled together from now until the
      * first of them ends, as keyframes the browser runs linearly between.
@@ -1036,7 +1128,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         const byKey = readStatics(now)
         isComposed = false
-        let composed = compose(byKey)
+        let composed = composeShared(byKey, now)
         composed === undefined && (composed = sample(byKey, now))
         stop(false)
 
