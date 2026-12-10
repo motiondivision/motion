@@ -1121,31 +1121,35 @@ describe("independent transform acceleration", () => {
     }
 
     it("composes the keyframes of a call's elements once when they match", async () => {
-        const count = (n: number) => {
+        /**
+         * Composing writes each keyframe's transform functions. Other
+         * tests' animations can rebuild meanwhile, so only this target's
+         * are counted.
+         */
+        const count = async (n: number) => {
             const elements = Array.from({ length: n }, () =>
                 document.createElement("div")
             )
             const spy = jest.spyOn(buildTransform, "transformFunction")
             animateCall(
                 elements,
-                { x: [0, 100], rotate: [0, 45] },
+                { x: [0, 123], rotate: [0, 45] },
                 { duration: 1, ease: "linear" }
             )
-            return nextFrame().then(() => {
-                const calls = spy.mock.calls.length
-                spy.mockRestore()
-                elements.forEach((element) => {
-                    expect(running(element)).toHaveLength(1)
-                    expect(running(element)[0].keyframes.transform).toEqual([
-                        "translateX(0px) rotate(0deg) ",
-                        "translateX(100px) rotate(45deg) ",
-                    ])
-                })
-                return calls
-            })
+            await nextFrame()
+            const calls = spy.mock.calls.filter(([, v]) => v === 123).length
+            spy.mockRestore()
+            elements.forEach((element) =>
+                expect(running(element)[0].keyframes.transform).toEqual([
+                    "translateX(0px) rotate(0deg) ",
+                    "translateX(123px) rotate(45deg) ",
+                ])
+            )
+            return calls
         }
 
-        expect(await count(5)).toBe(await count(1))
+        expect(await count(1)).toBe(1)
+        expect(await count(5)).toBe(1)
     })
 
     it("doesn't share keyframes between elements that compose different ones", async () => {

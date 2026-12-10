@@ -466,49 +466,14 @@ function nativeOf(
 }
 
 /**
- * The keyframes the last group composed, and from what, as the elements
- * of one call usually compose the same ones: [time, keys, extras,
- * statics, tracks by key, composed, isComposed]. Kept until the end of
- * the frame.
+ * What the last group composed, and from what, as the elements of one
+ * call usually compose the same keyframes. Kept until the end of the
+ * frame.
  */
-type LastComposed = [
-    now: number,
-    keys: string[],
-    extras: string[],
-    statics: Record<string, AnyResolvedKeyframe | undefined>,
-    byKey: Record<string, TransformMember>,
-    composed: Composed,
-    isComposed: boolean
-]
-let lastComposed: LastComposed | undefined
-const forgetComposed = () => (lastComposed = undefined)
+let lastComposed: [unknown[], Composed, boolean] | undefined
 
-const isSameList = (a?: unknown[], b?: unknown[]) =>
-    a === b ||
-    (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]))
-
-const isMoving = (track?: TransformMember) => !!track && !isHeld(track)
-
-/**
- * Whether two animations compose the same keyframes: they share a plan,
- * which settles their options but these, and are at the same point.
- */
-const isSameTrack = (a: TransformMember, b?: TransformMember) => {
-    if (a === b) return true
-    if (!b) return false
-    const { options } = a
-    const other = b.options
-    return (
-        a.plan === b.plan &&
-        a.startTime === b.startTime &&
-        a.speed === b.speed &&
-        isHeld(a) === isHeld(b) &&
-        options.delay === other.delay &&
-        options.velocity === other.velocity &&
-        isSameList(options.keyframes, other.keyframes) &&
-        isSameList(options.times, other.times)
-    )
-}
+const isSameList = (a: unknown[], b: unknown[]) =>
+    a.length === b.length && a.every((v, i) => v === b[i])
 
 /**
  * Groups that build straight after the current task build in one
@@ -999,42 +964,42 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     /**
-     * The keyframes compose() makes, or those the last group made, if it
-     * composed them from the same animations and statics.
+     * The keyframes compose() makes, or those the last group made in this
+     * frame, if it made them from the same values. Animations with the same
+     * plan differ only by these inputs.
      */
     const composeShared = (
         byKey: Record<string, TransformMember>,
         now: number
     ) => {
+        const inputs: unknown[] = [now, keys + "", extras + ""]
+        for (const key of keys.concat(extras)) {
+            const track = byKey[key]
+            if (track && !isHeld(track)) {
+                const { delay, velocity, times, keyframes } = track.options
+                inputs.push(
+                    track.plan,
+                    track.startTime,
+                    track.speed,
+                    delay,
+                    velocity,
+                    times + "",
+                    keyframes.length,
+                    ...keyframes
+                )
+            } else {
+                inputs.push(statics[key])
+            }
+        }
+
         let composed: Composed | null | undefined
-        const last = lastComposed
-        const isSameKey = (key: string) =>
-            isMoving(byKey[key])
-                ? isSameTrack(byKey[key], last![4][key])
-                : !isMoving(last![4][key]) && last![3][key] === statics[key]
-        if (
-            last &&
-            last[0] === now &&
-            isSameList(last[1], keys) &&
-            isSameList(last[2], extras) &&
-            keys.every(isSameKey) &&
-            extras.every(isSameKey)
-        ) {
-            composed = last[5]
-            isComposed = last[6]
+        if (lastComposed && isSameList(lastComposed[0], inputs)) {
+            ;[, composed, isComposed] = lastComposed
         } else {
             composed = compose(byKey)
             if (!composed) return composed
-            lastComposed || frame.postRender(forgetComposed)
-            lastComposed = [
-                now,
-                keys,
-                extras,
-                { ...statics },
-                byKey,
-                composed,
-                isComposed,
-            ]
+            lastComposed || frame.postRender(() => (lastComposed = undefined))
+            lastComposed = [inputs, composed, isComposed]
         }
 
         /**
