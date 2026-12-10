@@ -53,9 +53,14 @@ function attachTimeline(
         }
         if (native && isNative) {
             watch(native)
-            native.timeline = timeline.timeline as any
             track.isScrolling = true
-            timeline.onAttach?.(native)
+            /**
+             * Once for a WAAPI animation values share.
+             */
+            if (native.timeline !== timeline.timeline) {
+                native.timeline = timeline.timeline as any
+                timeline.onAttach?.(native)
+            }
         }
 
         /**

@@ -17,6 +17,25 @@ export type UnresolvedKeyframes<T extends AnyResolvedKeyframe> = Array<T | null>
 export type ResolvedKeyframes<T extends AnyResolvedKeyframe> = Array<T>
 
 const toResolve = new Set<KeyframeResolver>()
+
+/**
+ * While a batch of keyframes completes, and what to run once it has:
+ * values pooled on WAAPI wait for the batch, so an element's values that
+ * share timing start as one WAAPI animation.
+ */
+export const resolveBatch: { isActive?: boolean; end?: VoidFunction } = {}
+
+export function batchResolve(callback: VoidFunction) {
+    const wasActive = resolveBatch.isActive
+    resolveBatch.isActive = true
+    try {
+        callback()
+    } finally {
+        resolveBatch.isActive = wasActive
+        wasActive || resolveBatch.end?.()
+    }
+}
+
 let isScheduled = false
 let anyNeedsMeasurement = false
 let isForced = false
@@ -89,7 +108,9 @@ function measureAllKeyframes() {
     anyNeedsMeasurement = false
     isScheduled = false
 
-    toResolve.forEach((resolver) => resolver.complete(isForced))
+    batchResolve(() =>
+        toResolve.forEach((resolver) => resolver.complete(isForced))
+    )
     toResolve.clear()
 }
 

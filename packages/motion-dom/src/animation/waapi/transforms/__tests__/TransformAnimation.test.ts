@@ -34,6 +34,12 @@ interface MockAnimation {
     play: jest.Mock
     timeline?: unknown
     updatePlaybackRate: jest.Mock
+    effect: {
+        getKeyframes(): Keyframe[]
+        setKeyframes(keyframes: Keyframe[]): void
+        updateTiming: jest.Mock
+        getComputedTiming(): ComputedEffectTiming
+    }
 }
 
 let animations: MockAnimation[] = []
@@ -105,6 +111,33 @@ const createAnimation = (
         },
         set startTime(value) {
             setStartTime(value)
+        },
+        /**
+         * Keyframes as WAAPI lists them, one object per offset.
+         */
+        effect: {
+            getKeyframes() {
+                const frames: any = animation.keyframes || {}
+                const props = Object.keys(frames).filter(
+                    (key) => key !== "offset" && key !== "easing"
+                )
+                return (frames[props[0]] || []).map((_: unknown, i: number) =>
+                    Object.fromEntries(
+                        props.map((key) => [key, frames[key][i]])
+                    )
+                )
+            },
+            setKeyframes(list: Keyframe[]) {
+                const frames: any = {}
+                list.forEach((keyframe) => {
+                    for (const key in keyframe) {
+                        ;(frames[key] ||= []).push((keyframe as any)[key])
+                    }
+                })
+                animation.keyframes = frames
+            },
+            updateTiming: jest.fn(),
+            getComputedTiming: () => ({}),
         },
         cancel: jest.fn(() => clearTimeout(timer)),
         play: jest.fn(),
@@ -397,6 +430,127 @@ describe("independent transform acceleration", () => {
         const [{ keyframes }] = running(element) as any
         expect(keyframes.opacity).toEqual([0, 1])
         expect(keyframes.transform).toBe(undefined)
+    })
+
+    describe("values of an element that share timing", () => {
+        const start = (element: HTMLElement, duration = 1) =>
+            animateElement(
+                element,
+                {
+                    transform: ["translateX(0px)", "translateX(100px)"],
+                    opacity: [1, 0.5],
+                },
+                { duration, ease: "linear" }
+            )
+
+        it("play in one WAAPI animation", async () => {
+            const element = document.createElement("div")
+            start(element)
+            await nextFrame()
+
+            expect(created(element)).toHaveLength(1)
+            const { keyframes } = created(element)[0] as any
+            expect(keyframes.transform).toEqual([
+                "translateX(0px)",
+                "translateX(100px)",
+            ])
+            expect(keyframes.opacity).toEqual([1, 0.5])
+        })
+
+        it("play in one WAAPI animation once read from the element", async () => {
+            const element = document.createElement("div")
+            animateElement(
+                element,
+                { transform: "translateX(100px)", opacity: 0.5 },
+                { duration: 1, ease: "linear" }
+            )
+            await nextFrame()
+
+            expect(created(element)).toHaveLength(1)
+            const { keyframes } = created(element)[0] as any
+            expect(keyframes.transform[1]).toBe("translateX(100px)")
+            expect(keyframes.opacity[1]).toBe(0.5)
+        })
+
+        it("play apart when their timing differs", async () => {
+            const element = document.createElement("div")
+            animateElement(
+                element,
+                {
+                    transform: ["translateX(0px)", "translateX(100px)"],
+                    opacity: [1, 0.5],
+                },
+                { duration: 1, ease: "linear", opacity: { duration: 0.5 } }
+            )
+            await nextFrame()
+
+            expect(created(element)).toHaveLength(2)
+        })
+
+        it("keep playing when one is interrupted", async () => {
+            const element = document.createElement("div")
+            start(element, 0.2)
+            await nextFrame()
+            const [shared] = created(element)
+
+            animateElement(element, { opacity: 0 }, { duration: 0.1 })
+            await nextFrame()
+
+            expect(shared.cancel).not.toHaveBeenCalled()
+            expect((shared.keyframes as any).opacity).toBe(undefined)
+            expect(shared.keyframes!.transform).toEqual([
+                "translateX(0px)",
+                "translateX(100px)",
+            ])
+            const [, interrupting] = created(element) as any
+            expect(interrupting.keyframes.opacity[0]).toBeLessThan(1)
+            expect(interrupting.keyframes.opacity[0]).toBeGreaterThan(0.5)
+
+            await wait(250)
+            await nextFrame()
+            expect(shared.cancel).toHaveBeenCalled()
+            expect(element.style.transform).toBe("translateX(100px)")
+            expect(element.style.opacity).toBe("0")
+        })
+
+        it("keep playing when one is stopped", async () => {
+            const element = document.createElement("div")
+            const [, opacity] = start(element)
+            await nextFrame()
+            const [shared] = created(element)
+
+            await wait(50)
+            opacity.stop()
+
+            expect(shared.cancel).not.toHaveBeenCalled()
+            expect((shared.keyframes as any).opacity).toBe(undefined)
+            expect(parseFloat(element.style.opacity)).toBeLessThan(1)
+            expect(parseFloat(element.style.opacity)).toBeGreaterThan(0.5)
+        })
+
+        it("finish together", async () => {
+            const element = document.createElement("div")
+            const animations = start(element, 0.1)
+            await nextFrame()
+
+            await Promise.all(animations)
+            expect(created(element)[0].cancel).toHaveBeenCalled()
+            expect(element.style.transform).toBe("translateX(100px)")
+            expect(element.style.opacity).toBe("0.5")
+        })
+
+        it("can be paused and seeked together", async () => {
+            const element = document.createElement("div")
+            const [transform, opacity] = start(element)
+            await nextFrame()
+            const [shared] = created(element)
+
+            transform.pause()
+            transform.time = 0.5
+            expect(shared.currentTime).toBe(500)
+            expect(opacity.time).toBe(0.5)
+            expect(created(element)).toHaveLength(1)
+        })
     })
 
     it("includes transforms that aren't animating", async () => {
