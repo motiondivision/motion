@@ -61,6 +61,8 @@ export const scenarios = {
     stagger: `export { stagger } from "motion"`,
     frame: `export { frame, cancelFrame } from "motion"`,
     mix: `export { mix } from "motion"`,
+    splitText: `export { splitText } from "motion"`,
+    "splitText+animate": `export { splitText, animate } from "motion"`,
     "vanilla-all": `export * from "motion"`,
 
     // React components
@@ -81,6 +83,7 @@ export const scenarios = {
     MotionConfig: `export { MotionConfig } from "motion/react"`,
     LayoutGroup: `export { LayoutGroup } from "motion/react"`,
     Reorder: `export { Reorder } from "motion/react"`,
+    SplitText: `export { SplitText } from "motion/react"`,
     "Reorder(m)+LazyMotion": `export { Reorder } from "motion/react-m"; export { m, LazyMotion } from "motion/react"`,
 
     // React hooks
@@ -96,6 +99,7 @@ export const scenarios = {
     useReducedMotion: `export { useReducedMotion } from "motion/react"`,
     useAnimationFrame: `export { useAnimationFrame } from "motion/react"`,
     useVelocity: `export { useVelocity } from "motion/react"`,
+    useSplitText: `export { useSplitText } from "motion/react"`,
     useAnimationControls: `export { useAnimationControls } from "motion/react"`,
     // Not `export *`: with a fetched chunk that imports from the first load,
     // Rollup would emit the entry as a second file that repeats every export.

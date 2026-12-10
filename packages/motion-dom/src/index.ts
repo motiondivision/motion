@@ -134,6 +134,13 @@ export {
 } from "./scope/active"
 export { toMediaQuery } from "./scope/media"
 
+export { splitText } from "./text/split-text"
+export type {
+    SplitTextCallback,
+    SplitTextOptions,
+    SplitTextResult,
+} from "./text/split-text"
+
 export * from "./stats"
 export * from "./stats/buffer"
 export * from "./stats/types"

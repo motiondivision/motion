@@ -1,0 +1,40 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+                font: 20px/1.2 sans-serif;
+            }
+            #lines {
+                width: 200px;
+            }
+        </style>
+    </head>
+    <body>
+        <p id="lines">
+            The quick brown fox jumps over the lazy dog and keeps on running
+        </p>
+        <p id="original">
+            The quick brown fox jumps over the lazy dog and keeps on running
+        </p>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { splitText, animate } = window.Motion
+            const element = document.getElementById("lines")
+            window.splits = 0
+            window.result = splitText(
+                element,
+                ({ lines }) => {
+                    window.splits++
+                    return animate(
+                        lines,
+                        { y: ["100%", "0%"] },
+                        { duration: 10, ease: "linear" }
+                    )
+                },
+                { mask: true }
+            )
+            window.ready = true
+        </script>
+    </body>
+</html>
