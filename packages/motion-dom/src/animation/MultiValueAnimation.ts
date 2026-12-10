@@ -6,7 +6,6 @@ import { getFinalKeyframe } from "./keyframes/get-final"
 import { inertia } from "./generators/inertia"
 import { frameloopDriver } from "./drivers/frame"
 import { generateTrack, initTrack, Track } from "./track"
-import { resolveBatch } from "./keyframes/KeyframesResolver"
 import {
     AnimationPlaybackControls,
     AnimationPlaybackControlsWithThen,
@@ -245,7 +244,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
         )
             return
         try {
-            const native = playPooled([this], ...pooled)
+            const native = playPooled(this, ...pooled)
             native.playbackRate = parent.playbackSpeed
             syncNative(parent, native)
         } catch {}
@@ -572,24 +571,38 @@ export class MultiValueAnimation
         /**
          * Values of an element that share timing, as one call's
          * compositor values do, play in one WAAPI animation, which costs
-         * the browser half as much to start and run as one each. They're
-         * collected until their batch of keyframes has resolved.
+         * the browser half as much to start and run as one each. Each
+         * starts at once: a value joins the one before it while that's
+         * still to start.
          */
-        const key = poolKey(timing, track.options)
+        const key = poolKey(track, timing)
+        let native: Animation
         if (
-            pending &&
-            (pending[0] !== this ||
-                pending[1] !== element ||
-                pending[3] !== key)
+            key &&
+            last?.[0] === this &&
+            last[1] === element &&
+            last[2] === key
         ) {
-            flushPool()
-        }
-        if (key && resolveBatch.isActive) {
-            resolveBatch.end = flushPool
-            ;(pending ||= [this, element, timing, key, []])[4].push(track)
+            last[4][track.name] = track.options.keyframes as any
+            ;((native = last[3]).effect as KeyframeEffect).setKeyframes(last[4])
+            watch((track.native = native), track)
         } else {
-            playTracks(this, element, timing, [track])
+            native = playPooled(track, element, timing)
+            if (key) {
+                last || queueMicrotask(() => (last = undefined))
+                last = [this, element, key, native, played!]
+            }
         }
+
+        /**
+         * Its generator is only made if it's read or interrupted.
+         */
+        const { duration, iterations } = timing[0] as any
+        track.calculatedDuration = track.resolvedDuration = duration
+        track.totalDuration = duration * iterations
+        track.isReady = true
+        this.onTrackReady(track)
+        syncNative(this, native)
     }
 
     /**
@@ -764,23 +777,34 @@ export function fire(
 type Timing = [KeyframeAnimationOptions, string[] | undefined]
 
 /**
- * Values waiting for their batch of keyframes to resolve, to play in one
- * WAAPI animation: [animation, element, timing, key, tracks].
+ * The WAAPI animation values last started in this task, for others to
+ * join: [animation, element, key, native, its keyframes].
  */
-let pending:
-    | [MultiValueAnimation, Element, Timing, string, ValueTrack[]]
+let last:
+    | [
+          MultiValueAnimation,
+          Element,
+          string,
+          Animation,
+          PropertyIndexedKeyframes
+      ]
     | undefined
+let played: PropertyIndexedKeyframes | undefined
 
 /**
  * What values must share to play in one WAAPI animation, or "" if it
- * plays alone: one with keyframe offsets or easings, or on a
- * pseudo-element.
+ * plays alone, as it starts at once: one the compositor can't run, which
+ * would hold the others on the main thread, one with keyframe offsets or
+ * easings, or one on a pseudo-element.
  */
 const poolKey = (
-    [timing, easing]: Timing,
-    { delay, times }: ValueAnimationOptions<any>
+    { name, options: { delay, times } }: ValueTrack,
+    [timing, easing]: Timing
 ) =>
-    timing.pseudoElement || easing || times
+    (name !== "transform" && name !== "opacity") ||
+    timing.pseudoElement ||
+    easing ||
+    times
         ? ""
         : [
               timing.duration,
@@ -790,57 +814,23 @@ const poolKey = (
               delay,
           ] + ""
 
-function flushPool() {
-    const batch = pending
-    pending = undefined
-    if (!batch) return
-    const [anim, element, timing, , tracks] = batch
-    const live = tracks.filter((track) => !track.isStopped)
-    live.length && playTracks(anim, element, timing, live)
-}
-
 /**
- * Start the WAAPI animation of tracks that share it.
- */
-function playTracks(
-    anim: MultiValueAnimation,
-    element: Element,
-    timing: Timing,
-    tracks: ValueTrack[]
-) {
-    const native = playPooled(tracks, element, timing)
-
-    /**
-     * Their generators are only made if they're read or interrupted.
-     */
-    const { duration, iterations } = timing[0] as any
-    for (const track of tracks) {
-        track.calculatedDuration = track.resolvedDuration = duration
-        track.totalDuration = duration * iterations
-        track.isReady = true
-        anim.onTrackReady(track)
-    }
-    syncNative(anim, native)
-}
-
-/**
- * Make the WAAPI animation of tracks.
+ * Make the WAAPI animation of a track.
  */
 function playPooled(
-    tracks: ValueTrack[],
+    track: ValueTrack,
     element: Element,
     [timing, easing]: Timing
 ) {
-    const { times, delay } = tracks[0].options
-    const frames: PropertyIndexedKeyframes = {}
-    for (const { name, options } of tracks) {
-        frames[name] = options.keyframes as any
-    }
+    const { name, keyframes, times, delay } = track.options
+    const frames: PropertyIndexedKeyframes = (played = {
+        [name!]: keyframes as any,
+    })
     if (times) frames.offset = times
     if (easing) frames.easing = easing
 
     const native = animateStyle(element, frames, { ...timing, delay })
-    for (const track of tracks) watch((track.native = native), track)
+    watch((track.native = native), track)
     return native
 }
 
@@ -935,7 +925,8 @@ function release(anim: MultiValueAnimation, track: ValueTrack) {
     const native = track.native!
     const isPseudo = (track.options as any).pseudoElement
     track.native = undefined
-    unwatch(native, track)
+    watch(native, track, false)
+    if (last?.[3] === native) last = undefined
 
     /**
      * Values it shares the WAAPI animation with play on without it.
@@ -1159,30 +1150,20 @@ const commit = (track: ValueTrack, value: AnyResolvedKeyframe) => {
 }
 
 /**
- * A pooled WAAPI animation points at its track only while it can finish.
- * WebKit never collects an animation once it has run, nor anything it
- * references (#4034), so it's left pointing at nothing.
+ * A pooled WAAPI animation points at the tracks it plays only while they
+ * can finish with it: watch(native, track) adds one, watch(native, track,
+ * false) takes one out and watch(native) all of them. WebKit never
+ * collects an animation once it has run, nor anything it references
+ * (#4034), so it's left pointing at nothing.
  */
-export function watch(native: Animation, track?: ValueTrack) {
-    const watched: ValueTrack[] = (native as any).tracks || []
-    if (track) {
-        watched.includes(track) || watched.push(track)
-        track.pooled && setCompositorLayer(track, true)
-        ;(native as any).tracks = watched
-        native.onfinish = onNativeFinish
-    } else {
-        watched.forEach(
-            (other) => other.pooled && setCompositorLayer(other, false)
-        )
-        ;(native as any).tracks = native.onfinish = null
+export function watch(native: Animation, track?: ValueTrack, isOn = true) {
+    let tracks: ValueTrack[] = (native as any).tracks || []
+    for (const other of track ? [track] : tracks) {
+        other.pooled && setCompositorLayer(other, !!track && isOn)
     }
-}
-
-/**
- * Stop one of the tracks a WAAPI animation plays from finishing with it.
- */
-function unwatch(native: Animation, track: ValueTrack) {
-    const watched: ValueTrack[] = (native as any).tracks || []
-    watch(native)
-    watched.forEach((other) => other !== track && watch(native, other))
+    tracks = track
+        ? tracks.filter((other) => other !== track).concat(isOn ? track : [])
+        : []
+    ;(native as any).tracks = tracks
+    native.onfinish = tracks.length ? onNativeFinish : null
 }

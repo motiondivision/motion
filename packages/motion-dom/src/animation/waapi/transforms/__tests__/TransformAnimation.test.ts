@@ -127,7 +127,11 @@ const createAnimation = (
                     )
                 )
             },
-            setKeyframes(list: Keyframe[]) {
+            setKeyframes(list: Keyframe[] | PropertyIndexedKeyframes) {
+                if (!Array.isArray(list)) {
+                    animation.keyframes = { ...list } as any
+                    return
+                }
                 const frames: any = {}
                 list.forEach((keyframe) => {
                     for (const key in keyframe) {
@@ -485,6 +489,25 @@ describe("independent transform acceleration", () => {
             await nextFrame()
 
             expect(created(element)).toHaveLength(2)
+        })
+
+        it("start a value the compositor can't run at once, alone", async () => {
+            const element = document.createElement("div")
+            animateElement(
+                element,
+                {
+                    transform: ["translateX(0px)", "translateX(100px)"],
+                    filter: ["blur(0px)", "blur(10px)"],
+                    opacity: [1, 0.5],
+                },
+                { duration: 1, ease: "linear" }
+            )
+            await nextFrame()
+
+            const names = created(element).map((animation) =>
+                Object.keys(animation.keyframes!).sort().join()
+            )
+            expect(names.sort()).toEqual(["filter", "opacity,transform"])
         })
 
         it("keep playing when one is interrupted", async () => {

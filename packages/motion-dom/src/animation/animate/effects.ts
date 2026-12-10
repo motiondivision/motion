@@ -11,7 +11,6 @@ import { supportPlayback } from "../playback"
 import { MultiValueRef, startValueAnimation } from "./multi-value"
 export type { MultiValueRef }
 import { AnimationElement } from "../keyframes/types"
-import { batchResolve } from "../keyframes/KeyframesResolver"
 import {
     AnimationPlaybackControlsWithThen,
     AnyResolvedKeyframe,
@@ -107,70 +106,64 @@ export function animateValues(
         for (const key in keyframes) composes ||= transformProps.has(key)
     }
 
-    /**
-     * Values that resolve now pool on WAAPI together, as those resolved
-     * in a frame do.
-     */
-    batchResolve(() => {
-        for (const key in keyframes) {
-            if (key === "transition" || key === "transitionEnd") continue
+    for (const key in keyframes) {
+        if (key === "transition" || key === "transitionEnd") continue
 
-            const target = keyframes[key]
-            if (target === undefined) continue
+        const target = keyframes[key]
+        if (target === undefined) continue
 
-            const value = getValue(key)
+        const value = getValue(key)
 
-            /**
-             * If the value is already at the defined target, skip the animation.
-             * We still re-assert the value via frame.update to take precedence
-             * over any stale transitionEnd callbacks from previous animations.
-             */
-            const current = value.get()
-            if (
-                current !== undefined &&
-                !value.isAnimating() &&
-                !Array.isArray(target) &&
-                target === current &&
-                !velocity
-            ) {
-                frame.update(() => value.set(target))
-                continue
-            }
+        /**
+         * If the value is already at the defined target, skip the animation.
+         * We still re-assert the value via frame.update to take precedence
+         * over any stale transitionEnd callbacks from previous animations.
+         */
+        const current = value.get()
+        if (
+            current !== undefined &&
+            !value.isAnimating() &&
+            !Array.isArray(target) &&
+            target === current &&
+            !velocity
+        ) {
+            frame.update(() => value.set(target))
+            continue
+        }
 
-            value.run(
-                startValueAnimation(
-                    ref,
-                    key,
-                    value,
-                    target,
-                    reduceMotion && positionalKeys.has(key)
-                        ? { type: false }
-                        : transition,
-                    element,
-                    composes
-                )
+        value.run(
+            startValueAnimation(
+                ref,
+                key,
+                value,
+                target,
+                reduceMotion && positionalKeys.has(key)
+                    ? { type: false }
+                    : transition,
+                element,
+                composes
+            )
+        )
+
+        value.animation &&
+            animations.push(
+                value.animation as AnimationPlaybackControlsWithThen
             )
 
-            value.animation &&
-                animations.push(
-                    value.animation as AnimationPlaybackControlsWithThen
-                )
-
-            /**
-             * A style animating on the main thread repaints the element. It's
-             * counted before any transforms first build, so if too many
-             * elements repaint, transforms start on the main thread.
-             */
-            isHTML &&
-                !(
-                    transformProps.has(key) ||
-                    acceleratedValues.has(key) ||
-                    key.startsWith("origin") ||
-                    key.startsWith("transition")
-                ) &&
-                markRepaint(element!.current!, value)
-        }
-    })
+        /**
+         * A style animating on the main thread repaints the element. It's
+         * counted before any transforms first build, so if too many
+         * elements repaint, transforms start on the main thread.
+         */
+        isHTML &&
+            !(
+                transformProps.has(key) ||
+                acceleratedValues.has(key) ||
+                key.startsWith("origin") ||
+                key.startsWith("transition")
+            ) &&
+            markRepaint(element!.current!, value)
+    }
 
     animationRef || ref.animation?.start()
 
