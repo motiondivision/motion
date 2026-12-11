@@ -293,4 +293,23 @@ describe("PanSession with a second pointer", () => {
 
         session.end()
     })
+
+    test("ends on any release when the starting event has no pointerId", () => {
+        const down = new Event("pointerdown") as PointerEvent
+        Object.assign(down, {
+            isPrimary: true,
+            button: 0,
+            pageX: 100,
+            pageY: 100,
+        })
+
+        const onSessionEnd = jest.fn()
+        const session = new PanSession(down, { onSessionEnd })
+
+        send("pointermove", "mouse", 1, 120)
+        send("pointerup", "mouse", 1, 120)
+
+        expect(onSessionEnd).toHaveBeenCalledTimes(1)
+        session.end()
+    })
 })

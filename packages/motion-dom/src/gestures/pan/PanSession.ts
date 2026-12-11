@@ -107,6 +107,15 @@ export class PanSession {
     private pointerId?: number
 
     /**
+     * Events without a pointerId (e.g. a MouseEvent passed to
+     * dragControls.start) can't be matched, so they count as the same.
+     */
+    private isOtherPointer = ({ pointerId }: PointerEvent) =>
+        this.pointerId != null &&
+        pointerId != null &&
+        pointerId !== this.pointerId
+
+    /**
      * Cleanup function for scroll listeners.
      */
     private removeScrollListeners?: Function
@@ -298,7 +307,7 @@ export class PanSession {
     }
 
     handlePointerMove = (event: PointerEvent, info: EventInfo) => {
-        if (event.pointerId !== this.pointerId) return
+        if (this.isOtherPointer(event)) return
 
         /**
          * This event's pageX/pageY already include any window scroll that
@@ -317,7 +326,7 @@ export class PanSession {
     }
 
     private handlePointerUp = (event: PointerEvent, info: EventInfo) => {
-        if (event.pointerId !== this.pointerId) return
+        if (this.isOtherPointer(event)) return
 
         // Browsers flush a coalesced pointermove immediately before
         // pointerup, so the final move can still be waiting for a frame.
