@@ -166,13 +166,12 @@ export const getTransformRender = (
      * Keep the bound transforms in the order they're written.
      */
     const { keys } = render
-    key &&
-        !keys.includes(key) &&
-        keys.splice(
-            0,
-            keys.length,
-            ...transformPropOrder.filter((k) => k === key || keys.includes(k))
-        )
+    const order = key ? transformPropOrder.indexOf(key) : -1
+    if (order >= 0 && !keys.includes(key!)) {
+        let i = keys.length
+        while (i && transformPropOrder.indexOf(keys[i - 1]) > order) i--
+        keys.splice(i, 0, key!)
+    }
 
     return render
 }
