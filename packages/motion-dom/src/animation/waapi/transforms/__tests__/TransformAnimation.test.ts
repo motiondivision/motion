@@ -476,6 +476,33 @@ describe("independent transform acceleration", () => {
             expect(keyframes.opacity[1]).toBe(0.5)
         })
 
+        /**
+         * Browsers without KeyframeEffect.setKeyframes (Chrome before 84)
+         * can't join a value to a WAAPI animation that has started. Each
+         * value still plays on WAAPI, in an animation of its own.
+         */
+        it("play apart on WAAPI where keyframes can't be set", async () => {
+            const animate = Element.prototype.animate
+            Element.prototype.animate = function (...args: any[]) {
+                const animation: any = (animate as any).apply(this, args)
+                delete animation.effect.setKeyframes
+                return animation
+            }
+            try {
+                const element = document.createElement("div")
+                start(element)
+                await nextFrame()
+
+                const names = created(element).map((animation) =>
+                    Object.keys(animation.keyframes!).sort().join()
+                )
+                expect(names.sort()).toEqual(["opacity", "transform"])
+                expect(element.style.transform).toBe("")
+            } finally {
+                Element.prototype.animate = animate
+            }
+        })
+
         it("play apart when their timing differs", async () => {
             const element = document.createElement("div")
             animateElement(

@@ -588,7 +588,11 @@ export class MultiValueAnimation
             watch((track.native = native), track)
         } else {
             native = playPooled(track, element, timing)
-            if (key) {
+            /**
+             * Others can only join where its keyframes can be set: not
+             * before Chrome 84.
+             */
+            if (key && (native.effect as KeyframeEffect).setKeyframes) {
                 last || queueMicrotask(() => (last = undefined))
                 last = [this, element, key, native, played!]
             }
