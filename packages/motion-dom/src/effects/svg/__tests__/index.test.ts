@@ -62,6 +62,37 @@ describe("svgEffect", () => {
         }
     })
 
+    it("writes cx, cy, r, rx and ry styles in px", async () => {
+        /**
+         * #4159: Chrome and Firefox expose these as CSS properties, but
+         * Firefox drops a unitless value. JSDOM has none, so stand them in.
+         */
+        const keys = ["cx", "cy", "r", "rx", "ry"]
+        const circle = svg("ellipse")
+        for (const key of keys) {
+            Object.defineProperty(circle.style, key, {
+                value: "",
+                writable: true,
+            })
+        }
+
+        svgEffect(circle, {
+            cx: motionValue(200),
+            cy: motionValue(60),
+            r: motionValue(40),
+            rx: motionValue(10),
+            ry: motionValue("2em"),
+        })
+
+        await nextFrame()
+
+        expect((circle.style as any).cx).toBe("200px")
+        expect((circle.style as any).cy).toBe("60px")
+        expect((circle.style as any).r).toBe("40px")
+        expect((circle.style as any).rx).toBe("10px")
+        expect((circle.style as any).ry).toBe("2em")
+    })
+
     it("writes path data as the d attribute", async () => {
         const path = svg("path")
 
