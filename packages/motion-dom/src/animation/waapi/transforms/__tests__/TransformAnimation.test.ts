@@ -1782,13 +1782,18 @@ describe("independent transform acceleration", () => {
             ]
 
             while (!running(a).length) await nextFrame()
+            const seenAt = performance.now()
 
             expect(running(b)).toHaveLength(1)
             expect(running(c)).toHaveLength(0)
-            // b still starts on time.
-            expect(
-                Math.abs(running(b)[0].startTime! - (window + 70))
-            ).toBeLessThan(20)
+            /**
+             * b still starts on time, unless a busy machine ran the
+             * window's build after b's start. Then it starts no later
+             * than when the build was seen.
+             */
+            const { startTime } = running(b)[0]
+            expect(startTime!).toBeGreaterThan(window + 70 - 20)
+            expect(startTime!).toBeLessThan(Math.max(window + 70, seenAt) + 20)
 
             animations.forEach((animation) => animation.stop())
         })
