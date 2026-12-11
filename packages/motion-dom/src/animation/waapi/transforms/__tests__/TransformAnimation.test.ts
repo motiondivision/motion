@@ -727,6 +727,27 @@ describe("independent transform acceleration", () => {
         expect(x.getVelocity()).toBeLessThan(120)
     })
 
+    it("hands its velocity per second, at any speed, from a value on a WAAPI animation of its own", async () => {
+        for (const speed of [2, -1]) {
+            const element = document.createElement("div")
+            const [animation] = animateElement(
+                element,
+                { opacity: [0, 1] },
+                { duration: 1, ease: "linear" }
+            )
+            animation.speed = speed
+            speed < 0 && (animation.time = 0.8)
+            await nextFrame()
+            await wait(100)
+
+            const opacity = styleEffect.get(element, "opacity")!
+            animateElement(element, { opacity: 0.5 }, { duration: 1 })
+
+            // 1 per second, at the animation's speed.
+            expect(Math.abs(opacity.getVelocity() - speed)).toBeLessThan(0.2)
+        }
+    })
+
     it("moves to the main thread when a value can't be accelerated", async () => {
         const element = document.createElement("div")
 

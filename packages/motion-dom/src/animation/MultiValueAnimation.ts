@@ -254,15 +254,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * Write where the compositor has it, and its velocity, to the value.
      */
     sync() {
-        const now = time.now()
-        const value = this.sampleAt(now, true)
-        this.value.setWithVelocity(
-            this.parent.holdTime !== null
-                ? value
-                : this.sampleAt(now - sampleDelta, true),
-            value,
-            sampleDelta
-        )
+        setNow(this, (timestamp) => this.sampleAt(timestamp, true))
     }
 
     /**
@@ -901,6 +893,24 @@ export function natives(
 }
 
 /**
+ * Set a track's value to where it is now, and its velocity per second,
+ * which is none while it's held.
+ */
+function setNow(track: ValueTrack, sample: (timestamp: number) => any) {
+    const now = time.now()
+    const { state, playbackSpeed } = track.parent
+    const current = sample(now)
+    track.value.setWithVelocity(
+        state === "running" && playbackSpeed
+            ? sample(now - sampleDelta)
+            : current,
+        current,
+        sampleDelta
+    )
+    return current
+}
+
+/**
  * A track's value at a timestamp, from the animation's time.
  */
 const valueAt = (track: ValueTrack, timestamp: number) =>
@@ -953,16 +963,8 @@ function release(anim: MultiValueAnimation, track: ValueTrack) {
         )
 
     if (!track.isDone && anim.startTime !== null) {
-        const now = time.now()
-        const speed = anim.playbackSpeed
-        const delta = anim.state === "running" && speed ? sampleDelta : 0
-        const current = valueAt(track, now)
+        const current = setNow(track, (timestamp) => valueAt(track, timestamp))
         isPseudo || commit(track, current)
-        track.value.setWithVelocity(
-            valueAt(track, now - delta * Math.sign(speed)),
-            current,
-            delta / Math.abs(speed || 1)
-        )
     }
 
     isPseudo || isShared || native.cancel()
