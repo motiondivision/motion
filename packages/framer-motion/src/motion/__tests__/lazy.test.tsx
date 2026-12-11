@@ -189,3 +189,49 @@ describe("Lazy feature loading", () => {
         expect(container.textContent).toBe("Hello")
     })
 })
+
+describe("Lazy feature loading with a bound motion value", () => {
+    /**
+     * #4160: A motion value that changes before the features arrive keeps
+     * its value, rather than going back to the one from the first render.
+     */
+    test("keeps a value changed before the features load", async () => {
+        const x = motionValue(0)
+        let load!: (features: typeof domAnimation) => void
+        const features = new Promise<typeof domAnimation>((r) => (load = r))
+
+        const { container } = render(
+            <LazyMotion features={() => features}>
+                <m.div style={{ x }} />
+            </LazyMotion>
+        )
+
+        x.set(200)
+        load(domAnimation)
+        await features
+        await new Promise((resolve) => setTimeout(resolve, 50))
+
+        expect(x.get()).toBe(200)
+        expect((container.firstChild as HTMLElement).style.transform).toBe(
+            "translateX(200px)"
+        )
+    })
+
+    test("still starts from initial when the value hasn't changed", async () => {
+        const x = motionValue(0)
+        let load!: (features: typeof domAnimation) => void
+        const features = new Promise<typeof domAnimation>((r) => (load = r))
+
+        render(
+            <LazyMotion features={() => features}>
+                <m.div initial={{ x: 100 }} style={{ x }} />
+            </LazyMotion>
+        )
+
+        load(domAnimation)
+        await features
+        await new Promise((resolve) => setTimeout(resolve, 50))
+
+        expect(x.get()).toBe(100)
+    })
+})

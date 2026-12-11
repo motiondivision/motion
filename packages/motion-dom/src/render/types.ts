@@ -91,6 +91,11 @@ export interface MotionConfigContextProps {
 export interface VisualState<_Instance, RenderState = any> {
     latestValues: ResolvedValues
     /**
+     * The values of motion values given as props when latestValues was
+     * made, so a node made later can tell which have changed since.
+     */
+    motionValues?: ResolvedValues
+    /**
      * @deprecated Values are written by the node, which keeps no render state.
      */
     renderState?: RenderState

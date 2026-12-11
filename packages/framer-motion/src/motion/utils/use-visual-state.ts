@@ -21,6 +21,12 @@ import { MotionProps } from "../types"
 
 export interface VisualState<Instance, _RenderState = any> {
     latestValues: ResolvedValues
+    /**
+     * The values of motion values given as props when latestValues was
+     * made, so a node made later (lazily loaded features) can tell which
+     * have changed since.
+     */
+    motionValues?: ResolvedValues
     onMount?: (instance: Instance) => void
 }
 
@@ -43,13 +49,16 @@ function makeState<I, RS>(
     context: MotionContextProps,
     presenceContext: PresenceContextProps | null
 ) {
+    const motionValues: ResolvedValues = {}
     const state: VisualState<I, RS> = {
         latestValues: makeLatestValues(
             props,
             context,
             presenceContext,
-            scrapeMotionValuesFromProps
+            scrapeMotionValuesFromProps,
+            motionValues
         ),
+        motionValues,
     }
 
     return state
@@ -59,13 +68,14 @@ function makeLatestValues(
     props: MotionProps,
     context: MotionContextProps,
     presenceContext: PresenceContextProps | null,
-    scrapeMotionValues: ScrapeMotionValuesFromProps
+    scrapeMotionValues: ScrapeMotionValuesFromProps,
+    rendered: ResolvedValues = {}
 ) {
     const values: ResolvedValues = {}
 
     const motionValues = scrapeMotionValues(props, {})
     for (const key in motionValues) {
-        values[key] = resolveMotionValue(motionValues[key])
+        values[key] = rendered[key] = resolveMotionValue(motionValues[key])
     }
 
     let { initial, animate } = props
