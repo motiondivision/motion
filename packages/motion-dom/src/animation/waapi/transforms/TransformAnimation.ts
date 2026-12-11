@@ -33,7 +33,6 @@ import { cubicBezierAsString } from "../easing/cubic-bezier"
 import { supportedWaapiEasing } from "../easing/supported"
 import { canAccelerateOptions, supportsWaapi } from "../supports/waapi"
 import { createStyleAnimation, setStyle } from "../../../effects/style/output"
-import { acceleratedValues } from "../utils/accelerated-values"
 import { generateLinearEasing } from "../utils/linear"
 import { supportsLinearEasing } from "../../../utils/supports/linear-easing"
 import {
@@ -284,21 +283,14 @@ const toTransform = (values: ResolvedValues) => {
 }
 
 /**
- * Whether a value of an animate() call joins its element's group: its
- * transforms, and, if the call animates one of those, its other
- * compositor values, like opacity, which then share one WAAPI animation.
- * Alone, opacity is quicker to start on an animation of its own.
+ * Whether a value joins its element's group: its transforms. Its other
+ * values, like opacity, play on WAAPI animations of their own, which
+ * values that share their timing share.
  */
-export const canGroupValue = (
-    name: string,
-    motionValue?: MotionValue,
-    composes?: boolean
-) =>
+export const canGroupValue = (name: string, motionValue?: MotionValue) =>
     Boolean(
-        ((name !== "pathRotation" && transformProps.has(name)) ||
-            (composes &&
-                name !== "transform" &&
-                acceleratedValues.has(name))) &&
+        name !== "pathRotation" &&
+            transformProps.has(name) &&
             motionValue?.owner?.current instanceof HTMLElement &&
             supportsWaapi() &&
             supportsLinearEasing()
@@ -518,16 +510,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * The transforms in the WAAPI animation, in order.
      */
     let keys: string[] = []
-    /**
-     * Its other compositor values, like opacity, which share its WAAPI
-     * animation rather than having one each.
-     */
-    let extras: string[] = []
-    /**
-     * Every value it has composed, which it writes back as inline styles
-     * when the WAAPI animation stops.
-     */
-    const committed = new Set<string>()
     const built = new Map<TransformMember, BuiltState>()
     /**
      * Builds the WAAPI animation shortly before it starts.
@@ -588,10 +570,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
             const value = read(owner, key)
             if (value !== undefined) hasTransform = values[key] = value
         }
-        committed.forEach((key) => {
-            const value = read(owner, key)
-            if (value !== undefined) setStyle(element, key, value)
-        })
         /**
          * Without transform motion values, the element's own transform,
          * as from a stylesheet, is left alone.
@@ -627,16 +605,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
     const readStatics = (now: number) => {
         const byKey: Record<string, TransformMember> = {}
         statics = {}
-        extras = []
-        for (const track of tracks) {
-            const { name } = track
-            byKey[name] = track
-            if (!transformProps.has(name)) {
-                extras.push(name)
-                committed.add(name)
-                isHeld(track) && (statics[name] = track.sampleAt(now))
-            }
-        }
+        for (const track of tracks) byKey[track.name] = track
         keys = transformPropOrder.filter((key) => {
             const track = byKey[key]
             if (track && !isHeld(track)) return true
@@ -656,7 +625,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
         const props: Record<string, AnyResolvedKeyframe[]> = keys.length
             ? { transform: [] }
             : {}
-        for (const key of extras) props[key] = []
         return props
     }
 
@@ -692,7 +660,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         let shared: NativeKeyframes | undefined
         let isSpread = false
         const offsets: number[] = []
-        const all = keys.concat(extras)
+        const all = keys
         /**
          * The longest of the values on each spring's curve. Springs from
          * rest follow one curve however far they move, and the one that
@@ -972,8 +940,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
         byKey: Record<string, TransformMember>,
         now: number
     ) => {
-        const inputs: unknown[] = [now, keys + "", extras + ""]
-        for (const key of keys.concat(extras)) {
+        const inputs: unknown[] = [now, keys + ""]
+        for (const key of keys) {
             const track = byKey[key]
             if (track && !isHeld(track)) {
                 const { delay, velocity, times, keyframes } = track.options
@@ -1066,7 +1034,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
             const values: ResolvedValues = {}
             for (const key of keys) values[key] = at(key, t)
             props.transform?.push(toTransform(values))
-            for (const key of extras) props[key].push(at(key, t))
         }
 
         return [

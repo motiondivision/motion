@@ -25,7 +25,6 @@ export const animateMotionValue =
             target,
             transition,
             element,
-            false,
             isHandoff
         )(onComplete)
         ref.animation?.start()

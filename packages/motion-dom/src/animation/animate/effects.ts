@@ -95,16 +95,7 @@ export function animateValues(
         path.animateValues(getValue, keyframes, transition, 0, animations)
     }
 
-    /**
-     * Whether it moves a transform, which its other compositor values
-     * then share a WAAPI animation with.
-     */
-    let composes = false
-
     const isHTML = element?.current instanceof HTMLElement
-    if (isHTML) {
-        for (const key in keyframes) composes ||= transformProps.has(key)
-    }
 
     for (const key in keyframes) {
         if (key === "transition" || key === "transitionEnd") continue
@@ -140,8 +131,7 @@ export function animateValues(
                 reduceMotion && positionalKeys.has(key)
                     ? { type: false }
                     : transition,
-                element,
-                composes
+                element
             )
         )
 

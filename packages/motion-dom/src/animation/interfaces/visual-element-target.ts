@@ -164,7 +164,6 @@ export function animateTarget(
                     ? { type: false }
                     : valueTransition,
                 visualElement,
-                false,
                 isHandoff
             )
         )

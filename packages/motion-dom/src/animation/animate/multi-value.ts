@@ -373,7 +373,6 @@ export const startValueAnimation =
         target: any,
         transition: any,
         element?: AnimationElement,
-        composes?: boolean,
         /**
          * It carries on from an optimised appear animation, so it's never
          * set straight to its target, and reads its origin from its value
@@ -432,10 +431,10 @@ export const startValueAnimation =
                 : value.getVelocity()
 
         /**
-         * Transforms and other compositor values on an HTML element join
-         * its group, which plays them in one WAAPI animation.
+         * Transforms on an HTML element join its group, which plays them
+         * in one WAAPI animation.
          */
-        const isTransform = canGroupValue(name, value, composes)
+        const isTransform = canGroupValue(name, value)
 
         /**
          * An inspector controls the animations it is told of, including

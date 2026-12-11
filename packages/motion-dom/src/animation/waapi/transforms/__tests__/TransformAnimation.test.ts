@@ -380,7 +380,7 @@ describe("independent transform acceleration", () => {
         expect(startTime).not.toBe(null)
     })
 
-    it("composes opacity into the WAAPI animation of the transforms it moves with", async () => {
+    it("plays opacity beside the transforms it moves with on a WAAPI animation of its own", async () => {
         const element = document.createElement("div")
 
         const animation = animateElement(
@@ -390,18 +390,17 @@ describe("independent transform acceleration", () => {
         )
         await nextFrame()
 
-        expect(running(element)).toHaveLength(1)
-        const { keyframes } = running(element)[0] as any
-        expect(keyframes.transform.at(-1)).toBe("translateX(100px) ")
-        expect(keyframes.opacity.at(-1)).toBe(1)
-        expect(keyframes.opacity).toHaveLength(keyframes.transform.length)
+        const names = running(element).map(
+            ({ keyframes }) => Object.keys(keyframes).filter((k) => k !== "offset" && k !== "easing") + ""
+        )
+        expect(names.sort()).toEqual(["opacity", "transform"])
 
         await Promise.all(animation)
         expect(element.style.opacity).toBe("1")
         expect(element.style.transform).toBe("translateX(100px)")
     })
 
-    it("holds opacity with an inline style while only the transforms move", async () => {
+    it("leaves opacity where it ended while the transforms move on", async () => {
         const element = document.createElement("div")
 
         const animation = animateElement(
@@ -412,12 +411,6 @@ describe("independent transform acceleration", () => {
         await wait(150)
         await nextFrame()
 
-        /**
-         * The WAAPI animation holds opacity where it ended, as does its
-         * inline style.
-         */
-        const { keyframes } = running(element).at(-1) as any
-        expect(keyframes.opacity?.at(-1) ?? 0.5).toBe(0.5)
         expect(element.style.opacity).toBe("0.5")
 
         await Promise.all(animation)
