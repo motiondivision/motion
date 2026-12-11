@@ -119,6 +119,7 @@ let work = 0
 let lastTime = 0
 let frameEnd = 0
 let workTime = 0
+let renderTime = 0
 let busyTime = 0
 let probeTime = 0
 let port: MessagePort | undefined
@@ -129,6 +130,11 @@ let port: MessagePort | undefined
  */
 const endFrame = () => (frameEnd = performance.now())
 
+const startProbe = () => {
+    probeTime = frameEnd
+    setTimeout(probe, probeDelay)
+}
+
 const probeDelay = 4
 const probe = () => {
     const now = performance.now()
@@ -137,7 +143,9 @@ const probe = () => {
      * Frames stop in a hidden tab, and timers run late there whatever
      * the main thread does.
      */
-    if (!lastTime || now - frameEnd > 500) return (probeTime = 0)
+    if (!lastTime || now - frameEnd > 500 || !(isLate || isHolding())) {
+        return (probeTime = 0)
+    }
     busyTime += Math.max(now - probeTime - probeDelay - 1, 0)
     probeTime = now
     setTimeout(probe, probeDelay)
@@ -168,6 +176,11 @@ const isOverLimit = () =>
     isOver(isTouch() ? layerLimits.touch : layerLimits.computer)
 
 /**
+ * Whether transforms are held on the main thread unless it's blocked.
+ */
+const isHolding = () => isSlow || isOverLimit()
+
+/**
  * The more of them a phone's compositor has to draw, the longer other
  * scripts have to block the main thread before it's the faster of the
  * two: past `max` more than a frame, and past twice that it never is.
@@ -192,6 +205,80 @@ let wait = 0
 let calm = 0
 let calmFrames = 30
 
+/**
+ * Up to the limit, a computer's compositor usually keeps up. But with
+ * more elements repainting than a phone's limit, it can fall behind
+ * rastering each one's layer on its own, and frames come late on the main
+ * thread too while it waits. Then the main thread renders them faster
+ * together, so transforms are held there as past the limit, unless that
+ * turns out no faster.
+ *
+ * A late frame counts only if scripts, Motion's or others, kept the main
+ * thread busy for less than half of it: one late because of scripts is
+ * one the compositor keeps smoother. If frames stay late from scripts,
+ * the timer stops and transforms stay on the compositor. The first frames
+ * of an episode, which start the animations, aren't counted.
+ */
+let isSlow = false
+let hasTried = false
+let isLate = false
+let frames = 0
+let slowFrames = 0
+let slowTime = 0
+let slowScripts = 0
+let fastestSlow = 0
+
+/**
+ * Frames, and their time, since transforms were held because the
+ * compositor was slow. The first few, which move them, aren't timed.
+ * They're compared with the fastest late frame, or the recent average if
+ * that's faster, so a late frame that was a one-off can't keep them held.
+ */
+let heldFrames = 0
+let heldTime = 0
+
+/**
+ * Starting transforms is a long frame once, which isn't why the frames
+ * after it are late. So it isn't counted, nor the next two, which the
+ * timer it held up is counted in.
+ */
+let starting = 0
+export const noteStart = () => (starting = 3)
+
+const watch = (gap: number, busy: number, render: number, own: number) => {
+    const isStart = starting && starting--
+    isLate = !hasTried && ++frames > 8 && gap > interval * 1.25 && gap < 500
+
+    /**
+     * The timer that finds how busy the main thread was only runs once
+     * frames are late, so the first late frame isn't judged. A late
+     * timer is counted in the frame it runs in, so scripts are summed
+     * over the late frames rather than judged one frame at a time.
+     */
+    if (!isLate || !probeTime) {
+        slowFrames = slowTime = slowScripts = 0
+        fastestSlow = 100
+        isLate && !probeTime && startProbe()
+        return
+    }
+    if (isStart) return
+    gap = Math.min(gap, 100)
+    slowFrames++
+    slowTime += gap
+    fastestSlow = Math.min(fastestSlow, gap)
+    slowScripts += Math.max(busy - render, own)
+    if (slowFrames < 2) return
+    if (slowScripts > slowTime / 2) {
+        if (slowFrames > 11) hasTried = !(isLate = false)
+        return
+    }
+    isSlow = true
+    fastestSlow = Math.min(fastestSlow, average)
+    heldFrames = heldTime = 0
+    wait = 12
+    accelerated.forEach(holdLayer)
+}
+
 const release = (layer: Layer) => layer.schedule(true)
 
 const move = (away: boolean) => {
@@ -208,11 +295,16 @@ const move = (away: boolean) => {
 
 const judge = () => {
     const { timestamp } = frameData
+    const gap = lastTime ? timestamp - lastTime : 0
+    const render = renderTime
+    const busy = busyTime
+    const own = workTime - renderTime
+    renderTime = 0
 
     /**
      * A frame long after the last is the first since the tab was hidden.
      */
-    if (lastTime && timestamp - lastTime < 500) {
+    if (lastTime && gap < 500) {
         average += (Math.min(timestamp - lastTime, 100) - average) * 0.1
         others += (Math.max(busyTime - workTime, 0) - others) * 0.1
         work += (workTime - work) * 0.1
@@ -233,17 +325,50 @@ const judge = () => {
         const channel = new MessageChannel()
         port = channel.port2
         channel.port1.onmessage = () => {
-            workTime += performance.now() - frameEnd
+            workTime += renderTime = performance.now() - frameEnd
             requestAnimationFrame(endFrame)
         }
     }
-    if (!probeTime) {
-        probeTime = frameEnd
-        setTimeout(probe, probeDelay)
-    }
     port?.postMessage(0)
 
+    if (!isHolding()) {
+        /**
+         * No longer past the limit: those held return to the compositor.
+         */
+        held.size && move(true)
+        isAway = false
+        calmFrames = 30
+        return watch(gap, busy, render, own)
+    }
+
+    probeTime || startProbe()
+
+    if (isSlow && !hasTried && gap < 500 && ++heldFrames > 4) {
+        heldTime += Math.min(gap, 100)
+    }
+
     if (wait && --wait) return
+
+    /**
+     * Held because the compositor was slow, but the main thread renders
+     * them no faster: they return to it, and stay until the elements
+     * stop repainting.
+     */
+    if (isSlow && !hasTried) {
+        hasTried = true
+
+        /**
+         * Past the limit, they're held whatever the trial found.
+         */
+        if (isOverLimit()) {
+            isSlow = false
+        } else if (heldTime / Math.max(heldFrames - 4, 1) > fastestSlow * 0.9) {
+            isSlow = false
+            move(true)
+            isAway = false
+            return
+        }
+    }
 
     if (!isAway) {
         isBlocked(1.25) ? move(true) : accelerated.forEach(holdLayer)
@@ -263,7 +388,7 @@ export const holdTransforms = (layer: Layer) =>
     !!(repaintHook.mark = markRepaint) &&
     isHeavy() &&
     !isAway &&
-    isOverLimit() &&
+    isHolding() &&
     !!held.add(layer)
 
 const holdLayer = (layer: Layer) =>
@@ -297,12 +422,17 @@ const nextFrame = () => {
      * the elements no longer repaint, or are no longer too many. Nothing
      * is measured until they are again.
      */
-    if (isHeavy() && isOverLimit()) {
+    if (
+        isHeavy() &&
+        (isHolding() || (!isTouch() && isOver(layerLimits.touch)))
+    ) {
         judge()
     } else {
         move(true)
-        isAway = false
-        wait = lastTime = others = work = 0
+        isAway = isSlow = hasTried = false
+        isLate = false
+        wait = lastTime = others = work = frames = 0
+        slowFrames = slowTime = slowScripts = 0
         average = interval = 1000 / 60
         calmFrames = 30
     }
