@@ -331,7 +331,7 @@ export abstract class VisualElement<
         options: Options = {} as any
     ) {
         super()
-        const { latestValues } = visualState
+        const { latestValues, motionValues } = visualState
         this.latestValues = latestValues
         this.baseTarget = { ...latestValues }
         this.initialValues = props.initial ? { ...latestValues } : {}
@@ -376,7 +376,13 @@ export abstract class VisualElement<
                 latestValues[key] !== undefined &&
                 isMotionValue(value)
             ) {
-                value.set(latestValues[key])
+                /**
+                 * A node made after the first render (features loaded
+                 * lazily) keeps a value that has changed since (#4160).
+                 */
+                motionValues && value.get() !== motionValues[key]
+                    ? (latestValues[key] = value.get())
+                    : value.set(latestValues[key])
             }
         }
     }
