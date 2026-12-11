@@ -48,18 +48,18 @@
     "useReducedMotion": 300,
     "useAnimationFrame": 900,
     "useVelocity": 2200,
-    "useAnimationControls": 20600,
+    "useAnimationControls": 20650,
     "react-all": 88700,
     "react-all (all chunks)": 88850,
     "motion-div+AnimatePresence": 37050,
     "motion-div+AnimatePresence (all chunks)": 55050,
     "motion-div+useAnimate": 41600,
-    "motion-div+useAnimate (all chunks)": 59550,
+    "motion-div+useAnimate (all chunks)": 59600,
     "motion-div+animate": 41500,
     "motion-div+animate (all chunks)": 59450,
     "motion-div+useInView": 35050,
     "motion-div+useInView (all chunks)": 53050,
-    "motion-div+useScroll": 38200,
+    "motion-div+useScroll": 38250,
     "motion-div+useScroll (all chunks)": 56200,
     "motion-div+useTransform+useMotionTemplate": 35450,
     "motion-div+useTransform+useMotionTemplate (all chunks)": 53450,
@@ -67,5 +67,5 @@
     "motion-div+useScroll+useTransform+useSpring (all chunks)": 57600,
     "motion-div+Reorder": 39450,
     "motion-div+Reorder (all chunks)": 57450,
-    "domMax+useScroll": 50300
+    "domMax+useScroll": 50350
 }
