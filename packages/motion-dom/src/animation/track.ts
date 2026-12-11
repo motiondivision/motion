@@ -36,7 +36,14 @@ export interface Track<T extends AnyResolvedKeyframe = any> {
     delayState?: AnimationState<T>
 }
 
-export function initTrack<T extends AnyResolvedKeyframe>(track: Track<T>) {
+export function initTrack<T extends AnyResolvedKeyframe>(
+    track: Track<T>,
+    /**
+     * Whether a tween's generator can wait until it's first sampled, as
+     * when WAAPI plays it. Its durations are its options'.
+     */
+    isLazy?: boolean
+) {
     const { options } = track
 
     replaceTransitionType(options)
@@ -51,6 +58,17 @@ export function initTrack<T extends AnyResolvedKeyframe>(track: Track<T>) {
     let { keyframes } = options
 
     const generatorFactory = (type as GeneratorFactory) || keyframesGenerator
+
+    if (
+        isLazy &&
+        generatorFactory === keyframesGenerator &&
+        repeatType !== "mirror"
+    ) {
+        setDurations(track, options.duration ?? 300, repeat, repeatDelay)
+        track.generator = undefined as any
+        track.mixKeyframes = undefined
+        return
+    }
 
     if (
         process.env.NODE_ENV !== "production" &&
@@ -105,11 +123,19 @@ export function initTrack<T extends AnyResolvedKeyframe>(track: Track<T>) {
         generator.calculatedDuration = calcGeneratorDuration(generator)
     }
 
-    const { calculatedDuration } = generator
+    setDurations(track, generator.calculatedDuration, repeat, repeatDelay)
+    track.generator = generator
+}
+
+function setDurations(
+    track: Track,
+    calculatedDuration: number,
+    repeat: number,
+    repeatDelay: number
+) {
     track.calculatedDuration = calculatedDuration
     track.resolvedDuration = calculatedDuration + repeatDelay
     track.totalDuration = track.resolvedDuration * (repeat + 1) - repeatDelay
-    track.generator = generator
 }
 
 /**
