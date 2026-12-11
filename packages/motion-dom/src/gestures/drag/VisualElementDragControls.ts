@@ -316,6 +316,12 @@ export class VisualElementDragControls {
         }
 
         const { dragSnapToOrigin } = this.getProps()
+
+        /**
+         * A press by another pointer ends the current drag, as its
+         * session ignores this pointer's moves and release.
+         */
+        this.panSession && this.stop()
         this.panSession = new PanSession(
             originEvent,
             {

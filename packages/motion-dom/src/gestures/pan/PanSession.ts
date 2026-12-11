@@ -101,6 +101,21 @@ export class PanSession {
     private scrollPositions: Map<Element | Window, Point> = new Map()
 
     /**
+     * The pointer that started the session. Touch and mouse can each be
+     * primary at once, so another pointer's moves and release are ignored.
+     */
+    private pointerId?: number
+
+    /**
+     * Events without a pointerId (e.g. a MouseEvent passed to
+     * dragControls.start) can't be matched, so they count as the same.
+     */
+    private isOtherPointer = ({ pointerId }: PointerEvent) =>
+        this.pointerId != null &&
+        pointerId != null &&
+        pointerId !== this.pointerId
+
+    /**
      * Cleanup function for scroll listeners.
      */
     private removeScrollListeners?: Function
@@ -120,6 +135,7 @@ export class PanSession {
         // If we have more than one touch, don't start detecting this gesture
         if (!isPrimaryPointer(event)) return
 
+        this.pointerId = event.pointerId
         this.dragSnapToOrigin = dragSnapToOrigin
         this.handlers = handlers
         this.transformPagePoint = transformPagePoint
@@ -291,6 +307,8 @@ export class PanSession {
     }
 
     handlePointerMove = (event: PointerEvent, info: EventInfo) => {
+        if (this.isOtherPointer(event)) return
+
         /**
          * This event's pageX/pageY already include any window scroll that
          * hasn't fired its scroll event yet. Settle it now, so that scroll
@@ -308,6 +326,8 @@ export class PanSession {
     }
 
     private handlePointerUp = (event: PointerEvent, info: EventInfo) => {
+        if (this.isOtherPointer(event)) return
+
         // Browsers flush a coalesced pointermove immediately before
         // pointerup, so the final move can still be waiting for a frame.
         this.hasPendingMove && this.updatePoint()

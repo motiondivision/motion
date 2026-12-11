@@ -172,7 +172,7 @@
         },
         {
             "path": "./dist/size-rollup-scroll.js",
-            "maxSize": "3.75 kB"
+            "maxSize": "3.77 kB"
         },
         {
             "path": "./dist/size-rollup-waapi-animate.js",
