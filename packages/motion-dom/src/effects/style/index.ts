@@ -17,6 +17,7 @@ import type { MotionNode, NodeRender } from "../../node/MotionNode"
 import type { ResolvedValues } from "../../node/types"
 import { MotionValue } from "../../value"
 import { numberValueTypes } from "../../value/types/maps/number"
+import { px } from "../../value/types/numbers/units"
 import { getValueAsType } from "../../value/types/utils/get-as-type"
 import { createSelectorEffect } from "../utils/create-dom-effect"
 import { createEffect } from "../utils/create-effect"
@@ -58,10 +59,19 @@ export const sharedRender = (
 }
 
 /**
+ * SVG lengths that are CSS properties. Written as attributes they stay
+ * unitless, but as styles they need a unit: Firefox drops `cx: 10`.
+ */
+const svgLength = /^(c[xy]|r[xy]?)$/
+
+/**
  * A latest value in its default unit, e.g. `originX: 50` -> `"50%"`.
  */
 const styleValue = (node: RenderSource, key: string) =>
-    getValueAsType(node.latestValues[key], numberValueTypes[key])
+    getValueAsType(
+        node.latestValues[key],
+        numberValueTypes[key] || (svgLength.test(key) ? px : undefined)
+    )
 
 /**
  * The transforms record a transformTemplate is given. Without a
