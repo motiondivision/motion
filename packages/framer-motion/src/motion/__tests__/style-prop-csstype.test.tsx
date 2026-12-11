@@ -8,11 +8,12 @@ import { MotionStyle } from "../types"
  * so MotionStyle failed to type-check with skipLibCheck: false.
  *
  * Add it here as csstype 3.2.4 does, so `yarn typecheck` catches the clash
- * whichever csstype version is installed.
+ * whichever csstype version is installed. The augmentation applies to every
+ * file this test config checks.
  */
 declare module "csstype" {
     interface StandardLonghandProperties<TLength, TTime> {
-        pathLength?: "inherit" | "none" | (string & {}) | undefined
+        pathLength?: Globals | "none" | (string & {}) | undefined
     }
 }
 
