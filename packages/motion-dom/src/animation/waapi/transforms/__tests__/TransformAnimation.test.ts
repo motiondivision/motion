@@ -3962,6 +3962,93 @@ describe("independent transform acceleration", () => {
                     expect(transforms(element)).toHaveLength(1)
                 }
             }, 30000)
+
+            /**
+             * A transform animated directly shares one WAAPI animation
+             * with the opacity it starts with.
+             */
+            const animateShared = () => {
+                media.matches = false
+                boxes = elements(repaintLimit)
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        {
+                            transform: ["translateX(0px)", "translateX(100px)"],
+                            opacity: [0, 1],
+                            borderRadius: ["0px", "10px"],
+                        },
+                        { duration: 10, ease: "linear" }
+                    )
+                    const [shared] = created(element)
+                    expect(Object.keys(shared.keyframes!).sort()).toEqual([
+                        "opacity",
+                        "transform",
+                    ])
+                }
+                return boxes
+            }
+            const opacities = (element: Element) =>
+                running(element).filter(
+                    ({ keyframes }) => (keyframes as any).opacity
+                )
+
+            it("hold a transform animated directly on a computer, and leave the opacity it shared a WAAPI animation with on it", async () => {
+                renderCost = (onCompositor) => (onCompositor ? 40 : 1)
+                const boxes = animateShared()
+                await frames(60)
+
+                for (const element of boxes) {
+                    expect(transforms(element)).toHaveLength(0)
+                    expect(created(element)).toHaveLength(1)
+                    const [opacity] = opacities(element)
+                    expect(opacity.keyframes.transform).toBe(undefined)
+                    expect((opacity.keyframes as any).opacity).toEqual([0, 1])
+                    expect(element.style.transform).toMatch(/translateX/)
+                }
+            }, 30000)
+
+            it("return a transform animated directly to the compositor on its own, with opacity still on the WAAPI animation they shared", async () => {
+                renderCost = () => 40
+                const boxes = animateShared()
+                await frames(90)
+
+                for (const element of boxes) {
+                    const [transform] = transforms(element)
+                    expect(transforms(element)).toHaveLength(1)
+                    expect((transform.keyframes as any).opacity).toBe(
+                        undefined
+                    )
+                    const [opacity] = opacities(element)
+                    expect(opacity).toBe(created(element)[0])
+                    expect(opacity.keyframes.transform).toBe(undefined)
+                }
+            }, 30000)
+
+            it("hold opacity on the main thread with the transforms it's grouped with", async () => {
+                media.matches = false
+                renderCost = (onCompositor) => (onCompositor ? 40 : 1)
+                boxes = elements(repaintLimit)
+                for (const element of boxes) {
+                    animateBox(
+                        element,
+                        {
+                            x: [0, 100],
+                            opacity: [0, 1],
+                            borderRadius: ["0px", "10px"],
+                        },
+                        { duration: 10, ease: "linear" }
+                    )
+                }
+                await frames(60)
+
+                for (const element of boxes) {
+                    expect(running(element)).toHaveLength(0)
+                    const opacity = parseFloat(element.style.opacity)
+                    expect(opacity).toBeGreaterThan(0)
+                    expect(opacity).toBeLessThan(1)
+                }
+            }, 30000)
         })
 
         it("stay on the compositor with other composited values", async () => {
