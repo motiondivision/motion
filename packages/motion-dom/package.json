@@ -35,7 +35,7 @@
         },
         {
             "path": "./dist/size-rollup-motion-value.js",
-            "maxSize": "1.92 kB"
+            "maxSize": "1.94 kB"
         },
         {
             "path": "./dist/size-rollup-pinch.js",

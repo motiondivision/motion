@@ -41,7 +41,19 @@ export function createRenderStep(runNextFrame: () => void): Step {
             runNextFrame()
         }
 
-        ;(running = callback)(latestFrameData)
+        /**
+         * Like the browser's own frame callbacks, one that throws mustn't
+         * stop the others, or this step would stay marked as processing and
+         * no more frames would run. The error is rethrown in a microtask so
+         * it's still reported.
+         */
+        try {
+            ;(running = callback)(latestFrameData)
+        } catch (error) {
+            queueMicrotask(() => {
+                throw error
+            })
+        }
     }
 
     const step: Step = {

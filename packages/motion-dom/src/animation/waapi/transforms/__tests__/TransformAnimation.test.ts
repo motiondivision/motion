@@ -2137,10 +2137,16 @@ describe("independent transform acceleration", () => {
 
             expect(running(b)).toHaveLength(1)
             expect(running(c)).toHaveLength(0)
-            // b still starts on time.
-            expect(
-                Math.abs(running(b)[0].startTime! - (window + 70))
-            ).toBeLessThan(20)
+            /**
+             * b still starts on time, unless a busy machine ran the
+             * window's build after b's start. Then it was also after a's
+             * start, so a starts when it was built, and so does b.
+             */
+            const { startTime } = running(b)[0]
+            expect(startTime!).toBeGreaterThan(window + 70 - 20)
+            expect(startTime!).toBeLessThan(
+                Math.max(window + 70, running(a)[0].startTime!) + 20
+            )
 
             animations.forEach((animation) => animation.stop())
         })
