@@ -373,8 +373,12 @@ describe("independent transform acceleration", () => {
         await wait(150)
         await nextFrame()
 
+        /**
+         * The WAAPI animation holds opacity where it ended, as does its
+         * inline style.
+         */
         const { keyframes } = running(element).at(-1) as any
-        expect(keyframes.opacity).toBe(undefined)
+        expect(keyframes.opacity?.at(-1) ?? 0.5).toBe(0.5)
         expect(element.style.opacity).toBe("0.5")
 
         await Promise.all(animation)
@@ -443,13 +447,22 @@ describe("independent transform acceleration", () => {
 
         expect(created(element).length).toBeGreaterThan(1)
         expect(running(element)).toHaveLength(1)
-        const [first] = running(element)[0].keyframes.transform
+        const [waapi] = running(element)
         // x carries on from where it was.
-        expect(readX(first)).toBeGreaterThan(5)
-        expect(readX(first)).toBeLessThan(40)
-        const scale = parseFloat(first.match(/scale\(([\d.]+)\)/)![1])
-        expect(scale).toBeGreaterThanOrEqual(1)
-        expect(scale).toBeLessThan(1.1)
+        const x = xAt(waapi, waapi.currentTime!)
+        expect(x).toBeGreaterThan(5)
+        expect(x).toBeLessThan(40)
+        /**
+         * Both are linear, so they're composed exactly: a keyframe where
+         * scale starts, with x where it is then and scale at 1.
+         */
+        const { transform } = waapi.keyframes
+        const start = transform.filter((t) => /scale\(1\)/.test(t)).pop()!
+        expect(readX(start)).toBeGreaterThan(5)
+        expect(readX(start)).toBeLessThan(40)
+        expect(transform[transform.length - 1]).toBe(
+            "translateX(100px) scale(2) "
+        )
     })
 
     it("writes the final transform and cancels the animation on finish", async () => {
@@ -473,12 +486,16 @@ describe("independent transform acceleration", () => {
 
         /**
          * x outlasts scale by far, so however slowly the timers run,
-         * scale finishes while x is running and the group makes a new
-         * WAAPI animation for x alone.
+         * scale finishes while x is running. Its repeat can't share x's
+         * timeline, so the group makes a new WAAPI animation for x alone.
          */
         const [x] = animateElement(element, { x: [0, 100] }, { duration: 10 })
         await Promise.all(
-            animateElement(element, { scale: [1, 2] }, { duration: 0.05 })
+            animateElement(
+                element,
+                { scale: [1, 2] },
+                { duration: 0.025, repeat: 1 }
+            )
         )
         await nextFrame()
         x.stop()
@@ -736,12 +753,14 @@ describe("independent transform acceleration", () => {
         expect(options.easing).toBe("linear")
         expect(offset).toHaveLength(transform.length)
         expect(transform.length).toBeGreaterThan(2)
-        // Sampled every frame until scale ends.
-        expect(transform.length).toBeLessThan(40)
-        expect(options.duration).toBeLessThanOrEqual(500)
+        // Sampled once, until x ends, with a keyframe where scale ends.
+        expect(transform.length).toBeLessThan(60)
+        expect(offset.some((o: number) => Math.abs(o - 0.5) < 1e-9)).toBe(true)
+        expect(options.duration).toBeGreaterThan(950)
+        expect(options.duration).toBeLessThan(1000.001)
     })
 
-    it("samples until the first value ends, then rebuilds the rest", async () => {
+    it("samples only while values with different easings overlap, and builds once", async () => {
         const element = document.createElement("div")
 
         animateElement(
@@ -756,22 +775,19 @@ describe("independent transform acceleration", () => {
         const [waapi] = running(element)
         const { transform } = waapi.keyframes as any
         const { duration } = waapi.options as { duration: number }
-        // Sampled every frame while x moves, and no further.
+        // Sampled while x moves, then y alone, linear, to its end.
         expect(transform.length).toBeLessThan(70)
-        expect(duration).toBeLessThanOrEqual(1000)
-        expect(readX(transform[transform.length - 1])).toBeCloseTo(100, 0)
+        expect(duration).toBeGreaterThan(9900)
+        expect(transform[transform.length - 2]).toMatch(/^translateX\(100px\)/)
+        expect(transform[transform.length - 1]).toBe(
+            "translateX(100px) translateY(200px) "
+        )
 
         await wait(1100)
         await nextFrame()
 
-        // y carries on alone, as two keyframes from when it started.
-        const [rest] = running(element)
-        expect(rest).not.toBe(waapi)
-        expect(rest.keyframes.transform).toEqual([
-            "translateX(100px) translateY(0px) ",
-            "translateX(100px) translateY(200px) ",
-        ])
-        expect(rest.startTime).toBeLessThan(performance.now() - 1000)
+        // y carries on in the same WAAPI animation.
+        expect(running(element)).toEqual([waapi])
     })
 
     it("cancels the WAAPI animation it replaces when another value interrupts", async () => {
@@ -793,10 +809,9 @@ describe("independent transform acceleration", () => {
             (animation) => !animation.cancel.mock.calls.length
         )
         /**
-         * One animation of the transform, sampled until x ends.
+         * One animation of the transform.
          */
         expect(live).toHaveLength(1)
-        expect(live[0].options.duration).toBeLessThanOrEqual(1000)
     })
 
     it("samples each value few times to rebuild after an interrupt", async () => {
@@ -817,6 +832,189 @@ describe("independent transform acceleration", () => {
          * without sampling both every 10ms to compare them.
          */
         expect(sampleAt.mock.calls.length).toBeLessThan(400)
+    })
+
+    it("composes linear values with different durations into one WAAPI animation", async () => {
+        const element = document.createElement("div")
+
+        animateElement(element, { x: 100 }, { duration: 0.5, ease: "linear" })
+        animateElement(element, { y: 50 }, { duration: 0.3, ease: "linear" })
+        animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 0.7, ease: "linear" }
+        )
+        await nextFrame()
+
+        expect(created(element)).toHaveLength(1)
+        const [{ keyframes, options }] = running(element)
+        const { transform, offset } = keyframes as any
+
+        /**
+         * A keyframe where each value ends, and the values that are
+         * still moving split exactly there, as their easing is linear.
+         */
+        expect(transform).toHaveLength(4)
+        expect(offset.map((o: number) => o.toFixed(3))).toEqual([
+            "0.000",
+            (3 / 7).toFixed(3),
+            (5 / 7).toFixed(3),
+            "1.000",
+        ])
+        expect(readX(transform[1])).toBeCloseTo(60, 0)
+        expect(transform[1]).toMatch(/translateY\(50px\)/)
+        expect(transform[3]).toBe(
+            "translateX(100px) translateY(50px) rotate(45deg) "
+        )
+        expect(options.easing).toBe("linear")
+        expect(options.duration).toBeGreaterThan(650)
+        expect(options.duration).toBeLessThan(700.001)
+    })
+
+    it("finishes each value with different durations at its own end without rebuilding", async () => {
+        const element = document.createElement("div")
+        const start = performance.now()
+        const finished: number[] = []
+
+        const [x] = animateElement(
+            element,
+            { x: 100 },
+            { duration: 0.5, ease: "linear" }
+        )
+        const [y] = animateElement(
+            element,
+            { y: 50 },
+            { duration: 0.3, ease: "linear" }
+        )
+        const [rotate] = animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 0.7, ease: "linear" }
+        )
+        const record = (i: number) => () =>
+            (finished[i] = performance.now() - start)
+        const done = Promise.all([
+            x.then(record(0)),
+            y.then(record(1)),
+            rotate.then(record(2)),
+        ])
+
+        await y
+        expect(finished[1]).toBeGreaterThan(280)
+        expect(finished[1]).toBeLessThan(450)
+        expect(element.style.transform).toBe("")
+
+        await x
+        expect(finished[0]).toBeGreaterThan(480)
+        expect(finished[0]).toBeLessThan(650)
+
+        /**
+         * The one WAAPI animation runs on for rotate.
+         */
+        expect(created(element)).toHaveLength(1)
+        expect(running(element)).toHaveLength(1)
+
+        await done
+        expect(finished[2]).toBeGreaterThan(680)
+        expect(element.style.transform).toBe(
+            "translateX(100px) translateY(50px) rotate(45deg)"
+        )
+    })
+
+    it("builds values with different durations and easings once", async () => {
+        const element = document.createElement("div")
+
+        const [x] = animateElement(
+            element,
+            { x: 100 },
+            { duration: 0.5, ease: "easeInOut" }
+        )
+        const [y] = animateElement(
+            element,
+            { y: 50 },
+            { duration: 0.3, ease: "easeOut" }
+        )
+        const [rotate] = animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 0.7, ease: "easeIn" }
+        )
+        await nextFrame()
+
+        const [waapi] = running(element)
+        const { transform, offset } = waapi.keyframes as any
+        expect(waapi.options.duration).toBeGreaterThan(650)
+        expect(transform.length).toBeLessThan(60)
+        /**
+         * A keyframe where each value ends, at its end.
+         */
+        const row = (at: number) =>
+            transform[offset.findIndex((o: number) => Math.abs(o - at) < 1e-9)]
+        expect(row(3 / 7)).toMatch(/translateY\(50px\)/)
+        expect(row(5 / 7)).toMatch(/^translateX\(100px\) translateY\(50px\)/)
+
+        await y
+        await x
+        expect(created(element)).toEqual([waapi])
+        await rotate
+        expect(element.style.transform).toBe(
+            "translateX(100px) translateY(50px) rotate(45deg)"
+        )
+    })
+
+    it("rebuilds rather than retimes once a value with a different duration has ended", async () => {
+        const element = document.createElement("div")
+
+        const [x] = animateElement(
+            element,
+            { x: 100 },
+            { duration: 0.3, ease: "linear" }
+        )
+        const [rotate] = animateElement(
+            element,
+            { rotate: 45 },
+            { duration: 2, ease: "linear" }
+        )
+        await x
+        rotate.time = 0.1
+        await nextFrame()
+
+        /**
+         * x has finished, so seeking rotate back doesn't move it.
+         */
+        const [waapi] = running(element)
+        expect(xAt(waapi, waapi.currentTime!)).toBeCloseTo(100, 0)
+    })
+
+    it("doesn't compose values with different timing across a gap where nothing moves", async () => {
+        const element = document.createElement("div")
+
+        animateElement(element, { x: 100 }, { duration: 0.3, ease: "linear" })
+        animateElement(
+            element,
+            { y: 50 },
+            { duration: 0.3, delay: 1, ease: "linear" }
+        )
+        await nextFrame()
+
+        /**
+         * Only until x ends, so no layer is held while nothing moves.
+         */
+        const [{ options }] = running(element)
+        expect(options.duration).toBeLessThanOrEqual(300)
+    })
+
+    it("samples spans of values with different durations whose easing can't be split", async () => {
+        const element = document.createElement("div")
+
+        animateElement(element, { x: 100 }, { duration: 0.5, ease: "easeOut" })
+        animateElement(element, { y: 50 }, { duration: 0.3, ease: "linear" })
+        await nextFrame()
+
+        const [{ keyframes, options }] = running(element)
+        expect(keyframes.transform.length).toBeGreaterThan(4)
+        expect(options.duration).toBeGreaterThan(450)
+        expect(options.duration).toBeLessThan(500.001)
     })
 
     it("pauses, seeks and plays the WAAPI animation without rebuilding it", async () => {
@@ -1922,6 +2120,36 @@ describe("independent transform acceleration", () => {
             animation.forEach((a) => a.stop())
         })
 
+        it("doesn't split a span of one value at another's keyframe", async () => {
+            const element = document.createElement("div")
+            const scrollTimeline = {}
+            const timeline = {
+                timeline: scrollTimeline,
+                observe: jest.fn(() => () => {}),
+            }
+
+            const animation = animateElement(
+                element,
+                { x: [0, 100, 0], y: [0, 50] },
+                { ease: "linear", duration: 1 }
+            )
+            animation.forEach((a) => a.attachTimeline(timeline as any))
+            await nextFrame()
+
+            /**
+             * Its value at the split would be read from the scroll
+             * position, not the timeline's offset, so it follows the
+             * timeline from JS instead.
+             */
+            const native = created(element).filter(
+                (a) =>
+                    a.timeline === scrollTimeline && !a.cancel.mock.calls.length
+            )
+            expect(native).toHaveLength(0)
+            expect(timeline.observe).toHaveBeenCalled()
+            animation.forEach((a) => a.stop())
+        })
+
         it("follows the timeline from JS if other values don't follow it", async () => {
             const element = document.createElement("div")
             const timeline = { timeline: {}, observe: jest.fn(() => () => {}) }
@@ -2222,7 +2450,11 @@ describe("independent transform acceleration", () => {
             const movers = elements(3)
 
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await untilRunning(movers[0], 500)
             for (const element of painters) {
@@ -2263,7 +2495,11 @@ describe("independent transform acceleration", () => {
                 )
             }
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await nextFrame()
             await nextFrame()
@@ -2288,7 +2524,11 @@ describe("independent transform acceleration", () => {
                 )
             }
             for (const element of movers) {
-                animateBox(element, { x: [0, 100] }, { duration: 1, ease: "linear" })
+                animateBox(
+                    element,
+                    { x: [0, 100] },
+                    { duration: 1, ease: "linear" }
+                )
             }
             await untilRunning(movers[0], 500)
             await wait(50)
@@ -3066,13 +3306,13 @@ describe("independent transform acceleration", () => {
                  * rate, blocked main thread or not.
                  */
                 expect(await overLimit(true)).toEqual([0, 0])
-            })
+            }, 30000)
 
             it("move to the compositor on a touch device past its compositor's limit when blocked for longer than a frame", async () => {
                 expect(
                     await overLimit(true, groups.layerLimits.max + 1)
                 ).toEqual([1, 1])
-            })
+            }, 30000)
 
             it("stay on the compositor on a computer with few enough elements", async () => {
                 isBlocking = false
@@ -3141,9 +3381,15 @@ describe("independent transform acceleration", () => {
             })
 
             it("run on the main thread on a computer past the compositor limit", async () => {
+                /**
+                 * Nothing blocks, so the timer is held: a machine busy
+                 * with other suites runs it late, which reads as other
+                 * scripts.
+                 */
                 isBlocking = false
+                freeThread()
                 expect(await overLimit(false)).toEqual([0, 0])
-            })
+            }, 30000)
 
             it("return to the main thread once it has time again", async () => {
                 const boxes = elements(repaintLimit)

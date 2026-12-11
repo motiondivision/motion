@@ -4,6 +4,12 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## [15.0.2] 2026-12-08
+
+### Changed
+
+-   Adjusting adaptive acceleration rules.
+
 ## [15.0.1] 2026-12-04
 
 ### Fixed
