@@ -69,7 +69,7 @@ function makeLatestValues(
     context: MotionContextProps,
     presenceContext: PresenceContextProps | null,
     scrapeMotionValues: ScrapeMotionValuesFromProps,
-    rendered: ResolvedValues = {}
+    rendered: ResolvedValues
 ) {
     const values: ResolvedValues = {}
 

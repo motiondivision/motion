@@ -234,4 +234,23 @@ describe("Lazy feature loading with a bound motion value", () => {
 
         expect(x.get()).toBe(100)
     })
+
+    test("a value changed before the features load wins over initial", async () => {
+        const x = motionValue(0)
+        let load!: (features: typeof domAnimation) => void
+        const features = new Promise<typeof domAnimation>((r) => (load = r))
+
+        render(
+            <LazyMotion features={() => features}>
+                <m.div initial={{ x: 100 }} style={{ x }} />
+            </LazyMotion>
+        )
+
+        x.set(200)
+        load(domAnimation)
+        await features
+        await new Promise((resolve) => setTimeout(resolve, 50))
+
+        expect(x.get()).toBe(200)
+    })
 })
