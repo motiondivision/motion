@@ -46,8 +46,7 @@ describe("a frame callback that throws", () => {
     })
 
     const createFrame = () =>
-        createRenderBatcher((callback) => queue.push(callback), true)
-            .schedule
+        createRenderBatcher((callback) => queue.push(callback), true).schedule
 
     test("still runs the other callbacks in the same frame", () => {
         const frame = createFrame()
@@ -108,5 +107,37 @@ describe("a frame callback that throws", () => {
         await flushMicrotasks()
 
         expect(errors).toEqual([error])
+    })
+})
+
+describe("processFrame with a frame callback that throws", () => {
+    test("isn't left processing, so the next frame runs", async () => {
+        const { frame, frameData } = require("../index")
+        const { processFrame } = require("../process-frame")
+        const errors: unknown[] = []
+        const { queueMicrotask } = globalThis
+        globalThis.queueMicrotask = (callback) =>
+            queueMicrotask(() => {
+                try {
+                    callback()
+                } catch (error) {
+                    errors.push(error)
+                }
+            })
+
+        frame.update(() => {
+            throw new Error("boom")
+        })
+        processFrame()
+        expect(frameData.isProcessing).toBe(false)
+
+        let hasRun = false
+        frame.update(() => (hasRun = true))
+        processFrame()
+        expect(hasRun).toBe(true)
+
+        await new Promise((resolve) => setTimeout(resolve))
+        globalThis.queueMicrotask = queueMicrotask
+        expect(errors).toHaveLength(1)
     })
 })
