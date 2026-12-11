@@ -584,6 +584,7 @@ export class MultiValueAnimation
             last[2] === key
         ) {
             last[4][track.name] = track.options.keyframes as any
+            ;(last[3] as any).shares++
             ;((native = last[3]).effect as KeyframeEffect).setKeyframes(last[4])
             watch((track.native = native), track)
         } else {
@@ -802,7 +803,7 @@ let played: PropertyIndexedKeyframes | undefined
  * easings, or one on a pseudo-element.
  */
 const poolKey = (
-    { name, options: { delay, times } }: ValueTrack,
+    { name, plan, options: { delay, times, keyframes } }: ValueTrack,
     [timing, easing]: Timing
 ) =>
     (name !== "transform" && name !== "opacity") ||
@@ -816,6 +817,13 @@ const poolKey = (
               timing.iterations,
               timing.direction,
               delay,
+              /**
+               * Keyframe counts that differ would be spaced by the
+               * browser over both, and a scroll timeline flattens the
+               * easing of only some values.
+               */
+              keyframes.length,
+              plan.base.allowFlatten,
           ] + ""
 
 /**
@@ -834,6 +842,7 @@ function playPooled(
     if (easing) frames.easing = easing
 
     const native = animateStyle(element, frames, { ...timing, delay })
+    ;(native as any).shares = 1
     watch((track.native = native), track)
     return native
 }
@@ -935,7 +944,7 @@ function release(anim: MultiValueAnimation, track: ValueTrack) {
     /**
      * Values it shares the WAAPI animation with play on without it.
      */
-    const isShared = anim.tracks.some((other) => other.native === native)
+    const isShared = --(native as any).shares > 0
     isShared &&
         (native.effect as KeyframeEffect).setKeyframes(
             (native.effect as KeyframeEffect)
@@ -1141,7 +1150,10 @@ function onNativeFinish(this: Animation) {
         }
         this.cancel()
     }
-    tracks.forEach(finishTrack)
+    /**
+     * Not one that another's completion has since stopped.
+     */
+    tracks.forEach((track) => track.isStopped || finishTrack(track))
 }
 
 /**

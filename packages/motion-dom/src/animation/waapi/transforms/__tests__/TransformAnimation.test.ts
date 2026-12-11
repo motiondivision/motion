@@ -3834,3 +3834,89 @@ describe("independent transform acceleration", () => {
         })
     })
 })
+describe("review: shared WAAPI animation of transform and opacity", () => {
+    it("doesn't share one WAAPI animation between values whose keyframe counts give uneven offsets", async () => {
+        const element = document.createElement("div")
+        animateElement(
+            element,
+            {
+                transform: [
+                    "translateX(0px)",
+                    "translateX(90px)",
+                    "translateX(0px)",
+                ],
+                opacity: [0, 1, 0.5, 1],
+            },
+            { duration: 1, ease: "linear" }
+        )
+        await nextFrame()
+
+        /**
+         * Chrome spaces the merged keyframes of {transform: 3, opacity: 4}
+         * evenly (0, .25, .5, .75, 1), so opacity plays at the wrong offsets.
+         */
+        const shared = created(element).filter(
+            (a: any) => a.keyframes?.transform && a.keyframes?.opacity
+        )
+        expect(shared).toHaveLength(0)
+    })
+
+    it("keeps an explicit easing on a native scroll timeline when sharing with a defaulted one", async () => {
+        supportsFlags.scrollTimeline = true
+        try {
+            const element = document.createElement("div")
+            const scrollTimeline = {}
+            const timeline = { timeline: scrollTimeline, observe: jest.fn(() => () => {}) }
+            const animation = animateElement(
+                element,
+                {
+                    transform: ["translateX(0px)", "translateX(90px)"],
+                    opacity: [0, 1],
+                },
+                { duration: 1, opacity: { duration: 1, ease: "easeOut" } } as any
+            )
+            await nextFrame()
+            animation.forEach((a) => a.attachTimeline(timeline as any))
+            const withOpacity = created(element).filter(
+                (a: any) => a.keyframes?.opacity
+            )
+            expect(withOpacity).toHaveLength(1)
+            /**
+             * transform's default ease is flattened to linear, which
+             * also flattens opacity's explicit easeOut.
+             */
+            expect((withOpacity[0] as any).effect.updateTiming).not.toHaveBeenCalledWith({ easing: "linear" })
+        } finally {
+            supportsFlags.scrollTimeline = undefined
+        }
+    })
+
+    it("doesn't complete a value that another value's onComplete interrupted", async () => {
+        const element = document.createElement("div")
+        const onOpacityComplete = jest.fn()
+        animateElement(
+            element,
+            {
+                transform: ["translateX(0px)", "translateX(90px)"],
+                opacity: [0, 1],
+            },
+            {
+                transform: {
+                    duration: 0.1,
+                    ease: "linear",
+                    onComplete: () =>
+                        animateElement(element, { opacity: 0.2 }, { duration: 1 }),
+                },
+                opacity: {
+                    duration: 0.1,
+                    ease: "linear",
+                    onComplete: onOpacityComplete,
+                },
+            } as any
+        )
+        await nextFrame()
+        await wait(200)
+        await nextFrame()
+        expect(onOpacityComplete).not.toHaveBeenCalled()
+    })
+})
