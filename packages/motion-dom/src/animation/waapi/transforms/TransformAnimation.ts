@@ -466,6 +466,16 @@ function nativeOf(
 }
 
 /**
+ * What the last group composed, and from what, as the elements of one
+ * call usually compose the same keyframes. Kept until the end of the
+ * frame.
+ */
+let lastComposed: [unknown[], Composed, boolean] | undefined
+
+const isSameList = (a: unknown[], b: unknown[]) =>
+    a.length === b.length && a.every((v, i) => v === b[i])
+
+/**
  * Groups that build straight after the current task build in one
  * microtask, rather than one each.
  */
@@ -954,6 +964,53 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     /**
+     * The keyframes compose() makes, or those the last group made in this
+     * frame, if it made them from the same values. Animations with the same
+     * plan differ only by these inputs.
+     */
+    const composeShared = (
+        byKey: Record<string, TransformMember>,
+        now: number
+    ) => {
+        const inputs: unknown[] = [now, keys + "", extras + ""]
+        for (const key of keys.concat(extras)) {
+            const track = byKey[key]
+            if (track && !isHeld(track)) {
+                const { delay, velocity, times, keyframes } = track.options
+                inputs.push(
+                    track.plan,
+                    track.startTime,
+                    track.speed,
+                    delay,
+                    velocity,
+                    times + "",
+                    keyframes.length,
+                    ...keyframes
+                )
+            } else {
+                inputs.push(statics[key])
+            }
+        }
+
+        let composed: Composed | null | undefined
+        if (lastComposed && isSameList(lastComposed[0], inputs)) {
+            ;[, composed, isComposed] = lastComposed
+        } else {
+            composed = compose(byKey)
+            if (!composed) return composed
+            lastComposed || frame.postRender(() => (lastComposed = undefined))
+            lastComposed = [inputs, composed, isComposed]
+        }
+
+        /**
+         * Building replaces its keyframe lists, so it's given its own set.
+         */
+        const copy = [...composed] as Composed
+        copy[6] = { ...composed[6] }
+        return copy
+    }
+
+    /**
      * Animations whose timing isn't shared, as when one interrupts
      * another part way through, are sampled together from now until the
      * first of them ends, as keyframes the browser runs linearly between.
@@ -1036,7 +1093,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         const byKey = readStatics(now)
         isComposed = false
-        let composed = compose(byKey)
+        let composed = composeShared(byKey, now)
         composed === undefined && (composed = sample(byKey, now))
         stop(false)
 

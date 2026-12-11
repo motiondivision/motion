@@ -53,8 +53,8 @@ function attachTimeline(
         }
         if (native && isNative) {
             watch(native)
-            native.timeline = timeline.timeline as any
             track.isScrolling = true
+            native.timeline = timeline.timeline as any
             timeline.onAttach?.(native)
         }
 

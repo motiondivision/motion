@@ -164,12 +164,6 @@ Motion powers the animations for all websites built with Framer, the web builder
   <img alt="Framer" src="https://github.com/user-attachments/assets/22a79be7-672e-4336-bfb7-5d55d1deb917" width="250px" height="150px">
 </a>
 
-Motion drives the animations on the Cursor homepage, and is working with Cursor to bring powerful AI workflows to the Motion examples and docs.
-
-<a href="https://cursor.com">
-  <img alt="Cursor" src="https://github.com/user-attachments/assets/81c482d3-c2c2-4b35-bbcf-933b28d5b448" width="250px" height="150px" />
-</a>
-
 Motion collaborates with Figma to ensure code export stability.
 
 <a href="https://figma.com">

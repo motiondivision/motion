@@ -275,7 +275,7 @@ test.describe("drag: elastic constraints", () => {
     test("doesn't jump when dragged again during the return animation", async ({
         page,
     }) => {
-        await open(page, "case=return&elastic=1")
+        await open(page, "case=return&elastic=1&bounceStiffness=20")
         await dragFromTo(page, { x: 50, y: 50 }, { x: 400, y: 400 })
 
         await page.waitForTimeout(50)
@@ -287,12 +287,46 @@ test.describe("drag: elastic constraints", () => {
         const from = { x: returning.left + 50, y: returning.top + 50 }
         await pressAndMove(page, from, { x: from.x + 200, y: from.y + 200 })
 
-        // Release and measure on the very next frame
-        const before = await rect(page, "#box")
+        /**
+         * Release, and record the box at release and on each frame after it
+         * in the page. Reading it from here instead can land several frames
+         * later on a busy machine, by when the return animation has
+         * legitimately moved it further than a jump would.
+         */
+        await page.evaluate(() => {
+            const box = document.getElementById("box")!
+            const log: number[][] = ((window as any).released = [])
+            const sample = () => {
+                const { right, bottom } = box.getBoundingClientRect()
+                log.push([performance.now(), right, bottom])
+            }
+            window.addEventListener(
+                "pointerup",
+                () => {
+                    sample()
+                    const tick = () => {
+                        sample()
+                        log.length < 5 && requestAnimationFrame(tick)
+                    }
+                    requestAnimationFrame(tick)
+                },
+                { capture: true, once: true }
+            )
+        })
         await page.mouse.up()
-        await frames(page, 1)
-        const after = await rect(page, "#box")
-        expect(Math.abs(after.right - before.right)).toBeLessThan(30)
-        expect(Math.abs(after.bottom - before.bottom)).toBeLessThan(30)
+        await frames(page, 6)
+        const released: number[][] = await page.evaluate(
+            () => (window as any).released
+        )
+        expect(released.length).toBeGreaterThan(2)
+
+        // No step jumps more than 30px a frame, allowing for dropped frames
+        for (let i = 1; i < released.length; i++) {
+            const [t, right, bottom] = released[i]
+            const [prevT, prevRight, prevBottom] = released[i - 1]
+            const limit = 30 * Math.max(1, (t - prevT) / 17)
+            expect(Math.abs(right - prevRight)).toBeLessThan(limit)
+            expect(Math.abs(bottom - prevBottom)).toBeLessThan(limit)
+        }
     })
 })

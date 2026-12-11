@@ -31,7 +31,10 @@ type MakeCustomValueTypeHelper<T> = MakeMotionHelper<T>
 export type MakeMotion<T> = MakeCustomValueTypeHelper<T>
 
 export type MotionCSS = MakeMotion<
-    Omit<CSSProperties, "rotate" | "scale" | "perspective" | "x" | "y" | "z">
+    Omit<
+        CSSProperties,
+        "rotate" | "scale" | "perspective" | "x" | "y" | "z" | "pathLength"
+    >
 >
 
 /**
@@ -52,7 +55,18 @@ export interface MotionCSSVariables {
     [key: `--${string}`]: MotionCSSVariable
 }
 
-type MotionSVGProps = MakeMotion<SVGPathProperties>
+/**
+ * csstype 3.2.4+ adds a CSS `pathLength` property to React's CSSProperties.
+ * Motion's `pathLength` is the numeric SVG one, but it also accepts the CSS
+ * type so a React.CSSProperties object can still be passed as `style`.
+ */
+type CSSPathLength = CSSProperties extends { pathLength?: infer T } ? T : never
+
+type MotionSVGProps = MakeMotion<
+    Omit<SVGPathProperties, "pathLength"> & {
+        pathLength?: SVGPathProperties["pathLength"] | CSSPathLength
+    }
+>
 
 /**
  * @public
