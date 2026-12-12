@@ -3,17 +3,16 @@
  * `::view-transition-*` pseudo-element of the document element.
  */
 export const getViewAnimations = (): Animation[] =>
-    typeof document === "undefined"
-        ? []
-        : document
-              .getAnimations()
-              .filter(
-                  (animation) =>
-                      animation.effect &&
-                      getViewAnimationLayerInfo(
-                          (animation.effect as KeyframeEffect).pseudoElement
-                      )
-              )
+    (
+        (typeof document !== "undefined" && document.getAnimations?.()) ||
+        []
+    ).filter(
+        (animation) =>
+            animation.effect &&
+            getViewAnimationLayerInfo(
+                (animation.effect as KeyframeEffect).pseudoElement
+            )
+    )
 
 /**
  * `"::view-transition-group(card)"` -> `{ layer: "card", type: "group" }`.

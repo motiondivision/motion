@@ -99,6 +99,16 @@ export default defineConfig({
                     setupFiles: [path.join(here, "helpers/setup-dom.ts")],
                 },
             },
+            {
+                // Motion+ contract tests (test/plus).
+                extends: true,
+                test: {
+                    name: "plus",
+                    dir: path.resolve(here, "../plus"),
+                    include: ["**/*.test.{ts,tsx}"],
+                    setupFiles: [path.join(here, "helpers/setup-react.ts")],
+                },
+            },
         ],
     },
 })

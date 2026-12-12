@@ -1,12 +1,12 @@
 import type { ValueAnimationOptions } from "../animation/types"
-import { supportsLinearEasing } from "../easing/native"
+import { generateLinearEasing, supportsLinearEasing } from "../easing/native"
 import { getGeneratorDuration } from "./utils"
 
 /**
  * Turn options whose `type` is a generator function (such as `spring`) into
- * WAAPI-ready `duration` (ms) and `ease` (an easing function, sampled from
- * the generator). Without linear() support, or for other types, fill in the
- * default duration and easing.
+ * WAAPI-ready `duration` (ms) and `ease` (a CSS `linear()` easing sampled
+ * from the generator). Without linear() support, or for other types, fill
+ * in the default duration and easing.
  */
 export const applyGeneratorOptions = ({
     type,
@@ -16,7 +16,10 @@ export const applyGeneratorOptions = ({
         const generator = type({ ...options, keyframes: [0, 100] })
         const duration = getGeneratorDuration(generator)
         options.duration = duration
-        options.ease = (p: number) => generator.next(duration * p).value / 100
+        options.ease = generateLinearEasing(
+            (p: number) => generator.next(duration * p).value / 100,
+            duration
+        )
     } else {
         options.duration ??= 300
         options.ease ??= "easeOut"
