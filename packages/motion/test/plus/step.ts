@@ -23,3 +23,19 @@ export const manualTiming = () => {
         MotionGlobalConfig.useManualTiming = false
     })
 }
+
+/**
+ * `step` with each frame inside React's act(), so React commits between
+ * frames.
+ */
+export const stepAct = async (ms: number) => {
+    const { act } = await import("react")
+    MotionGlobalConfig.useManualTiming = true
+    const end = frameData.timestamp + ms
+    let t = frameData.timestamp
+    while (t < end) {
+        t = Math.min(t + 1000 / 60, end)
+        const at = t
+        await act(async () => processFrame(at))
+    }
+}
