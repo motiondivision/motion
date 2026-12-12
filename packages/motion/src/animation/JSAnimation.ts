@@ -100,7 +100,7 @@ export class JSAnimation<T = any>
     snap_?: boolean
     stopped_?: boolean
     /** The timestamp of the last frame the driver rendered */
-    at_?: number
+    tickAt_?: number
 
     constructor(options: ValueAnimationOptions<T>) {
         this.options_ = options
@@ -186,7 +186,7 @@ export class JSAnimation<T = any>
         } else if (this.hold_ !== null) {
             t = this.hold_
         } else {
-            this.at_ = timestamp
+            this.tickAt_ = timestamp
             if (this.snap_) {
                 this.snap_ = false
                 if (timestamp - this.startTime! > maxStartDelay) {
@@ -354,7 +354,7 @@ export class JSAnimation<T = any>
         if (
             this.state !== "finished" &&
             t !== this.current_ &&
-            this.driver_?.now() !== this.at_
+            this.driver_?.now() !== this.tickAt_
         ) {
             this.tick_(t, true)
         }
