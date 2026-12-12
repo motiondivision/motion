@@ -209,7 +209,17 @@ export class NativeAnimationWrapper<_T = any>
         observe,
     }: TimelineAttachment): VoidFunction {
         this.isAttached_ = true
-        this.items_.forEach(release)
+        /**
+         * Without an easing or type of their own, animations follow the
+         * timeline linearly, as they do on the main thread.
+         */
+        this.items_.forEach((item) => {
+            const o = item.options_
+            release(item)
+            o &&
+                (o.allowFlatten ?? !(o.type || o.ease)) &&
+                item.animation_.effect?.updateTiming({ easing: "linear" })
+        })
         if (timeline && supportsScrollTimeline()) {
             this.each_((a) => {
                 a.timeline = timeline
