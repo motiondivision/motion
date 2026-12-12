@@ -259,7 +259,7 @@ class Measure extends Component<MeasureProps> {
             const lead = stack && (stack[stack.length - 1] as Node)
             if (lead && lead !== node && lead.element_.isConnected) {
                 stack.forEach(willUpdate)
-                flushSnapshots()
+                flushSnapshots(true)
                 ve.takeover_ = true
             }
         }
@@ -283,7 +283,7 @@ class Measure extends Component<MeasureProps> {
              * A mount has no getSnapshotBeforeUpdate: the DOM is unchanged
              * until this render commits.
              */
-            first && flushSnapshots()
+            first && flushSnapshots(true)
         }
         this.dep_ = dep
         this.present_ = isPresent
@@ -291,7 +291,7 @@ class Measure extends Component<MeasureProps> {
     }
 
     getSnapshotBeforeUpdate() {
-        flushSnapshots()
+        flushSnapshots(true)
         return null
     }
 

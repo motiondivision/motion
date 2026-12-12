@@ -113,6 +113,8 @@ let snapped: Node[] = []
 let added: Node[] = []
 let leaving: Node[] = []
 let scheduled = false
+/** The flush the dragged elements were last measured in. */
+let refreshed = 0
 /** Nodes that left a `layoutId` since the last commit, by that id. */
 let left = new Map<string, Node>()
 const nodes = /* @__PURE__ */ new Set<Node>()
@@ -271,7 +273,16 @@ const snapVelocity = (node: Node, rates: Map<LayoutClock, number>) => {
  * a projecting node where it is shown now (so an interrupted animation
  * goes on from there), others by measuring.
  */
-export const flushSnapshots = () => {
+export const flushSnapshots = (safe?: boolean) => {
+    /**
+     * Before React changes the DOM, the layout of every dragged element is
+     * measured again: a later shift is React's, and moves it with its
+     * layout (one that happened outside a render doesn't).
+     */
+    if (safe && id && refreshed !== id) {
+        refreshed = id
+        activeDrags.forEach((controls) => controls.relayout_(true))
+    }
     if (!queue.length) return
     const nodes = queue.filter(
         (node) => node.snapAt_ !== id && node.element_.isConnected
