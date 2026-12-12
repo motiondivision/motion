@@ -87,6 +87,12 @@ export interface MotionLayoutNode extends ProjectionNode {
     kt_?: LayoutTrack
     h_?: number
     kick_?: (track: LayoutTrack) => number
+    /**
+     * The nearest dragged motion ancestor without a node, and the centre of
+     * its layout, when snapshotted and when measured.
+     */
+    dragFrom_?: any[]
+    dragTo_?: any[]
 }
 
 type Node = MotionLayoutNode
@@ -178,10 +184,31 @@ const measure = (nodes: Node[], layout?: boolean) => {
     for (const node of nodes) {
         const box = layout ? node.layout_ : node.snap_
         let shown: number[] | undefined
+        let drag: any[] | undefined
+        let searching = true
         for (let ve = node.ve_.parent; ve; ve = ve.parent) {
+            const dragging =
+                searching && elementDragControls.get(ve)?.isDragging
+            if (dragging) searching = false
             if (ve.projection) continue
             let t = found.get(ve)
             t === undefined && found.set(ve, (t = transformOf(ve)))
+            if (dragging) {
+                /**
+                 * Its children move with it: the centre of its layout box
+                 * (without its own translate).
+                 */
+                if (t) drag = [ve, t[0], t[1]]
+                else {
+                    const { x, y } = ve.measureViewportBox()
+                    const root = document.documentElement
+                    drag = [
+                        ve,
+                        (x.min + x.max) / 2 + root.scrollLeft,
+                        (y.min + y.max) / 2 + root.scrollTop,
+                    ]
+                }
+            }
             if (t) {
                 shown ||= [1, 0, 1, 0]
                 for (let i = 0; i < 2; i++) {
@@ -195,6 +222,7 @@ const measure = (nodes: Node[], layout?: boolean) => {
             }
         }
         layout ? (node.shown_ = shown) : (node.snapShown_ = shown)
+        layout ? (node.dragTo_ = drag) : (node.dragFrom_ = drag)
     }
 }
 
@@ -256,6 +284,7 @@ export const flushSnapshots = () => {
         node.snapAt_ = id
         snapVelocity(node, rates)
         node.snapShown_ = node.shown_
+        node.dragFrom_ = undefined
         ;(node.live_ = node.projecting_)
             ? copyBox(node.snap_, node.target_)
             : reads.push(node)
@@ -275,6 +304,7 @@ export const keepSnapshot = (node: Node) => {
         refresh([node])
         snapVelocity(node, new Map())
         node.snapShown_ = node.shown_
+        node.dragFrom_ = undefined
         copyBox(
             node.snap_,
             (node.live_ = node.projecting_) ? node.target_ : node.layout_
@@ -761,6 +791,15 @@ const commit = () => {
         node.hasFrom_ = !!box
         copyBox(node.from_, box || node.layout_)
         shared && mapBox(node.from_, (source as Node).snapShown_, node.shown_)
+        /**
+         * It moves with a dragged ancestor (without a node) whose layout
+         * moved.
+         */
+        const df = node.dragFrom_
+        const dt = node.dragTo_
+        if (!shared && box && df && dt && df[0] === dt[0]) {
+            moveBox(node.from_, dt[1] - df[1], dt[2] - df[2])
+        }
         box && fitFrom(node.from_, node.layout_, node.type_)
         node.ve_.notify("LayoutMeasure", node.layout_, node.from_)
     }
@@ -785,6 +824,8 @@ const commit = () => {
         if (node.kid_ === flush) continue
         const { parent_: parent, anchor_: anchor, layout_: layout } = node
         const parentMeasured = parent?.measuredAt_ === flush
+        const parentDragged =
+            parent && elementDragControls.get(parent.ve_)?.isDragging
         /**
          * It animates relative to a parent that is shown moving, or that
          * is (or is relative to) a `layoutRoot`.
@@ -797,7 +838,8 @@ const commit = () => {
                 (parentMeasured &&
                     ((parent as Node).layoutRoot_ ||
                         parent.rel_ ||
-                        isRunning(parent as Node))))
+                        isRunning(parent as Node) ||
+                        parentDragged)))
         ))
         if (rel) {
             relative(node.relTo_, layout, parent!.layout_, anchor as any)
@@ -815,6 +857,14 @@ const commit = () => {
                     node.from_,
                     !parentMeasured
                         ? parent!.target_
+                        : parentDragged
+                        ? /**
+                           * A dragged parent doesn't animate: its children
+                           * move with it, from its snapshot as measured.
+                           */
+                          parent!.snapAt_ === flush
+                            ? parent!.snap_
+                            : parent!.layout_
                         : inside || !(parent as Node).still_
                         ? parent!.from_
                         : parent!.layout_,
