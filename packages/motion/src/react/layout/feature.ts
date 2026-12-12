@@ -62,9 +62,16 @@ const setOptions = (node: Node, props: any) => {
     node.anchor_ = layoutAnchor ?? defaultAnchor
     node.crossfade_ = props.layoutCrossfade
     node.scroll_ = props.layoutScroll
-    node.root_ = props.layoutRoot
+    /**
+     * A fixed scroll container is measured, with its subtree, without the
+     * page scroll, as a `layoutRoot` is.
+     */
+    node.layoutRoot_ = !!props.layoutRoot
+    node.root_ =
+        node.layoutRoot_ ||
+        (node.scroll_ && getComputedStyle(node.element_).position === "fixed")
     node.transition_ = props.transition
-    node.still_ = !!props.layoutRoot || (!layout && !layoutId)
+    node.still_ = node.layoutRoot_ || (!layout && !layoutId)
     node.dep_ = props.layoutDependency
     if (layoutId !== node.layoutId_) {
         const stack = node.layoutId_ && stacks.get(node.layoutId_)
@@ -125,7 +132,7 @@ const LayoutFeature = (ve: LayoutElement) => {
             node.offs_?.forEach((off) => off())
             node.layoutId_ && leaveId(node)
             ve.group_?.remove(node)
-            disposeLayoutNode(node)
+            disposeLayoutNode(node, true)
             node = undefined
         }
         unregister?.()
@@ -168,7 +175,7 @@ const LayoutFeature = (ve: LayoutElement) => {
             addNode(created)
             if (ve.takeover_) {
                 ve.takeover_ = false
-                props.initial !== undefined && skipInitial(ve)
+                skipInitial(ve)
             }
         }
         setOptions(node, props)

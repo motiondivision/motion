@@ -64,6 +64,8 @@ export interface MotionLayoutNode extends ProjectionNode {
      */
     shown_?: number[]
     snapShown_?: number[]
+    /** Its `layoutRoot`: its children animate relative to it. */
+    layoutRoot_?: boolean
     /** A shown element whose `layoutId` changed. */
     switched_?: boolean
     /** Its snapshot is where its projection shows it. */
@@ -288,7 +290,11 @@ export const keepSnapshot = (node: Node) => {
 export const scheduleCommit = () => {
     if (!scheduled) {
         scheduled = true
-        queueMicrotask(commit)
+        /**
+         * After the microtasks queued in the same commit, which may still
+         * write layout (`popLayout` corrects popped elements' offsets).
+         */
+        queueMicrotask(() => queueMicrotask(commit))
     }
 }
 
@@ -317,8 +323,14 @@ export const leaveId = (node: Node) => {
     willUpdate(node)
 }
 
-export const disposeLayoutNode = (node: Node) => {
-    if (!node.gone_) {
+/**
+ * Forgets a node. One whose element left the document as a commit is
+ * pending is forgotten by that commit, after it hands its `layoutId` on.
+ */
+export const disposeLayoutNode = (node: Node, soon?: boolean) => {
+    if (soon && scheduled && !node.element_.isConnected) {
+        leaveNode(node)
+    } else if (!node.gone_) {
         node.gone_ = true
         nodes.delete(node)
         disposeNode(node)
@@ -587,7 +599,13 @@ const commit = () => {
                 lead.hidden_ = 2
                 releaseLayer(lead)
                 activate(lead)
-            } else if (!lead && leaver && leaver !== node) {
+            } else if (
+                !lead &&
+                leaver &&
+                leaver !== node &&
+                leaver.snapAt_ === flush &&
+                leaver.element_.isConnected
+            ) {
                 node.resume_ = leaver
             }
         }
@@ -767,11 +785,19 @@ const commit = () => {
         if (node.kid_ === flush) continue
         const { parent_: parent, anchor_: anchor, layout_: layout } = node
         const parentMeasured = parent?.measuredAt_ === flush
+        /**
+         * It animates relative to a parent that is shown moving, or that
+         * is (or is relative to) a `layoutRoot`.
+         */
         const rel = (node.rel_ = !!(
             !node.lead_ &&
             parent &&
             anchor &&
-            (parentMeasured || parent.projecting_)
+            (parent.projecting_ ||
+                (parentMeasured &&
+                    ((parent as Node).layoutRoot_ ||
+                        parent.rel_ ||
+                        isRunning(parent as Node))))
         ))
         if (rel) {
             relative(node.relTo_, layout, parent!.layout_, anchor as any)
@@ -864,6 +890,8 @@ const commit = () => {
      * by its own translate: its motion ancestors' translates move it too.
      */
     const moved: [Node, number, number][] = []
+    const root = document.documentElement
+    const { scrollLeft, scrollTop } = root
     for (const node of batch as Node[]) {
         releaseLayer(node)
         let dx = 0
@@ -873,13 +901,21 @@ const commit = () => {
             dx += parseFloat(x) || 0
             dy += parseFloat(y) || 0
         }
+        /**
+         * Nodes in a fixed root are measured without the page scroll.
+         */
+        let fixed: ProjectionNode | undefined = node
+        while (fixed && !fixed.root_) fixed = fixed.parent_
+        if (fixed) {
+            dx += scrollLeft
+            dy += scrollTop
+        }
         if (dx || dy) {
             moved.push([node, dx, dy])
             move(node, dx, dy)
         }
     }
-    const root = document.documentElement
-    grantLayers(batch, root.scrollLeft, root.scrollTop)
+    grantLayers(batch, scrollLeft, scrollTop)
     for (const [node, dx, dy] of moved) move(node, -dx, -dy)
     for (const node of removed) disposeLayoutNode(node)
     /**
