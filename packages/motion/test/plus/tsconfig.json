@@ -1,0 +1,12 @@
+{
+    "extends": "../../tsconfig.json",
+    "compilerOptions": {
+        "paths": {
+            "motion": ["../../src/index.ts"],
+            "motion/mini": ["../../src/mini.ts"],
+            "motion/react": ["../../src/react.ts"]
+        },
+        "noUnusedLocals": false
+    },
+    "include": ["types.check.tsx"]
+}
