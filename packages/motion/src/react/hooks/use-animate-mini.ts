@@ -1,6 +1,45 @@
-/**
- * Scaffold stub (WP05). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../utils/not-implemented"
+import { useEffect } from "react"
+import { animateMini } from "../../animation/mini/animate"
+import type { AnimationPlaybackControlsWithThen } from "../../animation/types"
+import { useConstant } from "../utils/use-constant"
 
-export const useAnimateMini: any = /* @__PURE__ */ stub("useAnimateMini")
+export interface MiniAnimationScope<T = any> {
+    current: T | null
+    animations: AnimationPlaybackControlsWithThen[]
+}
+
+/**
+ * A scope ref and a mini (WAAPI only) `animate` whose selectors match
+ * inside the scope. Animations still running on unmount are stopped.
+ */
+export const useAnimateMini = <T extends Element = any>(): [
+    MiniAnimationScope<T>,
+    typeof animateMini
+] => {
+    const scope = useConstant<MiniAnimationScope<T>>(() => ({
+        current: null,
+        animations: [],
+    }))
+
+    const animate = useConstant(
+        (): typeof animateMini => (target, keyframes, options) => {
+            const animation = animateMini(target, keyframes, options, scope)
+            const { animations } = scope
+            animations.push(animation)
+            animation.finished.then(() =>
+                animations.splice(animations.indexOf(animation) >>> 0, 1)
+            )
+            return animation
+        }
+    )
+
+    useEffect(
+        () => () => {
+            scope.animations.forEach((animation) => animation.stop())
+            scope.animations.length = 0
+        },
+        []
+    )
+
+    return [scope, animate]
+}
