@@ -188,8 +188,14 @@ export class Timeline extends AnimateGroup {
         out.vals_.forEach(({ owner_, key_, pts_, t_ }, value) => {
             const from = (pts_[0][0] * scale - 0.2) * 1000
             pts_[0][0] > 0 && pts_.unshift([0, null, "linear"])
-            pts_[pts_.length - 1][0] < natural &&
-                pts_.push([natural, null, "linear"])
+            const end = pts_[pts_.length - 1]
+            /**
+             * An easing per segment, then the last one again (which a
+             * hold to the end uses).
+             */
+            const ease = pts_.slice(1).map((p) => p[2])
+            end[0] < natural && pts_.push([natural, null, end[2]])
+            ease.push(end[2])
             const element = owner_.current === undefined ? undefined : owner_
             // The value before the timeline first animated it.
             if (!origins.has(value)) {
@@ -215,7 +221,7 @@ export class Timeline extends AnimateGroup {
                     {
                         ...t_,
                         times: pts_.map((p) => p[0] / (natural || 1)),
-                        ease: pts_.slice(1).map((p) => p[2]),
+                        ease,
                         startTime,
                     },
                     element
