@@ -12,12 +12,7 @@ import {
  * animation, `data-layout="preserve-aspect"` and border radius blending
  * in shared transitions.
  */
-function setRect(
-    element: Element,
-    left: number,
-    width: number,
-    height = 100
-) {
+function setRect(element: Element, left: number, width: number, height = 100) {
     element.getBoundingClientRect = () =>
         ({
             left,
