@@ -52,8 +52,15 @@ export const animateTarget = (
     // Values without an element (single values) read nothing from the DOM.
     const element = owner.current === undefined ? undefined : owner
 
+    /**
+     * A visual element's willChange value with add() (useWillChange)
+     * hears of each value that starts animating.
+     */
+    const willChange = owner.values?.get("willChange")
+
     const start = (key: string, value: any, keyframes: any, t: any) => {
         let controls: any
+        key && willChange?.add?.(key)
         value.start(
             (onComplete: VoidFunction) =>
                 (controls = animateMotionValue(
