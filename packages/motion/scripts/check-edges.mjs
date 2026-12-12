@@ -37,6 +37,10 @@ const coreNames = [
     "spring",
     "motionValue",
     "frame",
+    "inView",
+    "resize",
+    "styleEffect",
+    "MotionValue",
 ]
 const miniForbidden = [
     /^src\/animation\/JSAnimation\.ts$/,
