@@ -34,7 +34,13 @@ export function scopeMotion(a?: any, b?: any, c?: any): MotionScope {
     const work = new Set<VoidFunction>() as Set<VoidFunction> & ScopeWork
     work.root = hasRoot ? resolveElements(a)[0] : undefined
     work.transition = transition
-    work.elements_ = elements
+    work.track_ = (resolved) => {
+        for (const element of resolved) {
+            !element ||
+                elements.has(element) ||
+                elements.set(element, element.getAttribute("style"))
+        }
+    }
     const outer = getActiveScope()
     const conditions =
         typeof matchMedia === "string" ? { matches: matchMedia } : matchMedia

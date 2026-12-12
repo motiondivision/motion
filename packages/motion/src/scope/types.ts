@@ -37,11 +37,12 @@ export interface MotionScope {
 /**
  * The work list of a scope while it collects: its cleanups, plus what
  * collected functions read from `getActiveScope()`: the `root` that
- * selectors resolve in, the default `transition`, and the inline style of
- * each element they resolved (restored by `cancel()`).
+ * selectors resolve in, the default `transition`, and `track_`, which
+ * `resolveElements` calls with what it resolved so `cancel()` can restore
+ * their inline styles.
  */
 export interface ScopeWork extends ActiveScope {
     root?: Element
     transition?: Transition
-    elements_?: Map<Element, string | null>
+    track_?: (elements: Element[]) => void
 }
