@@ -43,8 +43,8 @@ export interface PanSessionOptions {
 export interface PanSession {
     /** The current handlers: replace them to update mid-gesture. */
     handlers_: PanHandlers
-    /** Ends the session as if its pointer lifted. */
-    finish_(event: PointerEvent): void
+    /** Ends the session as if its pointer lifted (by default with its latest event). */
+    finish_(event?: PointerEvent): void
     /** Removes the session's listeners, without callbacks. */
     end_(): void
     /** Velocity only counts movement from now on. */
@@ -213,7 +213,7 @@ export const createPanSession = (
 
     const session: PanSession = {
         handlers_: handlers,
-        finish_: (e) => {
+        finish_: (e = latest) => {
             // A move that arrived in the same frame as the release counts
             if (pending) {
                 cancelFrame(process)

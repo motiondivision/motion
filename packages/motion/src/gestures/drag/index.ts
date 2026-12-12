@@ -66,10 +66,12 @@ export const drag = (
 
         const { style } = element
         const prevTouchAction = style.touchAction
+        // WebKit only supports the prefixed property
         const prevUserSelect = style.userSelect
+        const prevWebkitUserSelect = style.webkitUserSelect
         const prevDraggable = element.getAttribute("draggable")
         style.touchAction = touchAction
-        style.userSelect = "none"
+        style.userSelect = style.webkitUserSelect = "none"
         element.setAttribute("draggable", "false")
 
         signal!.addEventListener("abort", () => {
@@ -79,6 +81,7 @@ export const drag = (
                 elementDragControls.delete(visualElement)
             style.touchAction = prevTouchAction
             style.userSelect = prevUserSelect
+            style.webkitUserSelect = prevWebkitUserSelect
             prevDraggable === null
                 ? element.removeAttribute("draggable")
                 : element.setAttribute("draggable", prevDraggable)

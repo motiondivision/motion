@@ -13,7 +13,9 @@ export interface DragControlsState {
     isDragging: boolean
     /** Starts a drag session from a press, `snapToCursor` centring the element on it. */
     start_(event: PointerEvent, snapToCursor?: boolean): void
-    /** Ends any gesture and stops the release animation. */
+    /** Ends a drag as if its pointer lifted: `onDragEnd`, then the release animation. */
+    end_(): void
+    /** Ends any gesture, without callbacks, and stops the release animation. */
     stop_(): void
     /** Listens for presses on the element and for size changes. */
     addListeners_(): VoidFunction
@@ -60,6 +62,8 @@ export const createDragControls = (
     /** 0: pressed, 1: dragging, 2: blocked by another drag's lock */
     let state = 0
     let direction: DragAxis | null = null
+    /** The `drag` prop when the drag started, for a release after it's turned off. */
+    let dragging: DragProps["drag"]
     let constraints: Record<DragAxis, Range> | false = false
     let point: DragPointConstraint | undefined
     /** Whether the press stopped a release animation. */
@@ -75,7 +79,7 @@ export const createDragControls = (
         visualElement.getValue(axis, create ? 0 : undefined)
 
     const shouldDrag = (axis: DragAxis) => {
-        const { drag } = getProps()
+        const drag = getProps().drag || dragging
         return (
             (drag === true || drag === axis) &&
             (!direction || direction === axis)
@@ -201,7 +205,8 @@ export const createDragControls = (
                     if (!shouldDrag(axis)) return
                     const value = getAxisMotionValue(axis)
                     const current = toPixels(value.get(), axis)
-                    const range =
+                    // An edge the constraints don't set is left to the transition
+                    const { min = transition.min, max = transition.max } =
                         snap === true || snap === axis
                             ? { min: 0, max: 0 }
                             : (constraints && constraints[axis]) || {}
@@ -212,7 +217,8 @@ export const createDragControls = (
                             [current, current],
                             {
                                 ...transition,
-                                ...range,
+                                min,
+                                max,
                                 velocity: velocity[axis],
                             },
                             visualElement
@@ -258,6 +264,7 @@ export const createDragControls = (
                 }
             }
             state = 1
+            dragging = props.drag
             controls.isDragging = true
             resolveConstraints()
             readOrigin()
@@ -322,7 +329,7 @@ export const createDragControls = (
     }
 
     const reset = () => {
-        session = point = undefined
+        session = point = dragging = undefined
         direction = null
         state = base.x = base.y = 0
     }
@@ -370,6 +377,7 @@ export const createDragControls = (
                 { element, transformPagePoint: getProps().transformPagePoint }
             )
         },
+        end_: () => session?.finish_(),
         stop_: () => {
             session?.end_()
             reset()
