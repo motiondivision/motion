@@ -4,11 +4,12 @@ import {
 } from "../../animation/transition"
 import type { KeyframeGenerator } from "../../animation/types"
 import { spring } from "../../generators/spring"
+import { frame, frameData } from "../../frame"
 import { elementDragControls } from "../../gestures/drag/controls"
 import { grantLayers, releaseLayer } from "../../layout/budget"
 import { addTrack, createClock, endFade } from "../../layout/clock"
 import { measureNodes, nextFlush } from "../../layout/flush"
-import { activate, refresh } from "../../layout/frame"
+import { activate, mapBox, refresh } from "../../layout/frame"
 import {
     Axis,
     axes,
@@ -56,6 +57,15 @@ export interface MotionLayoutNode extends ProjectionNode {
     still_?: boolean
     /** Queues its snapshot (called by its `LayoutGroup`). */
     willUpdate?: VoidFunction
+    /**
+     * How its motion ancestors without a node show its layout (and its
+     * snapshot): scale and offset on each axis, from its layout's space to
+     * the page.
+     */
+    shown_?: number[]
+    snapShown_?: number[]
+    /** A shown element whose `layoutId` changed. */
+    switched_?: boolean
     /** Its snapshot is where its projection shows it. */
     live_?: boolean
     /** The node it animates from in the current commit. */
@@ -95,6 +105,8 @@ let snapped: Node[] = []
 let added: Node[] = []
 let leaving: Node[] = []
 let scheduled = false
+/** Nodes that left a `layoutId` since the last commit, by that id. */
+let left = new Map<string, Node>()
 const nodes = /* @__PURE__ */ new Set<Node>()
 
 /**
@@ -163,18 +175,24 @@ const measure = (nodes: Node[], layout?: boolean) => {
     const found = new Map<VisualElement, number[] | 0>()
     for (const node of nodes) {
         const box = layout ? node.layout_ : node.snap_
+        let shown: number[] | undefined
         for (let ve = node.ve_.parent; ve; ve = ve.parent) {
             if (ve.projection) continue
             let t = found.get(ve)
             t === undefined && found.set(ve, (t = transformOf(ve)))
             if (t) {
+                shown ||= [1, 0, 1, 0]
                 for (let i = 0; i < 2; i++) {
                     const axis = box[axes[i]]
-                    axis.min = t[i] + (axis.min - t[i + 2]) / t[i + 4]
-                    axis.max = t[i] + (axis.max - t[i + 2]) / t[i + 4]
+                    const s = t[i + 4]
+                    axis.min = t[i] + (axis.min - t[i + 2]) / s
+                    axis.max = t[i] + (axis.max - t[i + 2]) / s
+                    shown[i * 2 + 1] += shown[i * 2] * (t[i + 2] - t[i] * s)
+                    shown[i * 2] *= s
                 }
             }
         }
+        layout ? (node.shown_ = shown) : (node.snapShown_ = shown)
     }
 }
 
@@ -235,6 +253,7 @@ export const flushSnapshots = () => {
     for (const node of nodes) {
         node.snapAt_ = id
         snapVelocity(node, rates)
+        node.snapShown_ = node.shown_
         ;(node.live_ = node.projecting_)
             ? copyBox(node.snap_, node.target_)
             : reads.push(node)
@@ -253,6 +272,7 @@ export const keepSnapshot = (node: Node) => {
         node.snapAt_ = node.queued_ = flush
         refresh([node])
         snapVelocity(node, new Map())
+        node.snapShown_ = node.shown_
         copyBox(
             node.snap_,
             (node.live_ = node.projecting_) ? node.target_ : node.layout_
@@ -286,6 +306,15 @@ export const leaveNode = (node: Node) => {
     current()
     leaving.push(node)
     scheduleCommit()
+}
+
+/**
+ * A node leaves its `layoutId`: the node that takes it next animates from
+ * it.
+ */
+export const leaveId = (node: Node) => {
+    left.set(node.layoutId_!, node)
+    willUpdate(node)
 }
 
 export const disposeLayoutNode = (node: Node) => {
@@ -498,6 +527,8 @@ const commit = () => {
     layoutState.instant_ = false
     const before = snapped
     const mounted = added
+    const leavers = left
+    left = new Map()
     /**
      * Snapshots of animating nodes are where they are shown now: a render
      * that took frames (a transition) may have snapshotted them earlier.
@@ -542,7 +573,25 @@ const commit = () => {
         node.resume_ = undefined
         node.mixFrom_ = undefined
         node.blend_ = false
-        node.layoutId_ && joinStack(node)
+        if (node.layoutId_) {
+            joinStack(node)
+            const lead = node.resume_ as Node | undefined
+            const leaver = leavers.get(node.layoutId_)
+            if (lead && node.switched_) {
+                /**
+                 * A shown element switching to a `layoutId` takes over at
+                 * once: the lead stays hidden behind it.
+                 */
+                node.resume_ = undefined
+                setLead(lead, node)
+                lead.hidden_ = 2
+                releaseLayer(lead)
+                activate(lead)
+            } else if (!lead && leaver && leaver !== node) {
+                node.resume_ = leaver
+            }
+        }
+        node.switched_ = false
         /**
          * Taking over from an element with the same `layoutDependency`
          * isn't a change to animate.
@@ -601,11 +650,15 @@ const commit = () => {
         }
         setLead(node)
         node.hidden_ = 0
-        const from = node.resume_
+        const from = node.resume_ as Node | undefined
         if (!from) continue
         node.fade_ = node.hidden_ = 0
         node.mixFrom_ = from
-        if (from.element_.isConnected && from.layoutId_ === node.layoutId_) {
+        if (
+            !from.gone_ &&
+            from.element_.isConnected &&
+            from.layoutId_ === node.layoutId_
+        ) {
             setLead(from, node)
             releaseLayer(from)
             from.fade_ = 0
@@ -689,6 +742,7 @@ const commit = () => {
             : undefined
         node.hasFrom_ = !!box
         copyBox(node.from_, box || node.layout_)
+        shared && mapBox(node.from_, (source as Node).snapShown_, node.shown_)
         box && fitFrom(node.from_, node.layout_, node.type_)
         node.ve_.notify("LayoutMeasure", node.layout_, node.from_)
     }
@@ -721,14 +775,27 @@ const commit = () => {
         ))
         if (rel) {
             relative(node.relTo_, layout, parent!.layout_, anchor as any)
-            node.hasFrom_
-                ? relative(
-                      node.relFrom_,
-                      node.from_,
-                      parentMeasured ? parent!.from_ : parent!.target_,
-                      anchor as any
-                  )
-                : copyBox(node.relFrom_, node.relTo_)
+            if (node.hasFrom_) {
+                /**
+                 * It starts where its source was relative to the parent if
+                 * the source moved with the parent, otherwise where it was
+                 * on the page, relative to where the parent starts.
+                 */
+                const src = node.src_
+                let inside: ProjectionNode | undefined = src
+                while (inside && inside !== parent) inside = inside.parent_
+                relative(
+                    node.relFrom_,
+                    node.from_,
+                    !parentMeasured
+                        ? parent!.target_
+                        : inside || !(parent as Node).still_
+                        ? parent!.from_
+                        : parent!.layout_,
+                    anchor as any
+                )
+                fitFrom(node.relFrom_, node.relTo_, node.type_)
+            } else copyBox(node.relFrom_, node.relTo_)
         }
         const start = rel ? node.relFrom_ : node.from_
         const end = rel ? node.relTo_ : layout
@@ -815,6 +882,14 @@ const commit = () => {
     grantLayers(batch, root.scrollLeft, root.scrollTop)
     for (const [node, dx, dy] of moved) move(node, -dx, -dy)
     for (const node of removed) disposeLayoutNode(node)
+    /**
+     * The projections are written now, so the frame that shows React's
+     * changes shows them too.
+     */
+    if (!frameData.isProcessing) {
+        frame.preRender.process(frameData)
+        frame.render.process(frameData)
+    }
     /**
      * An exiting node is done once it no longer shows: at once, or when
      * the lead it follows has animated.

@@ -17,6 +17,7 @@ import {
     disposeLayoutNode,
     flushSnapshots,
     keepSnapshot,
+    leaveId,
     leaveNode,
     MotionLayoutNode,
     scheduleCommit,
@@ -63,16 +64,20 @@ const setOptions = (node: Node, props: any) => {
     node.scroll_ = props.layoutScroll
     node.root_ = props.layoutRoot
     node.transition_ = props.transition
-    node.still_ = !layout && !layoutId
+    node.still_ = !!props.layoutRoot || (!layout && !layoutId)
     node.dep_ = props.layoutDependency
     if (layoutId !== node.layoutId_) {
         const stack = node.layoutId_ && stacks.get(node.layoutId_)
-        stack && stack.forEach(willUpdate)
+        if (stack) {
+            stack.forEach(willUpdate)
+            leaveId(node)
+        }
         leaveStack(node)
         setLead(node)
         node.follows_.forEach((follow) => setLead(follow))
         node.hidden_ = node.fade_ = 0
         node.layoutId_ = layoutId
+        node.switched_ = !!(layoutId && node.measuredAt_)
     }
 }
 
@@ -118,6 +123,7 @@ const LayoutFeature = (ve: LayoutElement) => {
     const stop = () => {
         if (node) {
             node.offs_?.forEach((off) => off())
+            node.layoutId_ && leaveId(node)
             ve.group_?.remove(node)
             disposeLayoutNode(node)
             node = undefined

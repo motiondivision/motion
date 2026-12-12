@@ -28,6 +28,27 @@ const centre = (axis: Axis) => (axis.min + axis.max) / 2
 const aspect = (box: Box) => length(box.x) / length(box.y)
 
 /**
+ * Moves an axis of a box from the space of one node's layout to another's,
+ * given how each is shown on the page (`shown_`: scale and offset on each
+ * axis, from transformed ancestors without a node).
+ */
+const mapAxis = (axis: Axis, i: number, from?: number[], to?: number[]) => {
+    if (from) {
+        axis.min = axis.min * from[i * 2] + from[i * 2 + 1]
+        axis.max = axis.max * from[i * 2] + from[i * 2 + 1]
+    }
+    if (to) {
+        axis.min = (axis.min - to[i * 2 + 1]) / to[i * 2]
+        axis.max = (axis.max - to[i * 2 + 1]) / to[i * 2]
+    }
+}
+
+export const mapBox = (box: Box, from?: number[], to?: number[]) => {
+    mapAxis(box.x, 0, from, to)
+    mapAxis(box.y, 1, from, to)
+}
+
+/**
  * Computes where `node` is shown this frame (`target_`) and the transform
  * that shows it there, given its ancestors' projections. A node moving on
  * its own goes from `from_` to `layout_`; one projected relative to its
@@ -71,6 +92,7 @@ const update = (node: ProjectionNode) => {
             const lt = lead.target_[key]
             target.min = lt.min
             target.max = own ? lt.min + length(layout) : lt.max
+            mapAxis(target, i, (lead as any).shown_, (node as any).shown_)
         } else if (rel || track) {
             const from = rel ? node.relFrom_[key] : node.from_[key]
             const to = rel ? node.relTo_[key] : layout
