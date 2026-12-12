@@ -1,6 +1,9 @@
-/**
- * Scaffold stub (WP03). Replace with the implementation; keep the export names.
- */
 import { createContext } from "react"
+import type { PresenceContextProps } from "../types"
 
-export const PresenceContext = /* @__PURE__ */ createContext<any>(null)
+/**
+ * Provided by each child of `AnimatePresence` (through `PresenceChild`).
+ * `null` outside `AnimatePresence`.
+ */
+export const PresenceContext =
+    /* @__PURE__ */ createContext<PresenceContextProps | null>(null)

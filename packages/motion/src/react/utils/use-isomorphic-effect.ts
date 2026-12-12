@@ -1,8 +1,14 @@
-/**
- * Scaffold stub (WP03). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../utils/not-implemented"
+import { useEffect, useLayoutEffect } from "react"
 
-export const useIsomorphicLayoutEffect: any = /* @__PURE__ */ stub(
-    "useIsomorphicLayoutEffect"
-)
+/**
+ * `useLayoutEffect` in the browser, `useEffect` on the server (no
+ * `document`), so server rendering doesn't warn.
+ */
+export const useIsomorphicLayoutEffect: typeof useLayoutEffect = (
+    effect,
+    deps
+) =>
+    (typeof document === "undefined" ? useEffect : useLayoutEffect)(
+        effect,
+        deps
+    )
