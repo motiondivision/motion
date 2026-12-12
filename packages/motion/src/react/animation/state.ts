@@ -1,4 +1,6 @@
 import type { Transition } from "../../animation/types"
+import { transformDefault } from "../../render/read"
+import { transformProps } from "../../render/transform-props"
 import {
     isAnimationControls,
     isControllingVariants,
@@ -117,6 +119,15 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
     let states = createStates()
     let entering: [AnimatedElement, (delay: number) => void][] = []
 
+    /**
+     * Whether a value follows its `style` value (it returned there) or an
+     * animation state controls it.
+     */
+    const setLive = (key: string, isLive: boolean) => {
+        const value: any = ve.getValue(key)
+        if (value) value.liveStyle_ = isLive
+    }
+
     const animate = (animations: [any, AnimateOptions][], delay?: number) =>
         Promise.all(
             animations.map(([definition, options]) =>
@@ -206,6 +217,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
                     removed.delete(key)
                 }
                 typeState.needs_[key] = true
+                setLive(key, false)
             }
 
             for (const key in { ...prev, ...resolved }) {
@@ -244,8 +256,14 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
         if (removed.size) {
             const fallback: Record<string, any> = {}
             removed.forEach((key) => {
+                setLive(key, true)
                 const target = getBaseTarget(ve, key)
-                if (target !== undefined) fallback[key] = target
+                /**
+                 * With no base value, a transform returns to its default.
+                 */
+                if (target !== undefined || transformProps.has(key)) {
+                    fallback[key] = target ?? transformDefault(key)
+                }
             })
             animations.push([fallback, {}])
         }

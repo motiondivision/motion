@@ -37,9 +37,12 @@ const getProps = ({
  *
  * Transforms and origins set as plain values in `style` are motion values
  * of the visual element: a new value in `style` is set on it (unless an
- * animation runs it), and a value removed from `style` is removed. Other
- * plain values that replace a motion value are written by the visual
- * element (React still renders the motion value's first value).
+ * animation runs or ran it), and a value removed from `style` is removed.
+ * Other plain values that replace a motion value are written by the visual
+ * element (React still renders the motion value's first value). A value
+ * that an animation state returned to its `style` value follows `style`
+ * again (`liveStyle_`); one an animation state controls is written again
+ * after React writes the `style` value.
  */
 const update = (instance: MotionInstance) => {
     const ve = instance.ve_!
@@ -50,12 +53,20 @@ const update = (instance: MotionInstance) => {
     for (const key in style) {
         const next = style[key]
         if (isMotionValue(next)) continue
-        const value = ve.getValue(key)
-        if (!isForced(key)) {
-            isMotionValue(prevStyle[key]) && ve.setStaticValue(key, next)
+        const value: any = ve.getValue(key)
+        if (value?.liveStyle_) {
+            next !== prevStyle[key] && value.jump(next)
+        } else if (!isForced(key)) {
+            isMotionValue(prevStyle[key])
+                ? ve.setStaticValue(key, next)
+                : value && ve.node_.mark_(key)
         } else if (!value) {
             ve.getValue(key, ve.latestValues[key] ?? next)
-        } else if (next !== prevStyle[key] && !value.isAnimating()) {
+        } else if (
+            next !== prevStyle[key] &&
+            value.liveStyle_ === undefined &&
+            !value.isAnimating()
+        ) {
             value.set(next)
         }
     }
@@ -147,7 +158,17 @@ export const renderer: Renderer = {
         const ve = instance.ve_!
         ve.featureDefinitions = instance.definitions_() as any
         ve.updateFeatures()
-        queueMicrotask(() => ve.render())
+        /**
+         * Every known value is written again after React's commit, which
+         * may have written over them.
+         */
+        queueMicrotask(() => {
+            const { latestValues } = ve
+            for (const key in latestValues) {
+                latestValues[key] !== undefined && ve.node_.mark_(key)
+            }
+            ve.render()
+        })
         arrived && ve.animationState?.animateChanges()
     },
 }

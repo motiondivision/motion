@@ -232,10 +232,17 @@ export const animateValues = (
             const startTime = handoff(appearId, key, frame)
             if (startTime !== null) valueTransition.startTime = startTime
         }
-        if (props.skipAnimations) {
+        if (props.skipAnimations || key === "zIndex") {
             valueTransition = { type: false }
         } else if (reduce && transformProps.has(key)) {
             valueTransition = { type: false, delay: valueTransition.delay }
+        }
+        /**
+         * An instant change after a delay holds the current value during
+         * the delay, as a tween too short to see.
+         */
+        if (valueTransition.type === false && valueTransition.delay) {
+            valueTransition = { delay: valueTransition.delay, duration: 1e-9 }
         }
         transitions[key] = valueTransition
         values[key] = valueTarget

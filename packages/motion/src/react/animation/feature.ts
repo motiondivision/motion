@@ -29,11 +29,29 @@ export const AnimationFeature = (ve: AnimatedElement) => {
         }
     }
 
+    const element = ve as any
+    const initialValues = (element.initialValues_ ||= { ...ve.latestValues })
+
     return {
         mount: () => {
             parent = getVariantParent(ve)
             parent && (parent.variantChildren_ ||= new Set()).add(ve)
             update()
+            /**
+             * Mounted again after an unmount (a Suspense boundary that
+             * suspended again, Activity): values return to their initial
+             * state, unless the presence keeps them, and the mount
+             * animation plays again.
+             */
+            if (element.remount_) {
+                element.remount_ = false
+                if (!ve.presenceContext?.keepValuesOnRemount) {
+                    for (const key in initialValues) {
+                        ve.getValue(key)?.jump(initialValues[key])
+                    }
+                }
+                state.animateChanges()
+            }
         },
         update,
         unmount: () => {
@@ -41,6 +59,7 @@ export const AnimationFeature = (ve: AnimatedElement) => {
             parent?.variantChildren_?.delete(ve)
             state.reset()
             ve.animationState = undefined
+            element.remount_ = true
         },
     }
 }
