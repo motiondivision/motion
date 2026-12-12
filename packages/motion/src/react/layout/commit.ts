@@ -56,6 +56,8 @@ export interface MotionLayoutNode extends ProjectionNode {
     still_?: boolean
     /** Queues its snapshot (called by its `LayoutGroup`). */
     willUpdate?: VoidFunction
+    /** Its snapshot is where its projection shows it. */
+    live_?: boolean
     /** The node it animates from in the current commit. */
     src_?: Node
     /**
@@ -81,6 +83,11 @@ type Node = MotionLayoutNode
  * The layout transition when none is given.
  */
 const defaultTransition = { duration: 0.45, ease: [0.4, 0, 0.1, 1] }
+
+/**
+ * ω·visualDuration of a spring (2π / 1.2).
+ */
+const visualPhase = 5.235987755982989
 
 let id = 0
 let queue: Node[] = []
@@ -228,7 +235,9 @@ export const flushSnapshots = () => {
     for (const node of nodes) {
         node.snapAt_ = id
         snapVelocity(node, rates)
-        node.projecting_ ? copyBox(node.snap_, node.target_) : reads.push(node)
+        ;(node.live_ = node.projecting_)
+            ? copyBox(node.snap_, node.target_)
+            : reads.push(node)
         snapped.push(node)
     }
     measure(reads)
@@ -244,7 +253,10 @@ export const keepSnapshot = (node: Node) => {
         node.snapAt_ = node.queued_ = flush
         refresh([node])
         snapVelocity(node, new Map())
-        copyBox(node.snap_, node.projecting_ ? node.target_ : node.layout_)
+        copyBox(
+            node.snap_,
+            (node.live_ = node.projecting_) ? node.target_ : node.layout_
+        )
         snapped.push(node)
     }
 }
@@ -332,10 +344,10 @@ const reducesMotion = (props: any) =>
 const transitionOf = (node: Node, isInstant: boolean): [any, any] => {
     if (isInstant || reducesMotion(node.ve_.getProps()))
         return [0, { type: false }]
-    let key: any = node.transition_ || 1
+    const t = node.transition_
+    let key: any = t || 1
     let transition: any =
-        getValueTransition(node.transition_ || {}, "layout") ||
-        defaultTransition
+        (t && getValueTransition(t, "layout")) || defaultTransition
     if (transition.mass === "auto") {
         key = node
         const { layout_: layout } = node
@@ -344,10 +356,26 @@ const transitionOf = (node: Node, isInstant: boolean): [any, any] => {
             10,
             Math.sqrt(length(layout.x) * length(layout.y)) / 100
         )
+        let {
+            stiffness = 100,
+            damping = 10,
+            visualDuration,
+            bounce,
+        } = transition
+        /**
+         * A `visualDuration` spring becomes the stiffness and damping it
+         * has with a mass of 1, so the mass slows it down.
+         */
+        if (visualDuration && transition.stiffness === undefined) {
+            const b = clamp(-0.95, 0.95, bounce ?? 0.25)
+            stiffness = (visualPhase / visualDuration) ** 2
+            damping = 2 * (b < 0 ? 1 / (1 + b) : 1 - b) * Math.sqrt(stiffness)
+        }
         transition = {
             ...transition,
             mass,
-            damping: transition.damping && transition.damping * Math.sqrt(mass),
+            stiffness,
+            damping: damping * Math.sqrt(mass),
         }
     }
     return [key, { layout: transition }]
@@ -470,6 +498,18 @@ const commit = () => {
     layoutState.instant_ = false
     const before = snapped
     const mounted = added
+    /**
+     * Snapshots of animating nodes are where they are shown now: a render
+     * that took frames (a transition) may have snapshotted them earlier.
+     */
+    const live = before.filter((node) => node.live_)
+    const rates = new Map<LayoutClock, number>()
+    refresh(live)
+    for (const node of live) {
+        node.live_ = false
+        snapVelocity(node, rates)
+        copyBox(node.snap_, node.target_)
+    }
     const candidates = leaving
     snapped = []
     added = []

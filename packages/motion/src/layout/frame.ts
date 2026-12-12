@@ -161,6 +161,12 @@ export const deactivate = (node: ProjectionNode) => active.delete(node)
 const round = (v: number, precision: number) =>
     Math.round(v * precision) / precision
 
+/**
+ * A scale, unrounded (rounding moves the edges of big boxes), but 1 when
+ * it only differs from 1 by float noise.
+ */
+const unit = (s: number) => (Math.abs(s - 1) < 1e-12 ? 1 : s)
+
 const fadeIn = (p: number) => {
     p = clamp(0, 1, p * 2)
     return Math.sqrt(1 - (1 - p) * (1 - p))
@@ -250,8 +256,8 @@ export const writeProjection = (node: ProjectionNode) => {
     const { x, y } = node.ax_
     const tx = round(x.t_, 1e8)
     const ty = round(y.t_, 1e8)
-    const sx = round(x.s_, 1e12)
-    const sy = round(y.s_, 1e12)
+    const sx = unit(x.s_)
+    const sy = unit(y.s_)
     const scaled = sx !== 1 || sy !== 1
     let transform =
         tx || ty || scaled

@@ -1,6 +1,7 @@
 import { Component, createElement, useContext } from "react"
-import { leaveStack, setLead, stacks } from "../../layout/node"
-import { getLayoutNode } from "../../layout/registry"
+import { writeProjection } from "../../layout/frame"
+import { leaveStack, ProjectionNode, setLead, stacks } from "../../layout/node"
+import { layoutNodes } from "../../layout/registry"
 import type { VisualElement } from "../../render/VisualElement"
 import { isMotionValue } from "../../value"
 import { LayoutGroupContext } from "../context/LayoutGroupContext"
@@ -140,8 +141,13 @@ const LayoutFeature = (ve: LayoutElement) => {
             return stop()
         if (!node || node.gone_ || node.element_ !== element) {
             node && stop()
-            const created = (node = getLayoutNode(element, ve) as Node)
-            created.gone_ = false
+            const created: Node = (node = new ProjectionNode(
+                element,
+                ve,
+                ve.on("Render", () => writeProjection(created))
+            ))
+            ve.projection = created
+            layoutNodes.set(element, created)
             created.willUpdate = () => willUpdate(created)
             created.offs_ = [
                 ve.on("LayoutAnimationStart", () =>
