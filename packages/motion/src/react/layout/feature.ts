@@ -128,7 +128,16 @@ const LayoutFeature = (ve: LayoutElement) => {
     const update = () => {
         const props = ve.getProps()
         const element = ve.current as HTMLElement | null
-        if (!isEnabled(props) || !element) return stop()
+        /**
+         * An element with `display: contents` has no box: its children
+         * animate as children of its parent.
+         */
+        if (
+            !isEnabled(props) ||
+            !element ||
+            props.style?.display === "contents"
+        )
+            return stop()
         if (!node || node.gone_ || node.element_ !== element) {
             node && stop()
             const created = (node = getLayoutNode(element, ve) as Node)
@@ -264,9 +273,10 @@ class Measure extends Component<MeasureProps> {
     }
 
     /**
-     * A node with a `layoutId` keeps where it was shown as it leaves, for
-     * the element that takes its place (the others of its stack are
-     * snapshotted too).
+     * As a node leaves (before React removes its element), the rest of its
+     * `LayoutGroup` is snapshotted. One with a `layoutId` keeps where it
+     * was shown, for the element that takes its place (the others of its
+     * stack are snapshotted too).
      */
     componentWillUnmount() {
         const node = this.props.visualElement.projection as Node | undefined
@@ -274,8 +284,9 @@ class Measure extends Component<MeasureProps> {
         if (node.layoutId_) {
             keepSnapshot(node)
             stacks.get(node.layoutId_)?.forEach(willUpdate)
-            flushSnapshots()
         }
+        this.props.group?.remove(node)
+        flushSnapshots()
         leaveNode(node)
     }
 }

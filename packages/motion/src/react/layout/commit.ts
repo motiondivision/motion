@@ -1,4 +1,9 @@
-import { getValueTransition } from "../../animation/transition"
+import {
+    getValueTransition,
+    inferTransitionType,
+} from "../../animation/transition"
+import type { KeyframeGenerator } from "../../animation/types"
+import { spring } from "../../generators/spring"
 import { elementDragControls } from "../../gestures/drag/controls"
 import { grantLayers, releaseLayer } from "../../layout/budget"
 import { addTrack, createClock, endFade } from "../../layout/clock"
@@ -13,6 +18,7 @@ import {
     createBox,
     joinStack,
     LayoutClock,
+    LayoutTrack,
     leaveStack,
     length,
     ProjectionNode,
@@ -50,6 +56,23 @@ export interface MotionLayoutNode extends ProjectionNode {
     still_?: boolean
     /** Queues its snapshot (called by its `LayoutGroup`). */
     willUpdate?: VoidFunction
+    /** The node it animates from in the current commit. */
+    src_?: Node
+    /**
+     * Its velocity (px/s) when snapshotted while animating, relative to
+     * its parent if `velRel_`: x centre, x size, y centre, y size.
+     */
+    vel_?: number[]
+    velRel_?: boolean
+    /**
+     * The velocity its spring started with, and the displacement per unit
+     * of it (`h_`, last read) that `kick_` reads from `kg_` for its track.
+     */
+    kv_?: number[]
+    kg_?: KeyframeGenerator<number>
+    kt_?: LayoutTrack
+    h_?: number
+    kick_?: (track: LayoutTrack) => number
 }
 
 type Node = MotionLayoutNode
@@ -149,6 +172,46 @@ const measure = (nodes: Node[], layout?: boolean) => {
 }
 
 /**
+ * The rate (1/s) of a clock's progress at its last frame.
+ */
+const rateOf = (clock: LayoutClock) => {
+    const t = clock.current_
+    const a = clock.sample(t - 4).value
+    return (clock.sample(t).value - a) * 250
+}
+
+/**
+ * Stores the velocity of `node`'s centre and size, if it animates on its
+ * own, so a spring that interrupts it starts with it.
+ */
+const snapVelocity = (node: Node, rates: Map<LayoutClock, number>) => {
+    const track = node.track_
+    node.velRel_ = undefined
+    if (!track || track.stopped_ || node.lead_) return
+    const clock = track.parent
+    let rate = rates.get(clock)
+    rate === undefined && rates.set(clock, (rate = rateOf(clock)))
+    const rel = (node.velRel_ = !!node.rel_)
+    const from = rel ? node.relFrom_ : node.from_
+    const to = rel ? node.relTo_ : node.layout_
+    const kicked = node.kt_ === track
+    const dh = kicked
+        ? node.kg_!.velocity!(Math.max(0, clock.current_ - clock.delay_))
+        : 0
+    const v = (node.vel_ ||= [0, 0, 0, 0])
+    for (let i = 0; i < 2; i++) {
+        const f = from[axes[i]]
+        const t = to[axes[i]]
+        v[i * 2] =
+            ((t.min + t.max - f.min - f.max) / 2) * rate +
+            (kicked ? node.kv_![i * 2] * dh : 0)
+        v[i * 2 + 1] =
+            (length(t) - length(f)) * rate +
+            (kicked ? node.kv_![i * 2 + 1] * dh : 0)
+    }
+}
+
+/**
  * Snapshots the queued nodes, in one pass (before React changes the DOM):
  * a projecting node where it is shown now (so an interrupted animation
  * goes on from there), others by measuring.
@@ -160,9 +223,11 @@ export const flushSnapshots = () => {
     )
     queue = []
     const reads: Node[] = []
+    const rates = new Map<LayoutClock, number>()
     refresh(nodes)
     for (const node of nodes) {
         node.snapAt_ = id
+        snapVelocity(node, rates)
         node.projecting_ ? copyBox(node.snap_, node.target_) : reads.push(node)
         snapped.push(node)
     }
@@ -178,6 +243,7 @@ export const keepSnapshot = (node: Node) => {
     if (node.snapAt_ !== flush && node.measuredAt_) {
         node.snapAt_ = node.queued_ = flush
         refresh([node])
+        snapVelocity(node, new Map())
         copyBox(node.snap_, node.projecting_ ? node.target_ : node.layout_)
         snapped.push(node)
     }
@@ -287,6 +353,51 @@ const transitionOf = (node: Node, isInstant: boolean): [any, any] => {
     return [key, { layout: transition }]
 }
 
+/**
+ * Whether a layout transition is a spring that starts with the velocity of
+ * the animation it interrupts: not one with a duration, or repeated.
+ */
+const takesVelocity = (t: any) => {
+    const type = inferTransitionType(t)
+    return (
+        (type === "spring" || type === spring) &&
+        t.duration === undefined &&
+        !t.repeat
+    )
+}
+
+/**
+ * Sets the velocity `node` starts with from the node it animates from
+ * (and that one's drag), if any. Velocity relative to a parent only
+ * carries to an animation relative to a parent.
+ */
+const kickFrom = (node: Node, source: Node, rel: boolean) => {
+    const v = source.velRel_ === rel ? source.vel_ : undefined
+    const kv = (node.kv_ ||= [0, 0, 0, 0])
+    let moving = false
+    for (let i = 0; i < 4; i++) {
+        kv[i] = v ? v[i] : 0
+        if (source !== node && !(i & 1)) {
+            kv[i] += source.ve_.getValue(i ? "y" : "x")?.getVelocity() || 0
+        }
+        if (kv[i]) moving = true
+    }
+    return moving
+}
+
+/**
+ * The displacement per unit of start velocity, this frame, of a node's
+ * spring.
+ */
+const kickOf = (node: Node) => (track: LayoutTrack) =>
+    track !== node.kt_
+        ? 0
+        : track.stopped_
+        ? node.h_!
+        : (node.h_ = node.kg_!.next(
+              Math.max(0, track.parent.current_ - track.parent.delay_)
+          ).value)
+
 const centreOf = (box: Box) => ({
     x: (box.x.min + box.x.max) / 2,
     y: (box.y.min + box.y.max) / 2,
@@ -325,12 +436,19 @@ const move = (node: Node, dx: number, dy: number) => {
 
 /**
  * Moves the layout of the descendants of `node` that weren't measured by
- * the shift of `node`'s layout: they moved with it.
+ * the shift of `node`'s layout: they moved with it. Those not animating
+ * are shown where they are in their parent, so they move with it.
  */
 const shift = (node: Node, flush: number, dx: number, dy: number) => {
     node.children_.forEach((child: Node) => {
         if (child.measuredAt_ === flush) return
         moveBox(child.layout_, dx, dy)
+        const anchor = child.anchor_ as any
+        if (anchor && !child.lead_ && !child.track_) {
+            child.rel_ = true
+            relative(child.relTo_, child.layout_, node.layout_, anchor)
+            copyBox(child.relFrom_, child.relTo_)
+        }
         shift(child, flush, dx, dy)
     })
 }
@@ -378,16 +496,6 @@ const commit = () => {
                 : remove(node)
         }
     }
-    ;(globalThis as any).DBG &&
-        console.log(
-            "commit",
-            flush,
-            before.length,
-            mounted.length,
-            candidates.length,
-            after.length,
-            removed.length
-        )
     if (!after.length && !removed.length) return
 
     for (const node of after) {
@@ -436,7 +544,11 @@ const commit = () => {
 
     for (const node of after) {
         const stack = node.layoutId_ && stacks.get(node.layoutId_)
-        if (!stack) {
+        /**
+         * An instant transition doesn't show the members of a stack at
+         * its lead: each stays where it is.
+         */
+        if (!stack || isInstant) {
             setLead(node)
             node.hidden_ = node.fade_ = 0
             continue
@@ -501,9 +613,12 @@ const commit = () => {
     for (const node of measured) {
         const old = node.old_
         if (old) {
-            const dx = node.layout_.x.min - old.x.min
-            const dy = node.layout_.y.min - old.y.min
-            ;(dx || dy) && shift(node, flush, dx, dy)
+            shift(
+                node,
+                flush,
+                node.layout_.x.min - old.x.min,
+                node.layout_.y.min - old.y.min
+            )
         }
     }
 
@@ -513,25 +628,6 @@ const commit = () => {
             source = source.resume_
         }
         const shared = source && source !== node
-        const box = shared
-            ? source!.snap_
-            : node.snapAt_ === flush
-            ? node.snap_
-            : undefined
-        node.hasFrom_ = !!box
-        copyBox(node.from_, box || node.layout_)
-        box && fitFrom(node.from_, node.layout_, node.type_)
-
-        ;(globalThis as any).DBG &&
-            console.log(
-                "measure",
-                node.element_.id,
-                JSON.stringify(node.layout_),
-                JSON.stringify(node.from_),
-                node.hasFrom_,
-                !!node.resume_
-            )
-        node.ve_.notify("LayoutMeasure", node.layout_, node.from_)
         /**
          * A running animation whose layout didn't change goes on.
          */
@@ -543,7 +639,18 @@ const commit = () => {
         ) {
             node.kid_ = flush
             kids.push(node)
+            continue
         }
+        node.src_ = shared ? source : node.snapAt_ === flush ? node : undefined
+        const box = shared
+            ? source!.snap_
+            : node.snapAt_ === flush
+            ? node.snap_
+            : undefined
+        node.hasFrom_ = !!box
+        copyBox(node.from_, box || node.layout_)
+        box && fitFrom(node.from_, node.layout_, node.type_)
+        node.ve_.notify("LayoutMeasure", node.layout_, node.from_)
     }
 
     for (const node of kids) {
@@ -560,6 +667,7 @@ const commit = () => {
     }
 
     const clocks = new Map<any, LayoutClock>()
+    const kickClocks = new Map<any, LayoutClock>()
     const batch: ProjectionNode[] = []
     for (const node of after) {
         if (node.kid_ === flush) continue
@@ -590,17 +698,48 @@ const commit = () => {
             (rel || node.hasFrom_) &&
             !boxEquals(start, end) &&
             !elementDragControls.get(node.ve_)?.isDragging
-        node.path_ = undefined
+        node.path_ = node.kt_ = undefined
         if (changed) {
-            const [key, transition] = transitionOf(node, isInstant)
-            const path = transition.layout?.path
+            let [key, transition] = transitionOf(node, isInstant)
+            const t = transition.layout
+            const path = t?.path
             if (path) {
                 node.path_ = path(centreOf(start), centreOf(end))
                 node.point_ ||= { x: 0, y: 0 }
             }
-            let clock = clocks.get(key)
-            if (!clock) clocks.set(key, (clock = createClock(transition)))
-            addTrack(clock, node)
+            /**
+             * A spring interrupting a moving node starts with its velocity,
+             * and settles closely, so the velocity is gone when it ends.
+             */
+            const source = node.src_
+            const kick =
+                t && source && takesVelocity(t) && kickFrom(node, source, rel)
+            const group = kick ? kickClocks : clocks
+            let clock = group.get(key)
+            if (!clock) {
+                kick &&
+                    (transition = {
+                        layout: {
+                            restDelta: 1e-3,
+                            restSpeed: 1e-3,
+                            ...t,
+                        },
+                    })
+                group.set(key, (clock = createClock(transition)))
+            }
+            const track = addTrack(clock, node)
+            if (kick) {
+                node.kg_ = spring({
+                    ...t,
+                    keyframes: [0, 0],
+                    velocity: 1,
+                    restDelta: 1e-9,
+                    restSpeed: 1e-9,
+                })
+                node.kt_ = track
+                node.h_ = 0
+                node.kick_ ||= kickOf(node)
+            }
             batch.push(node)
         } else {
             node.track_ = undefined

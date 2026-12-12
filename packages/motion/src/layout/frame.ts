@@ -10,7 +10,7 @@ import {
     correctShadow,
     mixRadius,
 } from "./correct"
-import { Axis, axes, LayoutTrack, length, ProjectionNode } from "./node"
+import { Axis, axes, Box, LayoutTrack, length, ProjectionNode } from "./node"
 
 /**
  * Nodes updated every frame: those with a running track, until one more
@@ -24,6 +24,8 @@ export const progressOf = (track?: LayoutTrack) =>
     track ? (track.stopped_ ? track.frozen_ : track.parent.value_.get()) : 1
 
 const centre = (axis: Axis) => (axis.min + axis.max) / 2
+
+const aspect = (box: Box) => length(box.x) / length(box.y)
 
 /**
  * Computes where `node` is shown this frame (`target_`) and the transform
@@ -43,6 +45,21 @@ const update = (node: ProjectionNode) => {
     node.projecting_ = !!(track || fromParent || lead)
     const point =
         track && !lead && node.path_ ? node.path_(p, node.point_) : undefined
+    /**
+     * A spring that started with a velocity (`kv_`: centre and size on each
+     * axis, px/s) adds it times its displacement per unit of it (`kick_`).
+     */
+    const kick: number = (track && !lead && (node as any).kick_?.(track)) || 0
+    const kv = (node as any).kv_
+    /**
+     * A follower animating its position only keeps its own size, at the
+     * lead's top left corner.
+     */
+    const type = lead && node.type_
+    const own =
+        type === "position" ||
+        (type === "preserve-aspect" &&
+            Math.abs(aspect(node.layout_) - aspect(lead!.layout_)) > 0.2)
 
     for (let i = 0; i < 2; i++) {
         const key = axes[i]
@@ -51,8 +68,9 @@ const update = (node: ProjectionNode) => {
         const a = node.ax_[key]
 
         if (lead) {
-            target.min = lead.target_[key].min
-            target.max = lead.target_[key].max
+            const lt = lead.target_[key]
+            target.min = lt.min
+            target.max = own ? lt.min + length(layout) : lt.max
         } else if (rel || track) {
             const from = rel ? node.relFrom_[key] : node.from_[key]
             const to = rel ? node.relTo_[key] : layout
@@ -60,9 +78,15 @@ const update = (node: ProjectionNode) => {
             const base = pt
                 ? mix(pt.min, pt.max, (node.anchor_ as any)[key])
                 : 0
-            const size = mix(length(from), length(to), p)
+            const size = Math.max(
+                0,
+                mix(length(from), length(to), p) +
+                    (kick && kick * kv[i * 2 + 1])
+            )
             const c =
-                base + (point ? point[key] : mix(centre(from), centre(to), p))
+                base +
+                (point ? point[key] : mix(centre(from), centre(to), p)) +
+                (kick && kick * kv[i * 2])
             target.min = c - size / 2
             target.max = c + size / 2
         } else {
@@ -284,7 +308,7 @@ export const writeProjection = (node: ProjectionNode) => {
         style.pointerEvents = own(latest, "pointerEvents")
     }
 
-    if (hidden) return
+    if (hidden === 2) return
     const { target_: target, layout_: layout } = node
     const width = length(target.x)
     const height = length(target.y)
