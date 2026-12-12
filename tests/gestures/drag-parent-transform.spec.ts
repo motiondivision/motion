@@ -41,14 +41,16 @@ test("drag: follows the pointer in a rotate(180deg) parent", async ({
     expect((await rect(page, "#box")).left).toBeGreaterThan(350)
 })
 
-test("drag: a transformPagePoint option replaces the parent mapping", async ({
+test("drag: follows the pointer through nested parents that don't commute", async ({
     page,
 }) => {
-    await open(page, "scale=0.5&identity")
-    await dragFromTo(page, { x: 10, y: 10 }, { x: 110, y: 110 })
+    await open(page, "nested")
+    const start = await rect(page, "#box")
+    const x = (start.left + start.right) / 2
+    const y = (start.top + start.bottom) / 2
 
-    // Unmapped, the box moves 100px in its parent's space: 50px on screen
-    const { left, top } = await rect(page, "#box")
-    expect(left).toBeCloseTo(50, -1)
-    expect(top).toBeCloseTo(50, -1)
+    await dragFromTo(page, { x, y }, { x: x + 100, y })
+    const end = await rect(page, "#box")
+    expect(end.left - start.left).toBeCloseTo(100, 0)
+    expect(end.top - start.top).toBeCloseTo(0, 0)
 })

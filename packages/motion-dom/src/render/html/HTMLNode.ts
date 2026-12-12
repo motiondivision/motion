@@ -1,4 +1,3 @@
-import type { TransformPoint } from "motion-utils"
 import { DOMKeyframesResolver } from "../../animation/keyframes/DOMKeyframesResolver"
 import { addStyleValue, readStyleValue } from "../../effects/style"
 import { MotionNode } from "../../node/MotionNode"
@@ -48,13 +47,8 @@ export class HTMLNode extends MotionNode<HTMLElement> {
             ? defaultTransformValue(key)
             : readStyleValue(element, key)
 
-    /**
-     * Set by drag() to map page points into the element's parent space.
-     */
-    transformPagePoint?: TransformPoint
-
     measureViewportBox() {
-        return measureViewportBox(this.current!, this.transformPagePoint)
+        return measureViewportBox(this.current!)
     }
 
     setStaticValue(key: string, value: string | number) {
@@ -102,9 +96,7 @@ export class HTMLNode extends MotionNode<HTMLElement> {
         this.projection?.applyProjectionStyles(this.current!.style)
     }
 
-    getTransformPagePoint() {
-        return this.transformPagePoint
-    }
+    getTransformPagePoint() {}
 
     getDefaultTransition() {}
 

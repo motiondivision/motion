@@ -15,7 +15,8 @@
     <body>
         <!--
             Mirrors dev/react/src/tests/drag-scaled-parent.tsx (?scale=)
-            and drag-rotated-parent.tsx (?rotate=).
+            and drag-rotated-parent.tsx (?rotate=). ?nested puts a
+            scale(2, 1) parent inside a rotate(90deg) one.
         -->
         <div id="container"><div id="box"></div></div>
         <script type="module" src="/src/inc.js"></script>
@@ -25,7 +26,15 @@
             const params = new URLSearchParams(window.location.search)
             const container = document.getElementById("container")
 
-            if (params.has("rotate")) {
+            if (params.has("nested")) {
+                const outer = document.createElement("div")
+                outer.style.cssText =
+                    "position: absolute; top: 100px; left: 100px; width: 400px; height: 400px; transform: rotate(90deg)"
+                container.style.cssText =
+                    "width: 200px; height: 200px; transform: scale(2, 1); transform-origin: top left"
+                document.body.appendChild(outer)
+                outer.appendChild(container)
+            } else if (params.has("rotate")) {
                 container.style.cssText = `position: absolute; top: 0; left: 0; width: 400px; height: 400px; transform: rotate(${params.get(
                     "rotate"
                 )}deg)`
@@ -35,14 +44,7 @@
                 }); transform-origin: top left`
             }
 
-            drag("#box", {
-                elastic: 0,
-                momentum: false,
-                // ?identity: a transformPagePoint that leaves points as they are
-                transformPagePoint: params.has("identity")
-                    ? (point) => point
-                    : undefined,
-            })
+            drag("#box", { elastic: 0, momentum: false })
         </script>
     </body>
 </html>
