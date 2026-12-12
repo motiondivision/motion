@@ -15,9 +15,7 @@
     <body>
         <!--
             Mirrors dev/react/src/tests/drag-scaled-parent.tsx (?scale=)
-            and drag-rotated-parent.tsx (?rotate=). React compensates with
-            transformPagePoint={correctParentTransform(ref)}, which
-            vanilla drag() has no option for.
+            and drag-rotated-parent.tsx (?rotate=).
         -->
         <div id="container"><div id="box"></div></div>
         <script type="module" src="/src/inc.js"></script>
@@ -37,7 +35,14 @@
                 }); transform-origin: top left`
             }
 
-            drag("#box", { elastic: 0, momentum: false })
+            drag("#box", {
+                elastic: 0,
+                momentum: false,
+                // ?identity: a transformPagePoint that leaves points as they are
+                transformPagePoint: params.has("identity")
+                    ? (point) => point
+                    : undefined,
+            })
         </script>
     </body>
 </html>

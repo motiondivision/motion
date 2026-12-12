@@ -1,6 +1,7 @@
-import type { BoundingBox } from "motion-utils"
+import type { BoundingBox, TransformPoint } from "motion-utils"
 import type { InertiaOptions } from "../../animation/types"
 import type { MotionNodeOptions } from "../../node/types"
+import { HTMLNode } from "../../render/html/HTMLNode"
 import { visualElementStore } from "../../render/store"
 import type { VisualElement } from "../../render/VisualElement"
 import { activeScope, addToScope } from "../../scope/active"
@@ -11,6 +12,7 @@ import {
 } from "../../utils/resolve-elements"
 import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
+import { createParentTransformPoint } from "./utils/parent-transform"
 import { VisualElementDragControls } from "./VisualElementDragControls"
 
 /**
@@ -89,6 +91,13 @@ export interface DragOptions {
      * `BoundingBox` to override them.
      */
     onMeasureConstraints?: (constraints: BoundingBox) => BoundingBox | void
+
+    /**
+     * Map page points into the element's parent space. By default, drag
+     * maps them through the inverse of the parents' CSS transforms, or an
+     * SVG parent's viewBox scale, so the element follows the pointer.
+     */
+    transformPagePoint?: TransformPoint
 }
 
 const toProps = ({
@@ -200,8 +209,31 @@ export function drag(
          */
         node.setOptions({ alwaysMeasureLayout: true })
 
+        const visualElement = visualElementStore.get(element)
+
+        /**
+         * A motion component's node gets its transformPagePoint from
+         * MotionConfig. Otherwise map points through the parents'
+         * transforms, read again on each press.
+         */
+        let removeReset: VoidFunction | undefined
+        if (visualElement instanceof HTMLNode) {
+            let transformPagePoint = options.transformPagePoint
+
+            if (!transformPagePoint) {
+                const [transformPoint, reset] =
+                    createParentTransformPoint(element)
+                transformPagePoint = transformPoint
+                element.addEventListener("pointerdown", reset, true)
+                removeReset = () =>
+                    element.removeEventListener("pointerdown", reset, true)
+            }
+
+            visualElement.transformPagePoint = transformPagePoint
+        }
+
         const controls = new VisualElementDragControls(
-            visualElementStore.get(element) as VisualElement<HTMLElement>,
+            visualElement as VisualElement<HTMLElement>,
             () => props
         )
         const removeListeners = controls.addListeners()
@@ -212,6 +244,10 @@ export function drag(
 
         return () => {
             removeStyles()
+            removeReset?.()
+            if (visualElement instanceof HTMLNode) {
+                visualElement.transformPagePoint = undefined
+            }
             removeListeners?.()
             controls.cancel()
             controls.stopAnimation()
