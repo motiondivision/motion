@@ -3,7 +3,9 @@ import {
     forwardRef,
     Fragment,
     useContext,
+    useEffect,
     useMemo,
+    useReducer,
     useRef,
     type ReactElement,
 } from "react"
@@ -125,6 +127,20 @@ export const createMotionComponent = (
                         )
                 }
             }
+        } else if (config.isStatic) {
+            /**
+             * Without a visual element, a static component renders again
+             * when its motion values change (after any render in progress).
+             */
+            const [, rerender] = useReducer((n: number) => n + 1, 0)
+            useEffect(() => {
+                const offs = Object.values({ ...props, ...props.style })
+                    .filter(isMotionValue)
+                    .map((value) =>
+                        value.on("change", () => queueMicrotask(rerender))
+                    )
+                return () => offs.forEach((off) => off())
+            })
         }
 
         /**
