@@ -63,7 +63,18 @@ const update = (node: ProjectionNode) => {
     lead && update(lead)
     const fromParent = parent?.projecting_
     const p = progressOf(track)
-    node.projecting_ = !!(track || fromParent || lead)
+    const projecting = !!(track || fromParent || lead)
+    if (projecting !== !!node.projecting_) {
+        node.projecting_ = projecting
+        /**
+         * A transform on the compositor can't show the projection: the
+         * element's compositor decides again.
+         */
+        node.ve_.values.forEach(
+            (value: any, key) =>
+                isTransformKey(key) && value.animation?.toMainThread_?.()
+        )
+    }
     const point =
         track && !lead && node.path_ ? node.path_(p, node.point_) : undefined
     /**

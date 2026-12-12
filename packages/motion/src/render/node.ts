@@ -49,6 +49,13 @@ export interface RenderNode {
     box_?: boolean
     /** The unbind function of each bound key. */
     unbinds_: Map<string, VoidFunction>
+    /** The WAAPI animation playing its transform on the compositor. */
+    waapi_?: Animation
+    /**
+     * Moves the animations of its transform from the compositor to the
+     * main thread now (projection measures the element).
+     */
+    handOff_?: VoidFunction
 }
 
 export const isTransformKey = (key: string) =>

@@ -98,7 +98,7 @@ const collect = (
 
 const hasTransform = (node: ProjectionNode) => {
     const { transform } = node.element_.style
-    return transform && transform !== "none"
+    return (transform && transform !== "none") || node.ve_.node_?.waapi_
 }
 
 const setAxis = (axis: Axis, min: number, max: number, offset: number) => {
@@ -137,6 +137,12 @@ export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
         }
     }
     for (const node of reset) {
+        /**
+         * A transform on the compositor would show over the reset one:
+         * its animations carry on on the main thread.
+         */
+        const renderNode = node.ve_.node_
+        renderNode?.waapi_ && renderNode.handOff_?.()
         const { style } = node.element_
         node.saved_ = style.transform
         style.transform = resetTransform(node)

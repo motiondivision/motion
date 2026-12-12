@@ -193,6 +193,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     let isBusy: unknown
     /** Seeked: main thread until played. */
     let isSeeked: unknown
+    /** Measured by projection: main thread until a new animation joins. */
+    let isMeasured: unknown
     let lastExternal = -Infinity
     /**
      * The tracks the WAAPI animation was built from while they played,
@@ -217,7 +219,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         if (animation) {
             animation.onfinish = animation.oncancel = null
             animation.cancel()
-            animation = undefined
+            animation = node.waapi_ = undefined
         }
     }
 
@@ -305,10 +307,11 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         let isSync =
             isBusy ||
             isSeeked ||
+            isMeasured ||
             MotionGlobalConfig.useManualTiming ||
             props.onUpdate ||
             props.transformTemplate ||
-            entry.projection
+            entry.projection?.projecting_
         const byKey: Record<string, Track> = {}
         let end = Infinity
         let cycle = 0
@@ -370,18 +373,19 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         next.onfinish = schedule
         next.oncancel = () => {
             // Cancelled from outside: carry on on the main thread.
-            animation = undefined
+            animation = node.waapi_ = undefined
             isBusy = true
             schedule()
         }
         release()
-        animation = next
+        animation = node.waapi_ = next
     }
 
     const comp: any = {
         node_: node,
         own_: own,
         join_: (track: Track, isPlay?: boolean) => {
+            if (!tracks.has(track)) isMeasured = false
             tracks.add(track)
             if (isPlay) isSeeked = false
             schedule()
@@ -417,6 +421,15 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         }
         own.clear()
         render()
+    }
+
+    node.handOff_ = () => {
+        isMeasured = true
+        if (animation) {
+            handOver(time.now())
+            isTicking || frame.update(tick, true)
+            isTicking = true
+        }
     }
 
     compositors.set(element, comp)
