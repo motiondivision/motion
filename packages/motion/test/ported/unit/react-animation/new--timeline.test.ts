@@ -441,6 +441,50 @@ describe("timeline playback", () => {
         expect(Math.max(...times)).toBeLessThanOrEqual(0.05)
     })
 
+    test("later values start just before they move, on time", async () => {
+        const a = motionValue(0)
+        const b = motionValue(0)
+        const c = motionValue(0)
+        const tl = animate(
+            [
+                [a, 100, { duration: 0.1, ease: "linear" }],
+                [b, 100, { duration: 0.2, ease: "linear", at: 0.4 }],
+                [c, 100, { duration: 0.1, ease: "linear", at: 0.4 }],
+            ],
+            {}
+        )
+        expect([a.isAnimating(), b.isAnimating()]).toEqual([true, false])
+        await wait(300)
+        expect(b.isAnimating()).toBe(true)
+        expect(b.get()).toBe(0)
+        tl.pause()
+        await wait(100)
+        tl.play()
+        await wait(200)
+        // 0.5s into the timeline: halfway through b, c has finished.
+        expect(b.get()).toBeGreaterThan(30)
+        expect(b.get()).toBeLessThan(70)
+        await tl
+        expect([a.get(), b.get(), c.get()]).toEqual([100, 100, 100])
+    })
+
+    test("seeking starts values that haven't started", async () => {
+        const v = motionValue(0)
+        const tl = animate(
+            [[v, 100, { duration: 1, ease: "linear", at: 1 }]],
+            {}
+        )
+        tl.pause()
+        tl.time = 1.5
+        await nextFrame()
+        expect(v.get()).toBe(50)
+        await nextFrame()
+        expect(v.get()).toBe(50)
+        tl.play()
+        await tl
+        expect(v.get()).toBe(100)
+    })
+
     test("onReverseComplete fires instead of onComplete", async () => {
         const onComplete = vi.fn()
         const onReverseComplete = vi.fn()

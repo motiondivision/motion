@@ -62,6 +62,8 @@ export class Timeline extends AnimateGroup {
     target_?: number
     att_?: any
     detach_?: any[]
+    /** Values that start shortly before their first segment: [clock ms, start] */
+    wait_: [number, (startTime?: number) => any][] = []
 
     constructor(opts: SequenceOptions = {}) {
         super()
@@ -178,25 +180,13 @@ export class Timeline extends AnimateGroup {
             this.animations.push(controls)
             return controls
         }
-        this.clock_?.stop()
-        this.animations = []
-        this.done_ = 0
-        // The clock's value is the time in ms.
-        const clock = (this.clock_ =
-            this.cbs_.length ||
-            opts.onUpdate ||
-            opts.onRepeat ||
-            this.target_ !== undefined ||
-            !out.vals_.size
-                ? start("", motionValue(0), [0, total * 1000], {
-                      ease: "linear",
-                      driver: defaults.driver,
-                      onUpdate: this.tick_,
-                  })
-                : undefined)
-
+        // Played from the start, later values start just before they move.
+        const isLazy = autoplay === undefined && !this.att_
+        const wait: Timeline["wait_"] = (this.wait_ = [])
+        const now: VoidFunction[] = []
         const { origins_: origins } = this
         out.vals_.forEach(({ owner_, key_, pts_, t_ }, value) => {
+            const from = (pts_[0][0] * scale - 0.2) * 1000
             pts_[0][0] > 0 && pts_.unshift([0, null, "linear"])
             pts_[pts_.length - 1][0] < natural &&
                 pts_.push([natural, null, "linear"])
@@ -215,20 +205,43 @@ export class Timeline extends AnimateGroup {
                       })
                     : origins.set(value, origin)
             }
-            const keyframes = pts_.map((p) => p[1])
-            keyframes[0] ??= origins.get(value)
-            start(
-                key_,
-                value,
-                keyframes,
-                {
-                    ...t_,
-                    times: pts_.map((p) => p[0] / (natural || 1)),
-                    ease: pts_.slice(1).map((p) => p[2]),
-                },
-                element
-            )
+            const go = (startTime?: number) => {
+                const keyframes = pts_.map((p) => p[1])
+                keyframes[0] ??= origins.get(value)
+                return start(
+                    key_,
+                    value,
+                    keyframes,
+                    {
+                        ...t_,
+                        times: pts_.map((p) => p[0] / (natural || 1)),
+                        ease: pts_.slice(1).map((p) => p[2]),
+                        startTime,
+                    },
+                    element
+                )
+            }
+            isLazy && from > 0 ? wait.push([from, go]) : now.push(go)
         })
+
+        this.clock_?.stop()
+        this.animations = []
+        this.done_ = 0
+        // The clock's value is the time in ms.
+        const clock = (this.clock_ =
+            wait.length ||
+            this.cbs_.length ||
+            opts.onUpdate ||
+            opts.onRepeat ||
+            this.target_ !== undefined ||
+            !out.vals_.size
+                ? start("", motionValue(0), [0, total * 1000], {
+                      ease: "linear",
+                      driver: defaults.driver,
+                      onUpdate: this.tick_,
+                  })
+                : undefined)
+        now.forEach((go) => go())
 
         // Values no longer animated go back to where they started.
         this.live_?.forEach((_, value) => {
@@ -262,11 +275,11 @@ export class Timeline extends AnimateGroup {
      */
     tick_ = (v: number) => {
         const clock = this.clock_!
-        const x1 = clock.current_
+        const { delay_, duration_, current_: x1 } = clock
         const x0 = this.prev_!
         this.prev_ = x1
+        this.wake_(x1 - delay_)
         if (this.quiet_) return
-        const { delay_, duration_ } = clock
         const { repeat = 0, repeatDelay = 0, onRepeat, onUpdate } = this.opts_
         const span = duration_ + repeatDelay * 1000 || 1
         const isForward = x1 > x0
@@ -296,6 +309,19 @@ export class Timeline extends AnimateGroup {
         onUpdate?.(v / 1000)
     }
 
+    /**
+     * Starts the values waiting to start by clock time `at` (ms), in step
+     * with the clock.
+     */
+    wake_(at = Infinity) {
+        const clock = this.clock_
+        this.wait_ = this.wait_.filter(([from, go]) => {
+            if (!(from <= at) || this.stopped_) return true
+            const controls = go(clock!.startTime!)
+            clock!.state === "running" || controls.pause()
+        })
+    }
+
     /** Seconds for a time, label or label offset. */
     pos_(position: At) {
         this.flush_()
@@ -313,6 +339,7 @@ export class Timeline extends AnimateGroup {
 
     set_(key: string, value: any) {
         this.flush_()
+        this.wake_()
         super.set_(key, value)
         this.prev_ = this.clock_?.current_
     }
@@ -324,6 +351,7 @@ export class Timeline extends AnimateGroup {
 
     run_(method: string) {
         this.flush_()
+        method === "complete" && this.wake_()
         this.quiet_ = true
         super.run_(method)
         this.quiet_ = false
@@ -356,7 +384,9 @@ export class Timeline extends AnimateGroup {
         this.att_ = attachment
         this.detach_ =
             attachment &&
-            this.animations.map((a) => a.attachTimeline?.(attachment))
+            (this.wake_(), this.animations).map((a) =>
+                a.attachTimeline?.(attachment)
+            )
         return () => {
             this.detach_?.forEach((detach) => detach?.())
             this.att_ = this.detach_ = undefined
