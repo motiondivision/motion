@@ -129,10 +129,10 @@ describe.skipIf(!hasBuild)("CommonJS build", () => {
         expect(out.trim()).toBe("ok")
     })
 
-    test("no DOM or timer access while requiring", () => {
-        const out = runNode(`{
+    const trapScript = (load: string) => `(async () => {
             // React's own module-level checks are not Motion's
             req("react"); req("react-dom"); req("react/jsx-runtime")
+            await import("react"); await import("react/jsx-runtime")
             const accessed = []
             const trap = (name) => new Proxy(function () {}, {
                 get: (_, key) => (accessed.push(name + "." + String(key)), undefined),
@@ -158,9 +158,21 @@ describe.skipIf(!hasBuild)("CommonJS build", () => {
                 const original = globalThis[timer]
                 globalThis[timer] = (...args) => (accessed.push(timer + "()"), original(...args))
             }
-            for (const entry of ${JSON.stringify(entries)}) req(entry)
+            for (const entry of ${JSON.stringify(entries)}) ${load}
             console.log(JSON.stringify(accessed))
-        }`)
+        })()`
+
+    test("no DOM or timer access while requiring", () => {
+        const out = runNode(trapScript("req(entry)"))
+        expect(JSON.parse(out.trim().split("\n").pop()!)).toEqual([])
+    })
+
+    test("no DOM or timer access while importing the ES modules", () => {
+        const out = runNode(
+            trapScript(
+                'await import(require("url").pathToFileURL(req.resolve(entry).replace(/cjs(.*)\\.js$/, "es$1.mjs")).href)'
+            )
+        )
         expect(JSON.parse(out.trim().split("\n").pop()!)).toEqual([])
     })
 
