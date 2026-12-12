@@ -1,3 +1,5 @@
+import { getActiveScope } from "../scope/current"
+
 export type ElementOrSelector =
     | Element
     | Element[]
@@ -14,19 +16,25 @@ export function resolveElements(
     scope?: Element | Document | { current?: Element | null } | null,
     selectorCache?: Record<string, ArrayLike<Element>>
 ): Element[] {
-    if (elementOrSelector == null) return []
+    const active: any = getActiveScope()
+    let elements: Element[] = []
+    if (elementOrSelector == null) return elements
     if (typeof elementOrSelector === "string") {
-        if (typeof document === "undefined") return []
-        const root: any = (scope as any)?.current ?? scope ?? document
+        if (typeof document === "undefined") return elements
+        const root: any =
+            (scope as any)?.current ?? scope ?? active?.root ?? document
         let found = selectorCache?.[elementOrSelector]
         if (!found) {
             found = root ? root.querySelectorAll(elementOrSelector) : []
             if (selectorCache) selectorCache[elementOrSelector] = found!
         }
-        return Array.from(found!)
+        elements = Array.from(found!)
+    } else {
+        elements =
+            "length" in (elementOrSelector as any)
+                ? Array.from(elementOrSelector as ArrayLike<Element>)
+                : [elementOrSelector as Element]
     }
-    if ("length" in (elementOrSelector as any)) {
-        return Array.from(elementOrSelector as ArrayLike<Element>)
-    }
-    return [elementOrSelector as Element]
+    active?.track_?.(elements)
+    return elements
 }

@@ -14,7 +14,7 @@ export const setupGesture = (
     const controller = new AbortController()
     return [
         // window and document are event targets, not elements
-        (target as EventTarget)?.addEventListener
+        (target as any)?.addEventListener && !(target as any).tagName
             ? [target as EventTarget]
             : resolveElements(target as any),
         { passive: options.passive !== false, signal: controller.signal },

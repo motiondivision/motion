@@ -43,9 +43,8 @@ export const inView = (
     let byRoot = pools.get(root || pools)!
     byRoot || pools.set(root || pools, (byRoot = {}))
     const handlers = new Map<Element, Set<ViewChangeHandler>>()
-    const { io_: io, handlers_: all }: Pool = (byRoot[
-        margin + "|" + threshold
-    ] ||= {
+    const key = margin + "|" + threshold
+    const { io_: io, handlers_: all }: Pool = (byRoot[key] ||= {
         handlers_: handlers,
         io_: new IntersectionObserver(
             (entries) =>
@@ -65,7 +64,13 @@ export const inView = (
             const set = all.get(element)
             if (set?.delete(handler) && !set.size) {
                 all.delete(element)
-                io.unobserve(element)
+                // The last element: the observer goes, a new one is made
+                if (all.size) {
+                    io.unobserve(element)
+                } else {
+                    io.disconnect()
+                    delete byRoot[key]
+                }
             }
         }
 
@@ -83,9 +88,11 @@ export const inView = (
             }
         })
 
-        all.get(element)?.add(handler) || all.set(element, new Set([handler]))
+        const set = all.get(element)
         // Observe again, so this handler hears the element's current state
-        io.unobserve(element)
+        set
+            ? set.add(handler) && io.unobserve(element)
+            : all.set(element, new Set([handler]))
         io.observe(element)
         return stop
     })
