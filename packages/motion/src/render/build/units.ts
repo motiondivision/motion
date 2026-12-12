@@ -22,6 +22,21 @@ const getUnits = () => {
             px,
             "x y z translateX translateY translateZ perspective transformPerspective originZ width height minWidth minHeight maxWidth maxHeight top right bottom left inset gap rowGap columnGap padding paddingTop paddingRight paddingBottom paddingLeft margin marginTop marginRight marginBottom marginLeft borderWidth borderTopWidth borderRightWidth borderBottomWidth borderLeftWidth borderRadius borderTopLeftRadius borderTopRightRadius borderBottomRightRadius borderBottomLeftRadius outlineWidth outlineOffset backgroundPositionX backgroundPositionY fontSize letterSpacing textIndent"
         )
+        /**
+         * Logical properties: paddingBlock, marginInlineStart, insetBlockEnd...
+         */
+        for (const prefix of ["padding", "margin", "inset"]) {
+            for (const axis of ["Block", "Inline"]) {
+                add(
+                    px,
+                    `${prefix + axis} ${prefix + axis}Start ${prefix + axis}End`
+                )
+            }
+        }
+        add(
+            px,
+            "blockSize inlineSize minBlockSize minInlineSize maxBlockSize maxInlineSize"
+        )
         add(deg, "rotate rotateX rotateY rotateZ skew skewX skewY")
     }
     return units
