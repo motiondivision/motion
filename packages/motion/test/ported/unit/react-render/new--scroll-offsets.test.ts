@@ -77,3 +77,39 @@ describe("scroll() callbacks", () => {
         stop()
     })
 })
+
+describe("scroll() targets", () => {
+    test("an SVG element is measured from its HTML parent", async () => {
+        setClientHeight(400)
+        setScrollHeight(1000)
+        const parent = document.createElement("div")
+        Object.defineProperty(parent, "offsetTop", { value: 400 })
+        const svg = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "svg"
+        )
+        const rect = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "rect"
+        )
+        svg.appendChild(rect)
+        parent.appendChild(svg)
+        document.body.appendChild(parent)
+        const box = (top: number, height: number) =>
+            ({ top, left: 0, width: height, height } as DOMRect)
+        parent.getBoundingClientRect = () => box(400, 600)
+        rect.getBoundingClientRect = () => box(450, 100)
+
+        let offsets: number[] = []
+        const stop = scroll(
+            (_p, info) => {
+                offsets = [...info.y.offset]
+            },
+            { target: rect, offset: ["start end", "end start"] }
+        )
+        await fireScroll(0)
+        expect(offsets).toEqual([50, 550])
+        stop()
+        parent.remove()
+    })
+})

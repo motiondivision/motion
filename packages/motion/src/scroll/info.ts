@@ -84,34 +84,35 @@ const directions = (style: CSSStyleDeclaration, isFlex: boolean) => {
 
 /**
  * Layout position of `target` in the container's content, untransformed:
- * the sum of offsets up the offsetParent chain.
+ * the sum of offsets up the offsetParent chain. SVG elements have no
+ * offsets, so they are measured from their nearest HTML ancestor.
  */
 const layoutOffset = (target: any, root: Root, box: number[]) => {
     let x = 0
     let y = 0
     let element = target
+    let width = target.offsetWidth || target.clientWidth
+    let height = target.offsetHeight || target.clientHeight
+    if (!("offsetTop" in target)) {
+        const rect = target.getBoundingClientRect()
+        while (element && !("offsetTop" in element)) {
+            element = element.parentElement
+        }
+        const parent = element?.getBoundingClientRect() || rect
+        x = rect.left - parent.left
+        y = rect.top - parent.top
+        width = rect.width
+        height = rect.height
+    }
     while (element && element !== root.element_) {
         x += element.offsetLeft
         y += element.offsetTop
-        const parent = element.offsetParent
-        /**
-         * A fixed element stays put in the viewport, so its position in
-         * the page moves with the scroll.
-         */
-        if (
-            !parent &&
-            root.page_ &&
-            getComputedStyle(element).position === "fixed"
-        ) {
-            x += root.metrics_[0]
-            y += root.metrics_[3]
-        }
-        element = parent
+        element = element.offsetParent
     }
     box[0] = x
     box[1] = y
-    box[2] = target.offsetWidth || target.clientWidth
-    box[3] = target.offsetHeight || target.clientHeight
+    box[2] = width
+    box[3] = height
 }
 
 const measure = () => {
