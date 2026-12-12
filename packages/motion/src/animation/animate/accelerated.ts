@@ -2,7 +2,7 @@ import { MotionGlobalConfig } from "../../config"
 import { supportsLinearEasing } from "../../easing/native"
 import { spring } from "../../generators/spring"
 import { transformProps } from "../../render/transform-props"
-import { isHTMLElement } from "../../utils/is-html-element"
+import { isHTMLElement, isSVGElement } from "../../utils/is-html-element"
 import { isColorString } from "../../value-types/color"
 import { isNumericalString } from "../../value-types/find"
 import type { ValueAnimationOptions } from "../types"
@@ -49,8 +49,8 @@ class AcceleratedAnimation extends WaapiAnimation {
 const isFunction = (v: unknown) => typeof v === "function"
 
 /**
- * Starts a value of an HTML element on WAAPI when it can run there:
- * independent transforms through the element's compositor, styles in
+ * Starts a value of an HTML or SVG element on WAAPI when it can run there:
+ * independent transforms through an HTML element's compositor, styles in
  * `acceleratedStyles` as their own WAAPI animation. Returns undefined
  * to run the value on the frame loop.
  */
@@ -58,8 +58,9 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
     const { motionValue, element, name, keyframes, type, mixer } = options
     const owner = motionValue?.owner || element
     const instance = owner?.current
+    const isSVG = isSVGElement(instance)
     if (
-        !isHTMLElement(instance) ||
+        !(isHTMLElement(instance) || isSVG) ||
         !instance.animate ||
         MotionGlobalConfig.useManualTiming ||
         keyframes.length < 2 ||
@@ -101,6 +102,7 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
     }
 
     if (transformProps.has(name!)) {
+        if (isSVG) return
         const comp = getCompositor(instance)
         return comp && new Track(options, comp, isSync || options.path)
     }
