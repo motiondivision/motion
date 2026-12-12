@@ -3,6 +3,7 @@ import { supportsLinearEasing } from "../../easing/native"
 import { spring } from "../../generators/spring"
 import { transformProps } from "../../render/transform-props"
 import { isHTMLElement } from "../../utils/is-html-element"
+import { isColorString } from "../../value-types/color"
 import { isNumericalString } from "../../value-types/find"
 import type { ValueAnimationOptions } from "../types"
 import { WaapiAnimation } from "../waapi/native"
@@ -11,13 +12,15 @@ import { getCompositor, Track } from "./compositor/index"
 
 /**
  * Styles WAAPI runs on the compositor (or at least off the frame loop).
+ * `backgroundColor` only runs there when it has a colour the JS mixer
+ * can't read (`oklch()`, `color-mix()`): WAAPI blends colours in sRGB,
+ * Motion in linear RGB, so an interrupted WAAPI colour would jump.
  */
 const acceleratedStyles = /* @__PURE__ */ new Set([
     "opacity",
     "clipPath",
     "filter",
     "transform",
-    "backgroundColor",
 ])
 
 /**
@@ -52,7 +55,7 @@ const isFunction = (v: unknown) => typeof v === "function"
  * to run the value on the frame loop.
  */
 export const startAccelerated = (options: ValueAnimationOptions) => {
-    const { motionValue, element, name, keyframes, type, ease } = options
+    const { motionValue, element, name, keyframes, type, ease, mixer } = options
     const owner = motionValue?.owner || element
     const instance = owner?.current
     if (
@@ -64,11 +67,24 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
     ) {
         return
     }
-    const isSync =
+    let isSync =
         options.sync_ ||
         owner.getProps?.().onUpdate ||
         type === "inertia" ||
         type === "decay"
+
+    /**
+     * A mixer only runs on the main thread. It's asked about each pair of
+     * non-numeric keyframes, and those it declines go to the browser.
+     */
+    for (let i = 1; mixer && i < keyframes.length; i++) {
+        if (
+            typeof keyframes[i] !== "number" &&
+            mixer(keyframes[i - 1], keyframes[i])
+        ) {
+            isSync = true
+        }
+    }
 
     if (transformProps.has(name!)) {
         const comp = getCompositor(instance)
@@ -78,7 +94,10 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
     if (
         isSync ||
         options.repeatDelay ||
-        !acceleratedStyles.has(name!) ||
+        !(
+            acceleratedStyles.has(name!) ||
+            (name === "backgroundColor" && !keyframes.every(isColorString))
+        ) ||
         ((type === "spring" ||
             isFunction(type) ||
             isFunction(ease) ||
