@@ -221,11 +221,16 @@ export class VisualElement<Instance = any> {
     /**
      * The transform to write, given the generated one: the result of the
      * `transformTemplate` prop (which gets the formatted transform values
-     * by name), if any.
+     * by name), if any. A `transform` set in the `style` prop wins over
+     * independent transforms.
      */
     transform_(transform: string | undefined, generated: string) {
-        const { transformTemplate } = this.getProps()
-        if (!transformTemplate) return transform
+        const { transformTemplate, style } = this.getProps()
+        if (!transformTemplate) {
+            return style?.transform !== undefined
+                ? this.latestValues.transform ?? transform
+                : transform
+        }
         const formatted: Record<string, string> = {}
         for (const key of transformPropOrder) {
             const value = this.latestValues[key]
@@ -246,7 +251,8 @@ export class VisualElement<Instance = any> {
             this.track_(key, value)
             if (this.current) {
                 this.bindValue_(key, value)
-                this.node_.mark_(key)
+                // A value with nothing yet doesn't clear what's there.
+                value.get() !== undefined && this.node_.mark_(key)
             }
         }
     }
