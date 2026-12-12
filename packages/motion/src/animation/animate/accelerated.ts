@@ -1,10 +1,12 @@
 import { MotionGlobalConfig } from "../../config"
+import { cancelFrame, frame } from "../../frame/index"
 import { supportsLinearEasing } from "../../easing/native"
 import { spring } from "../../generators/spring"
 import { transformProps } from "../../render/transform-props"
 import { isHTMLElement, isSVGElement } from "../../utils/is-html-element"
 import { isColorString } from "../../value-types/color"
 import { isNumericalString } from "../../value-types/find"
+import { JSAnimation } from "../JSAnimation"
 import type { ValueAnimationOptions } from "../types"
 import { WaapiAnimation } from "../waapi/native"
 import { readStyle } from "../waapi/style"
@@ -35,6 +37,29 @@ class AcceleratedAnimation extends WaapiAnimation {
         startTime != null &&
             options.autoplay !== false &&
             this.each_((a) => (a.startTime = startTime))
+    }
+
+    /**
+     * The element got an onUpdate: a main-thread copy of the animation
+     * follows the WAAPI one, so the motion value changes every frame.
+     */
+    toMainThread_() {
+        if (this.shadow_) return
+        const { options_ } = this.items_[0]
+        const shadow = (this.shadow_ = new JSAnimation({
+            ...options_,
+            autoplay: false,
+            onComplete: undefined,
+            onPlay: undefined,
+            onStop: undefined,
+        }))
+        const follow = () => {
+            const waapi = this.first_
+            this.isDone_ || this.isStopped_ || waapi.playState === "idle"
+                ? cancelFrame(follow)
+                : shadow.sample(Number(waapi.currentTime) || 0)
+        }
+        frame.update(follow, true)
     }
 
     stop() {

@@ -204,6 +204,16 @@ export class VisualElement<Instance = any> {
 
         props.transformTemplate !== transformTemplate &&
             this.node_.mark_("transform")
+
+        /**
+         * An onUpdate needs latestValues every frame: values animating on
+         * WAAPI move to the main thread.
+         */
+        props.onUpdate &&
+            !this.prevProps?.onUpdate &&
+            this.values.forEach((value: any) =>
+                value.animation?.toMainThread_?.()
+            )
     }
 
     /**

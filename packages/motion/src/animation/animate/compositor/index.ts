@@ -115,6 +115,11 @@ export class Track extends JSAnimation {
         this.comp_?.change_(this)
     }
 
+    /** The element got an onUpdate: its compositor decides again. */
+    toMainThread_() {
+        this.comp_.change_(this)
+    }
+
     teardown_() {
         super.teardown_()
         this.comp_?.leave_(this)
