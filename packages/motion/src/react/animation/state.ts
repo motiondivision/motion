@@ -78,11 +78,8 @@ export const getVariantParent = (ve: AnimatedElement) => {
 
 const isKeyframes = Array.isArray
 
-const shallowEqual = (a: any[], b: any[]) => {
-    if (a.length !== b.length) return false
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
-    return true
-}
+const shallowEqual = (a: any[], b: any[]) =>
+    a.length === b.length && a.every((v, i) => v === b[i])
 
 const didChange = (prev: any, next: any) =>
     typeof next === "string"

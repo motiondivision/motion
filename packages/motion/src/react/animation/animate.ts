@@ -313,6 +313,15 @@ export const sortByPosition = (children: AnimatedElement[]) =>
     )
 
 /**
+ * Tells the element's listeners and its `onAnimationStart` or
+ * `onAnimationComplete` prop.
+ */
+const emit = (ve: AnimatedElement, name: string, definition: any) => {
+    ve.notify("Animation" + name, definition)
+    ve.getProps()["onAnimation" + name]?.(definition)
+}
+
+/**
  * Animates the element to a variant label (and its variant children, with
  * orchestration) or to a target.
  */
@@ -343,15 +352,11 @@ const animateVariant = (
         const total = list.length
         return Promise.all(
             list.map((child, i) => {
-                child.notify("AnimationStart", definition)
-                child.getProps().onAnimationStart?.(definition)
+                emit(child, "Start", definition)
                 return animateVariant(child, definition, {
                     ...options,
                     delay: delay + getChildDelay(transition, i, total),
-                }).then(() => {
-                    child.notify("AnimationComplete", definition)
-                    child.getProps().onAnimationComplete?.(definition)
-                })
+                }).then(() => emit(child, "Complete", definition))
             })
         )
     }
@@ -376,14 +381,10 @@ export const animateVisualElement = (
     definition: any,
     options: AnimateOptions = {}
 ): Promise<void> => {
-    ve.notify("AnimationStart", definition)
-    ve.getProps().onAnimationStart?.(definition)
+    emit(ve, "Start", definition)
     return (
         Array.isArray(definition)
             ? Promise.all(definition.map((d) => animateVariant(ve, d, options)))
             : animateVariant(ve, definition, options)
-    ).then(() => {
-        ve.notify("AnimationComplete", definition)
-        ve.getProps().onAnimationComplete?.(definition)
-    })
+    ).then(() => emit(ve, "Complete", definition))
 }
