@@ -352,9 +352,9 @@ export class VisualElement<Instance = any> {
         this.node_.mark_("transform")
     }
 
-    /** Renders now. */
+    /** Renders now (through the node, so whatever wraps its render runs). */
     render() {
-        this.renderFrame_()
+        this.node_.render_()
     }
 
     renderFrame_() {
