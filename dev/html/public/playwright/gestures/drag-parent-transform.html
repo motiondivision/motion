@@ -15,9 +15,8 @@
     <body>
         <!--
             Mirrors dev/react/src/tests/drag-scaled-parent.tsx (?scale=)
-            and drag-rotated-parent.tsx (?rotate=). React compensates with
-            transformPagePoint={correctParentTransform(ref)}, which
-            vanilla drag() has no option for.
+            and drag-rotated-parent.tsx (?rotate=). ?nested puts a
+            scale(2, 1) parent inside a rotate(90deg) one.
         -->
         <div id="container"><div id="box"></div></div>
         <script type="module" src="/src/inc.js"></script>
@@ -27,7 +26,17 @@
             const params = new URLSearchParams(window.location.search)
             const container = document.getElementById("container")
 
-            if (params.has("rotate")) {
+            if (params.has("tall")) document.body.style.height = "3000px"
+
+            if (params.has("nested")) {
+                const outer = document.createElement("div")
+                outer.style.cssText =
+                    "position: absolute; top: 100px; left: 100px; width: 400px; height: 400px; transform: rotate(90deg)"
+                container.style.cssText =
+                    "width: 200px; height: 200px; transform: scale(2, 1); transform-origin: top left"
+                document.body.appendChild(outer)
+                outer.appendChild(container)
+            } else if (params.has("rotate")) {
                 container.style.cssText = `position: absolute; top: 0; left: 0; width: 400px; height: 400px; transform: rotate(${params.get(
                     "rotate"
                 )}deg)`

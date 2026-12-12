@@ -17,7 +17,7 @@
             Default: a circle (cx 50, cy 50, r 20) in a 500x500 <svg>.
             Params: axis, lock, top/left/right/bottom.
 
-            ?viewBox=true: a rect (x 10, y 10, 20x20) in an <svg> with a
+            ?viewBox=true: a 20x20 rect 10 units inside the viewBox's top left, in an <svg> with a
             viewBox of viewBoxX viewBoxY viewBoxWidth viewBoxHeight
             (default 0 0 100 100), rendered at svgWidth x svgHeight
             (default 500x500).
@@ -40,7 +40,7 @@
                 )} ${num("viewBoxHeight", 100)}"
                     width="${num("svgWidth", 500)}"
                     height="${num("svgHeight", 500)}"
-                ><rect id="box" x="10" y="10" width="20" height="20" fill="red" /></svg>`
+                ><rect id="box" x="${num("viewBoxX", 0) + 10}" y="${num("viewBoxY", 0) + 10}" width="20" height="20" fill="red" /></svg>`
             } else {
                 root.innerHTML = `<svg style="width: 500px; height: 500px"><circle id="box" fill="red" cx="50" cy="50" r="20" /></svg>`
             }

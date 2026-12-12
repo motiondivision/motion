@@ -59,11 +59,8 @@ test.describe("drag: SVG", () => {
 })
 
 /**
- * React compensates for viewBox scaling with
- * <MotionConfig transformPagePoint={transformViewBoxPoint(svgRef)}>.
- * Vanilla drag() has no transformPagePoint option, so only the unscaled
- * case can follow the pointer. The scaled cases are expected to fail
- * until drag() accepts one.
+ * Vanilla drag() maps the pointer through the SVG's viewBox, so the
+ * element follows the pointer however the viewBox is scaled.
  */
 test.describe("drag: SVG with a viewBox", () => {
     const dragAndMeasure = async (page: Page, query: string) => {
@@ -86,7 +83,6 @@ test.describe("drag: SVG with a viewBox", () => {
     })
 
     test("follows the pointer when the viewBox is scaled", async ({ page }) => {
-        test.fail(true, "Needs transformPagePoint, which drag() lacks")
         const moved = await dragAndMeasure(page, "")
         expect(moved.x).toBeCloseTo(100, 0)
         expect(moved.y).toBeCloseTo(100, 0)
@@ -95,7 +91,6 @@ test.describe("drag: SVG with a viewBox", () => {
     test("follows the pointer with non-uniform viewBox scaling", async ({
         page,
     }) => {
-        test.fail(true, "Needs transformPagePoint, which drag() lacks")
         const moved = await dragAndMeasure(
             page,
             "viewBoxWidth=100&viewBoxHeight=200&svgWidth=500&svgHeight=400"
@@ -107,7 +102,6 @@ test.describe("drag: SVG with a viewBox", () => {
     test("follows the pointer with a viewBox with a non-zero origin", async ({
         page,
     }) => {
-        test.fail(true, "Needs transformPagePoint, which drag() lacks")
         const moved = await dragAndMeasure(
             page,
             "viewBoxX=50&viewBoxY=50&viewBoxWidth=100&viewBoxHeight=100&svgWidth=500&svgHeight=500"

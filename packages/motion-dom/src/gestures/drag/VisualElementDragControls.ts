@@ -1,4 +1,5 @@
 import { Axis, invariant, noop, Point } from "motion-utils"
+import type { TransformPoint } from "motion-utils"
 import { animateMotionValue } from "../../animation/interfaces/motion-value"
 import type { Transition } from "../../animation/types"
 import { getVariableValue } from "../../animation/utils/css-variables-conversion"
@@ -144,12 +145,20 @@ export class VisualElementDragControls {
      */
     private readProps: () => MotionNodeOptions
 
+    /**
+     * Makes a fresh pointer mapper for each gesture, for drag() to follow
+     * the pointer inside transformed parents.
+     */
+    private pointMapper?: () => TransformPoint | undefined
+
     constructor(
         visualElement: VisualElement<HTMLElement>,
-        readProps: () => MotionNodeOptions = () => visualElement.getProps()
+        readProps: () => MotionNodeOptions = () => visualElement.getProps(),
+        pointMapper?: () => TransformPoint | undefined
     ) {
         this.visualElement = visualElement
         this.readProps = readProps
+        this.pointMapper = pointMapper
     }
 
     start(originEvent: PointerEvent, options: DragControlOptions = {}) {
@@ -333,7 +342,9 @@ export class VisualElementDragControls {
             },
             {
                 ...options,
-                transformPagePoint: this.visualElement.getTransformPagePoint(),
+                transformPagePoint:
+                    this.visualElement.getTransformPagePoint() ||
+                    this.pointMapper?.(),
                 dragSnapToOrigin,
                 contextWindow:
                     this.visualElement.current?.ownerDocument.defaultView,

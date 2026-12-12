@@ -11,6 +11,7 @@ import {
 } from "../../utils/resolve-elements"
 import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
+import { measureParentTransform } from "./utils/parent-transform"
 import { VisualElementDragControls } from "./VisualElementDragControls"
 
 /**
@@ -200,9 +201,14 @@ export function drag(
          */
         node.setOptions({ alwaysMeasureLayout: true })
 
+        /**
+         * Follow the pointer inside transformed parents, reading their
+         * transforms when each gesture starts.
+         */
         const controls = new VisualElementDragControls(
             visualElementStore.get(element) as VisualElement<HTMLElement>,
-            () => props
+            () => props,
+            () => measureParentTransform(element)
         )
         const removeListeners = controls.addListeners()
         const removeStyles = applyDragStyles(
