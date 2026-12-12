@@ -249,10 +249,14 @@ export class PanSession {
         if (delta.x === 0 && delta.y === 0) return
 
         if (isWindow) {
-            // Window scroll: pageX/pageY changes, so update lastMoveEventInfo
-            if (this.lastMoveEventInfo) {
-                this.lastMoveEventInfo.point.x += delta.x
-                this.lastMoveEventInfo.point.y += delta.y
+            /**
+             * Window scroll: pageX/pageY changes. Update the raw point, as
+             * updatePoint maps it through transformPagePoint again.
+             */
+            const info = this.lastRawMoveEventInfo
+            if (info) {
+                info.point.x += delta.x
+                info.point.y += delta.y
             }
         } else {
             // Element scroll: pageX/pageY unchanged, so adjust history origin

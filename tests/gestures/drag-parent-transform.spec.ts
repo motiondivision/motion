@@ -38,7 +38,7 @@ test("drag: follows the pointer in a rotate(180deg) parent", async ({
     expect(start.left).toBeCloseTo(300, 0)
 
     await dragFromTo(page, { x: 350, y: 350 }, { x: 450, y: 350 })
-    expect((await rect(page, "#box")).left).toBeGreaterThan(350)
+    expect((await rect(page, "#box")).left).toBeCloseTo(400, 0)
 })
 
 test("drag: follows the pointer through nested parents that don't commute", async ({
@@ -53,4 +53,25 @@ test("drag: follows the pointer through nested parents that don't commute", asyn
     const end = await rect(page, "#box")
     expect(end.left - start.left).toBeCloseTo(100, 0)
     expect(end.top - start.top).toBeCloseTo(0, 0)
+})
+
+test("drag: keeps up with a window scroll in a scaled parent", async ({
+    page,
+}) => {
+    await open(page, "scale=0.5&tall")
+    await page.mouse.move(10, 10)
+    await page.mouse.down()
+    for (let i = 1; i <= 4; i++) {
+        await page.mouse.move(10 + i * 10, 10 + i * 10)
+        await frames(page, 1)
+    }
+    const before = await rect(page, "#box")
+
+    // The pointer stays still while the page scrolls under it
+    await page.evaluate(() => window.scrollBy(0, 100))
+    await frames(page, 3)
+    const after = await rect(page, "#box")
+    await page.mouse.up()
+
+    expect(after.top).toBeCloseTo(before.top, 0)
 })

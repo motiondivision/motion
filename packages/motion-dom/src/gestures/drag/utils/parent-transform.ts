@@ -7,14 +7,15 @@ import type { TransformPoint } from "motion-utils"
  * it so the element follows the pointer inside a scaled or rotated parent.
  *
  * Only deltas between mapped points matter, so translation is dropped.
- * Returns undefined when there's nothing to map.
+ * Returns undefined when there's nothing to map. The individual CSS
+ * `scale` and `rotate` properties aren't read.
  */
 export function measureParentTransform(
     element: Element
 ): TransformPoint | undefined {
     if (!window.DOMMatrix) return
 
-    let matrix = new DOMMatrix()
+    const matrix = new DOMMatrix()
 
     for (
         let parent = element.parentElement;
@@ -24,24 +25,22 @@ export function measureParentTransform(
         const ctm = (parent as unknown as SVGGraphicsElement).getScreenCTM?.()
 
         if (ctm !== undefined) {
-            if (ctm) matrix = DOMMatrix.fromMatrix(ctm).multiply(matrix)
+            ctm && matrix.preMultiplySelf(ctm)
             break
         }
 
-        const { transform } = getComputedStyle(parent)
-        if (transform && transform !== "none") {
-            matrix = new DOMMatrix(transform).multiply(matrix)
-        }
+        matrix.preMultiplySelf(
+            new DOMMatrix(getComputedStyle(parent).transform)
+        )
     }
 
     matrix.e = matrix.f = 0
-    if (matrix.isIdentity || !matrix.is2D) return
-
     const inverse = matrix.inverse()
-    if (isNaN(inverse.a)) return
 
-    return (point) => {
-        const { x, y } = inverse.transformPoint(point)
-        return { x, y }
-    }
+    return matrix.isIdentity || !inverse.is2D
+        ? undefined
+        : (point) => {
+              const { x, y } = inverse.transformPoint(point)
+              return { x, y }
+          }
 }

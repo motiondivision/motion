@@ -26,6 +26,8 @@
             const params = new URLSearchParams(window.location.search)
             const container = document.getElementById("container")
 
+            if (params.has("tall")) document.body.style.height = "3000px"
+
             if (params.has("nested")) {
                 const outer = document.createElement("div")
                 outer.style.cssText =
