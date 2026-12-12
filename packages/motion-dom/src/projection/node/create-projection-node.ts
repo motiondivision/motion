@@ -161,17 +161,24 @@ const repaints = (node: IProjectionNode) =>
 /**
  * A layoutRoot always projects, so a node moves while it has a target. One
  * that keeps its place in its parent has no transform to write, so it
- * doesn't start until it has one.
+ * doesn't start until it has one. A node with no delta draws no transform
+ * either: a shared element that closed mid-animation can keep its target
+ * after a measure clears its delta, with nothing dirty to rebuild it.
  */
 const countLayer = (node: IProjectionNode) => {
     const { projectionDelta, treeScale } = node
-    if (!((node.relativeTarget || node.targetDelta) && node.layout)) {
+    if (
+        !(
+            (node.relativeTarget || node.targetDelta) &&
+            node.layout &&
+            projectionDelta
+        )
+    ) {
         node.hasLayer = undefined
     } else if (node.hasLayer) {
         repaints(node) ? (node.hasLayer = false) : layers++
     } else if (
         node.hasLayer === undefined &&
-        projectionDelta &&
         (!isDeltaZero(projectionDelta) ||
             treeScale!.x !== 1 ||
             treeScale!.y !== 1)
