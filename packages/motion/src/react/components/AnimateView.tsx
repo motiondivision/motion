@@ -8,6 +8,7 @@ import type {
     Transition,
 } from "../../animation/types"
 import { readStyle } from "../../animation/waapi/style"
+import { noop } from "../../utils/noop"
 import { toViewControls } from "../../view/controls"
 import { mergeTransition, toFadeTiming, toViewTiming } from "../../view/timing"
 
@@ -139,8 +140,23 @@ export const AnimateView = ({
             }
 
             const controls = toViewControls(animations)
+            let interrupted: boolean | undefined
             onAnimationStart?.(controls as any, type)
-            controls.finished.then(() => onAnimationComplete?.(type))
+            controls.finished.then(
+                () => interrupted || onAnimationComplete?.(type),
+                noop
+            )
+
+            /**
+             * React cleans up when the transition ends or is interrupted.
+             * An interrupted one doesn't report completion.
+             */
+            return () => {
+                if (animations.some((a) => a.playState !== "finished")) {
+                    interrupted = true
+                    animations.forEach((a) => a.cancel())
+                }
+            }
         }
 
     return createElement(
