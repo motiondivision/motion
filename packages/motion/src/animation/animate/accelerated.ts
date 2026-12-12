@@ -25,7 +25,8 @@ const acceleratedStyles = /* @__PURE__ */ new Set([
 
 /**
  * One value on WAAPI. Stopped, its motion value takes the value on
- * screen, so the next animation starts from there.
+ * screen, so the next animation starts from there (unless it showed
+ * nothing yet).
  */
 class AcceleratedAnimation extends WaapiAnimation {
     constructor(options: any) {
@@ -40,8 +41,10 @@ class AcceleratedAnimation extends WaapiAnimation {
         if (!this.isStopped_ && !this.isDone_) {
             const { element, name, motionValue } = this.items_[0].options_
             const v = readStyle(element, name)
+            const hasStarted = this.time
             super.stop()
-            motionValue?.set(isNumericalString(v) ? parseFloat(v) : v)
+            hasStarted &&
+                motionValue?.set(isNumericalString(v) ? parseFloat(v) : v)
         }
     }
 }
