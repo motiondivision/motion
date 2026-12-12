@@ -155,6 +155,8 @@ export interface ValueTransition extends SpringOptions, InertiaOptions {
     staggerDirection?: number
     path?: PathFunction
     inherit?: boolean
+    /** Makes transforms (`x`, `scale`, `rotate`...) change instantly. */
+    reduceMotion?: boolean
     /** Custom blend between two keyframes. */
     mixer?: (from: any, to: any) => ((p: number) => any) | undefined | void
     onUpdate?: (latest: any) => void

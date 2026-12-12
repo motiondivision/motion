@@ -1,3 +1,4 @@
+import { transformProps } from "../../render/transform-props"
 import { motionValue } from "../../value/index"
 import { accelerator } from "../accelerate"
 import { animateMotionValue } from "../animate-motion-value"
@@ -113,6 +114,13 @@ export const animateTarget = (
          * the engine options, this flag keeps the value off WAAPI.
          */
         if (valueTransition.onUpdate) valueTransition.sync_ = 1
+        // Reduced motion, set for the value or all of them, makes transforms instant.
+        if (
+            (valueTransition.reduceMotion ?? transition?.reduceMotion) &&
+            transformProps.has(key)
+        ) {
+            valueTransition.type = false
+        }
         start(key, getValue(key), keyframes, valueTransition)
     }
 

@@ -2,7 +2,6 @@ import { useContext, useEffect } from "react"
 import { animate } from "../../animation/animate/index"
 import type { AnimationPlaybackControlsWithThen } from "../../animation/types"
 import { MotionGlobalConfig } from "../../config"
-import { transformProps } from "../../render/transform-props"
 import { getActiveScope, runInScope } from "../../scope/current"
 import { MotionConfigContext } from "../context/MotionConfigContext"
 import { useConstant } from "../utils/use-constant"
@@ -40,20 +39,6 @@ export const useAnimate = <T extends Element = any>(): [
                 outer?.transition?.reduceMotion ??
                 (reducedMotion === "always" ||
                     (reducedMotion === "user" && prefersReducedMotion()))
-            const isSequence =
-                Array.isArray(subject) && subject.some(Array.isArray)
-
-            /**
-             * Reduced motion makes transforms instant. A scope's own
-             * transition still wins over `MotionConfig`.
-             */
-            if (reduce && !isSequence && typeof keyframes === "object") {
-                options = { ...options }
-                for (const key in keyframes) {
-                    transformProps.has(key) && (options[key] = { type: false })
-                }
-            }
-
             const prevSkip = MotionGlobalConfig.skipAnimations
             MotionGlobalConfig.skipAnimations = prevSkip || !!skipAnimations
             let animation: AnimationPlaybackControlsWithThen
@@ -61,6 +46,10 @@ export const useAnimate = <T extends Element = any>(): [
                 animation = runInScope(
                     {
                         root: scope.current || outer?.root,
+                        /**
+                         * Reduced motion makes transforms instant. A scope's
+                         * own transition still wins over `MotionConfig`.
+                         */
                         transition: reduce
                             ? { reduceMotion: true, ...outer?.transition }
                             : outer?.transition,
