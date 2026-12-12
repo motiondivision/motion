@@ -1,3 +1,4 @@
+import { mixNumber } from "../utils/mix-number"
 import { analyseComplexValue, createTransformer } from "../value-types/complex"
 
 export const radiusKeys = [
@@ -10,7 +11,7 @@ export const radiusKeys = [
 
 export const correctedKeys = [...radiusKeys, "boxShadow"]
 
-const percent = (v: number) => Math.round(v * 1e4) / 1e4 + "%"
+const percent = (v: number) => v + "%"
 
 /**
  * A px radius as percentages of the box it is shown at (`width` x
@@ -33,6 +34,19 @@ export const correctRadius = (
         (key === "borderRadius" ? " / " : " ") +
         percent((value / height) * 100)
     )
+}
+
+const isPercent = (v: any) => typeof v === "string" && v.includes("%")
+
+/**
+ * Blends two radii (px, or percentages when both are), as a shared
+ * animation goes from one element's radius to the other's.
+ */
+export const mixRadius = (from: any, to: any, p: number) => {
+    const percentFrom = isPercent(from)
+    if (percentFrom !== isPercent(to)) return to
+    const v = mixNumber(parseFloat(from) || 0, parseFloat(to) || 0, p)
+    return percentFrom ? v + "%" : v
 }
 
 /**

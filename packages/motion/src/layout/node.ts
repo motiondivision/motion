@@ -101,6 +101,16 @@ export class ProjectionNode {
     follows_ = new Set<ProjectionNode>()
     /** The node this one animates from (the previous lead of its stack). */
     resume_?: ProjectionNode
+    /**
+     * The node whose border radius (and opacity, with `blend_`) a shared
+     * animation starts from.
+     */
+    mixFrom_?: ProjectionNode
+    /** Blends opacity from `mixFrom_`, which is no longer shown. */
+    blend_?: boolean
+    /** A curved path (`transition.path`) for the centre, and its output. */
+    path_?: (p: number, out: any) => { x: number; y: number }
+    point_?: { x: number; y: number }
 
     /** Options */
     layoutId_?: string
@@ -109,6 +119,13 @@ export class ProjectionNode {
     anchor_: LayoutAnchor | false = defaultAnchor
     crossfade_?: boolean
     transition_?: any
+    /** A scroll container (`layoutScroll`): its scroll offset is measured. */
+    scroll_?: boolean
+    /** A fixed root (`layoutRoot`): it and its subtree ignore page scroll. */
+    root_?: boolean
+    /** The scroll offset of a scroll container, read in the last measure. */
+    sx_ = 0
+    sy_ = 0
 
     /** Boxes (page coordinates) */
     layout_ = createBox()
@@ -158,7 +175,11 @@ export class ProjectionNode {
     wrote_?: boolean
     willChange_?: boolean
     opacity_?: boolean
-    visibility_ = ""
+    /** Wrote `visibility: hidden`, `pointer-events: none`. */
+    hid_?: boolean
+    pe_?: boolean
+    /** Bits of the corrected keys written. */
+    radii_ = 0
     saved_ = ""
 
     constructor(element: HTMLElement, ve: VisualElement, off: VoidFunction) {

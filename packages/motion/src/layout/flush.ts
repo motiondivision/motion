@@ -5,8 +5,9 @@ import { mixNumber as mix } from "../utils/mix-number"
 import { resolveElements } from "../utils/resolve-elements"
 import { grantLayers, releaseLayer } from "./budget"
 import { addTrack, createClock, endFade } from "./clock"
-import { activate } from "./frame"
+import { activate, refresh, resetTransform } from "./frame"
 import {
+    Axis,
     axes,
     Box,
     boxEquals,
@@ -23,14 +24,21 @@ import {
 import { disposeNode, findParent, getLayoutNode } from "./registry"
 
 /**
- * What a flush needs from a `LayoutAnimationBuilder`.
+ * The owner of the nodes a flush starts: the transitions it gives them,
+ * and the clocks they start on (an `animateLayout()` call).
  */
-export interface LayoutJob {
-    scope: any
-    updateDom: () => any
+export interface LayoutOwner {
     defaultOptions?: any
     shared_: Record<string, any>
     clocks_: Set<LayoutClock>
+}
+
+/**
+ * What a flush needs from a `LayoutAnimationBuilder`.
+ */
+export interface LayoutJob extends LayoutOwner {
+    scope: any
+    updateDom: () => any
     done_: (controls: GroupAnimation, error?: unknown) => void
 }
 
@@ -40,6 +48,12 @@ let flushId = 0
 let scrollX = 0
 let scrollY = 0
 let measureStamp = 0
+
+/**
+ * A new flush id: nodes snapshotted and measured with the same id belong
+ * to one layout update.
+ */
+export const nextFlush = () => ++flushId
 
 /**
  * Reads the node options from its data attributes.
@@ -82,43 +96,77 @@ const collect = (
     }
 }
 
+const hasTransform = (node: ProjectionNode) => {
+    const { transform } = node.element_.style
+    return transform && transform !== "none"
+}
+
+const setAxis = (axis: Axis, min: number, max: number, offset: number) => {
+    axis.min = min + offset
+    axis.max = max + offset
+}
+
 /**
- * Measures nodes in one pass: every node's transform (and
- * those of projecting ancestors) is set to "none", then every box is read
+ * Measures nodes in one pass, with no read between two writes: the
+ * transform of every node (and of every ancestor node with one) is reset
+ * ("none", or its `transformTemplate` of none), then the page scroll, the
+ * scroll offsets of scroll containers (`scroll_`) and every box are read,
  * through the visual element's `measureViewportBox()` (into `layout_`, or
- * `snap_`), then the
- * transforms are put back. Boxes are in page coordinates.
+ * `snap_`), then the transforms are put back.
+ *
+ * Boxes are in page coordinates, with the offsets of the scroll
+ * containers above the node added, so scrolling doesn't move them. A fixed
+ * root (`root_`) and its subtree are measured without the page scroll.
  */
 export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
     const stamp = ++measureStamp
     const reset: ProjectionNode[] = []
+    const scrolls: ProjectionNode[] = []
     for (const node of nodes) {
         node.measure_ = stamp
         reset.push(node)
+        node.scroll_ && scrolls.push(node)
     }
     for (const node of nodes) {
         let ancestor = node.parent_
         while (ancestor && ancestor.measure_ !== stamp) {
             ancestor.measure_ = stamp
-            ancestor.wrote_ && reset.push(ancestor)
+            hasTransform(ancestor) && reset.push(ancestor)
+            ancestor.scroll_ && scrolls.push(ancestor)
             ancestor = ancestor.parent_
         }
     }
     for (const node of reset) {
         const { style } = node.element_
         node.saved_ = style.transform
-        style.transform = "none"
+        style.transform = resetTransform(node)
     }
     const root = document.documentElement
     scrollX = root.scrollLeft || document.body?.scrollLeft || 0
     scrollY = root.scrollTop || document.body?.scrollTop || 0
+    for (const node of scrolls) {
+        node.sx_ = node.element_.scrollLeft
+        node.sy_ = node.element_.scrollTop
+    }
     for (const node of nodes) {
+        let ox = scrollX
+        let oy = scrollY
+        let fixed = node.root_
+        for (let a = node.parent_; a && !fixed; a = a.parent_) {
+            if (a.scroll_) {
+                ox += a.sx_
+                oy += a.sy_
+            }
+            fixed = a.root_
+        }
+        if (fixed) {
+            ox -= scrollX
+            oy -= scrollY
+        }
         const { x, y } = node.ve_.measureViewportBox()
         const box = layout ? node.layout_ : node.snap_
-        box.x.min = x.min + scrollX
-        box.x.max = x.max + scrollX
-        box.y.min = y.min + scrollY
-        box.y.max = y.max + scrollY
+        setAxis(box.x, x.min, x.max, ox)
+        setAxis(box.y, y.min, y.max, oy)
     }
     for (const node of reset) node.element_.style.transform = node.saved_
 }
@@ -130,6 +178,7 @@ export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
  */
 export const snapshotNodes = (nodes: ProjectionNode[], id: number) => {
     const measure: ProjectionNode[] = []
+    refresh(nodes)
     for (const node of nodes) {
         const { element_: element, layoutId_: layoutId } = node
         node.resume_ = undefined
@@ -149,33 +198,29 @@ export const snapshotNodes = (nodes: ProjectionNode[], id: number) => {
     measureNodes(measure)
 }
 
+const aspect = (box: Box) => length(box.x) / length(box.y)
+
 /**
  * Fits the start box to the layout box for `data-layout` "position" (keep
  * the layout's size), "size" (keep the layout's position) and
- * "preserve-aspect" (keep the layout's aspect ratio, within the start box).
+ * "preserve-aspect" (as "position" when the aspect ratio changes, so the
+ * element is never stretched; both when it barely does).
  */
 const fitFrom = (from: Box, layout: Box, type?: string) => {
-    if (type === "preserve-aspect") {
-        const aspect = length(layout.x) / length(layout.y)
-        const width = length(from.x)
-        const height = length(from.y)
-        if (aspect && isFinite(aspect) && height) {
-            const axis = width / height > aspect ? from.x : from.y
-            const size = axis === from.x ? height * aspect : width / aspect
-            const centre = (axis.min + axis.max) / 2
-            axis.min = centre - size / 2
-            axis.max = centre + size / 2
-        }
+    if (
+        type === "preserve-aspect"
+            ? !(Math.abs(aspect(from) - aspect(layout)) > 0.2)
+            : type !== "position" && type !== "size"
+    ) {
         return
     }
     for (const key of axes) {
         const f = from[key]
         const l = layout[key]
-        if (type === "position") f.max = f.min + length(l)
-        else if (type === "size") {
+        if (type === "size") {
             f.max = l.min + length(f)
             f.min = l.min
-        }
+        } else f.max = f.min + length(l)
     }
 }
 
@@ -186,18 +231,18 @@ const fades = (node?: ProjectionNode): unknown =>
     node && (node.fade_ || fades(node.parent_))
 
 /**
- * The transition a node animates with: its own, the job's for its
- * `layoutId`, or the job's default. `mass: "auto"` gives each node a mass
+ * The transition a node animates with: its own, its owner's for its
+ * `layoutId`, or its owner's default. `mass: "auto"` gives each node a mass
  * from its size (1 for 100x100, proportional to the square root of the
  * area) and scales damping with its square root, so big elements move
  * with more weight but bounce the same.
  */
 const transitionOf = (node: ProjectionNode) => {
-    const job = node.owner_ as LayoutJob | undefined
+    const owner = node.owner_ as LayoutOwner | undefined
     let transition =
         node.transition_ ??
-        (node.layoutId_ && job?.shared_[node.layoutId_]) ??
-        job?.defaultOptions ??
+        (node.layoutId_ && owner?.shared_[node.layoutId_]) ??
+        owner?.defaultOptions ??
         {}
     const value: any = getValueTransition(transition, "layout")
     if (value?.mass === "auto") {
@@ -216,23 +261,34 @@ const transitionOf = (node: ProjectionNode) => {
     return transition
 }
 
+const centreOf = (box: Box) => ({
+    x: (box.x.min + box.x.max) / 2,
+    y: (box.y.min + box.y.max) / 2,
+})
+
 /**
- * After the DOM update: finds the elements again, settles shared stacks
- * (new elements lead and animate from the previous lead, which fades out
- * if it is still shown), measures every node in one pass and starts the
- * animations of the nodes that changed. Nodes that start in this flush
- * with the same transition share one clock.
+ * After the DOM update: settles shared stacks for `after`, the nodes in
+ * the document now (new nodes lead and animate from the previous lead,
+ * which fades out if it is still shown), measures every node in one pass
+ * and starts the animations of the nodes that changed. Nodes of `before`
+ * missing from `after` leave their stacks and are disposed of.
+ *
+ * With `reinsert`, a removed lead that an element shown before replaces
+ * is put back where it was to fade out, and removed at the end (there is
+ * no other way to keep it in the document). Nodes that start in this
+ * flush with the same transition share one clock.
  */
 export const commitNodes = (
-    jobs: LayoutJob[],
+    after: ProjectionNode[],
     before: ProjectionNode[],
-    id: number
+    id: number,
+    reinsert?: boolean
 ) => {
-    const after: ProjectionNode[] = []
-    for (const job of jobs) collect(job, after, id, true)
-
     for (const node of after) {
+        node.found_ = id
         if (node.snapAt_ !== id) node.resume_ = undefined
+        node.mixFrom_ = undefined
+        node.blend_ = false
         node.layoutId_ && joinStack(node)
     }
 
@@ -251,7 +307,7 @@ export const commitNodes = (
              */
             lead.resume_ = node
             const parent = node.parentEl_
-            if (lead.snapAt_ === id && parent?.isConnected) {
+            if (reinsert && lead.snapAt_ === id && parent?.isConnected) {
                 const next = node.next_
                 parent.insertBefore(
                     node.element_,
@@ -280,6 +336,7 @@ export const commitNodes = (
         const from = node.resume_
         if (!from) continue
         node.fade_ = node.hidden_ = 0
+        node.mixFrom_ = from
         if (from.element_.isConnected) {
             setLead(from, node)
             from.fade_ = 0
@@ -288,7 +345,7 @@ export const commitNodes = (
                 node.fade_ = 1
                 from.fade_ = 2
             }
-        }
+        } else node.blend_ = true
     }
 
     for (const node of after) node.measuredAt_ = id
@@ -308,6 +365,7 @@ export const commitNodes = (
         node.hasFrom_ = !!box
         copyBox(node.from_, box || node.layout_)
         box && fitFrom(node.from_, node.layout_, node.type_)
+        node.ve_.notify("LayoutMeasure", node.layout_, node.from_)
     }
 
     const clocks = new Map<any, LayoutClock>()
@@ -339,17 +397,25 @@ export const commitNodes = (
                 }
             }
         }
+        const start = rel ? node.relFrom_ : node.from_
+        const end = rel ? node.relTo_ : layout
         const changed =
             !node.lead_ &&
             (rel
-                ? !boxEquals(node.relFrom_, node.relTo_)
-                : node.hasFrom_ && !boxEquals(node.from_, layout))
+                ? !boxEquals(start, end)
+                : node.hasFrom_ && !boxEquals(start, end))
+        node.path_ = undefined
         if (changed) {
             const transition = transitionOf(node)
+            const path = getValueTransition(transition, "layout")?.path
+            if (path) {
+                node.path_ = path(centreOf(start), centreOf(end))
+                node.point_ ||= { x: 0, y: 0 }
+            }
             let clock = clocks.get(transition)
             if (!clock)
                 clocks.set(transition, (clock = createClock(transition)))
-            ;(node.owner_ as LayoutJob | undefined)?.clocks_.add(clock)
+            ;(node.owner_ as LayoutOwner | undefined)?.clocks_.add(clock)
             addTrack(clock, node)
             batch.push(node)
         } else {
@@ -383,12 +449,14 @@ export const flushJobs = (jobs: LayoutJob[]) => {
         jobs.forEach((job) => job.updateDom())
         return finish()
     }
-    const id = ++flushId
+    const id = nextFlush()
     const before: ProjectionNode[] = []
     for (const job of jobs) collect(job, before, id)
     snapshotNodes(before, id)
     const commit = () => {
-        commitNodes(jobs, before, id)
+        const after: ProjectionNode[] = []
+        for (const job of jobs) collect(job, after, id, true)
+        commitNodes(after, before, id, true)
         finish()
     }
     try {
