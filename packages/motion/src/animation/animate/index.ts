@@ -3,8 +3,7 @@ import { invariant } from "../../utils/errors"
 import { resolveElements } from "../../utils/resolve-elements"
 import { isMotionValue, motionValue } from "../../value/index"
 import type { Effect } from "../../effects/create"
-import { AnimateGroup } from "./group"
-import { animateSequence } from "./sequence"
+import { animateSequence, Timeline } from "./sequence"
 import { effects, getOwner } from "./subject"
 import { animateTarget } from "./target"
 
@@ -22,14 +21,17 @@ const isPlainObject = (v: unknown) =>
  */
 const animateAny = (subject: any, keyframes?: any, options: any = {}) => {
     const defaults = (getActiveScope() as any)?.transition
-    if (Array.isArray(subject) && subject.some(Array.isArray)) {
+    if (
+        Array.isArray(subject) &&
+        subject.some((v) => Array.isArray(v) || v?.sequence)
+    ) {
         return animateSequence(
             subject,
             defaults ? { defaultTransition: defaults, ...keyframes } : keyframes
         )
     }
     const transition = { ...defaults, ...options }
-    let group: AnimateGroup
+    let group: Timeline
 
     if (
         isMotionValue(subject) ||
@@ -37,11 +39,14 @@ const animateAny = (subject: any, keyframes?: any, options: any = {}) => {
         (typeof subject === "string" && !isPlainObject(keyframes))
     ) {
         const value = isMotionValue(subject) ? subject : motionValue(subject)
-        group = animateTarget(
+        group = new Timeline()
+        animateTarget(
             { getValue: () => value },
             { "": keyframes },
-            { transition: { "": transition } }
+            { transition: { "": transition } },
+            group
         )
+        group.src_ = [value, keyframes, transition]
     } else {
         if (process.env.NODE_ENV !== "production") {
             invariant(
@@ -63,7 +68,7 @@ const animateAny = (subject: any, keyframes?: any, options: any = {}) => {
             )
         }
         const { onComplete, delay, ...rest } = transition
-        group = new AnimateGroup(onComplete)
+        group = new Timeline({ onComplete })
         for (let i = 0; i < total; i++) {
             rest.delay = typeof delay === "function" ? delay(i, total) : delay
             animateTarget(
@@ -73,8 +78,9 @@ const animateAny = (subject: any, keyframes?: any, options: any = {}) => {
                 group
             )
         }
-        group.childDone_()
+        group.src_ = [subject, keyframes, { ...rest, delay }]
     }
+    group.childDone_()
 
     addToScope(() => group.stop())
     return group
