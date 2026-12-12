@@ -1,4 +1,5 @@
 import { isAnimationControls } from "../render/visual-state"
+import { resolveVariant } from "./animate"
 import type { AnimatedElement } from "./animate"
 import { createAnimationState, getVariantParent } from "./state"
 
@@ -71,6 +72,7 @@ export const AnimationFeature = (ve: AnimatedElement) => {
 export const ExitFeature = (ve: AnimatedElement) => {
     const featureId = id++
     let isPresent: boolean | undefined
+    let isComplete = false
     let unregister: VoidFunction | undefined
 
     return {
@@ -80,16 +82,41 @@ export const ExitFeature = (ve: AnimatedElement) => {
         },
         update: () => {
             const presence = ve.presenceContext
-            if (!presence || !ve.animationState) return
+            const state = ve.animationState
+            if (!presence || !state) return
             const present = presence.isPresent
             if (present === isPresent) return
             const wasSet = isPresent !== undefined
             isPresent = present
             if (!wasSet && present) return
-            const exit = ve.animationState.setActive("exit", !present)
-            if (!present) {
-                exit.then(() => presence.onExitComplete?.(featureId))
+            if (present && isComplete) {
+                /**
+                 * Back after its exit finished: values return to `initial`
+                 * and the enter animation plays again.
+                 */
+                isComplete = false
+                const { initial } = ve.getProps()
+                for (const definition of [initial].flat()) {
+                    const { transition, transitionEnd, ...target } =
+                        resolveVariant(ve, definition) || {}
+                    for (const key in target) {
+                        const value = [target[key]].flat()[0]
+                        ve.getValue(key, value)!.jump(value)
+                    }
+                }
+                state.reset()
+                state.isInitial_ = false
+                state.animateChanges()
+                return
             }
+            isComplete = false
+            state.exitDone_ = () => {
+                if (ve.presenceContext?.isPresent === false) {
+                    isComplete = true
+                    ve.presenceContext.onExitComplete?.(featureId)
+                }
+            }
+            state.setActive("exit", !present)
         },
         unmount: () => unregister?.(),
     }

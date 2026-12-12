@@ -135,7 +135,24 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
             )
         )
 
+    let started: boolean
+
+    /**
+     * While `exit` is active, the latest animation that started (or the
+     * exit itself) is the one the exit waits for: an interrupted animation
+     * never finishes.
+     */
     const animateChanges = (changedType?: string): Promise<any> => {
+        started = false
+        const promise = changes(changedType)
+        if (states.exit.isActive_ && (started || changedType === "exit")) {
+            state.exit_ = promise
+            promise.then(() => state.exit_ === promise && state.exitDone_?.())
+        }
+        return promise
+    }
+
+    const changes = (changedType?: string): Promise<any> => {
         const props = ve.getProps()
         const context = props.inherit === false ? {} : getContext(ve.parent)
         const parent = getVariantParent(ve)
@@ -279,6 +296,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
         state.isInitial_ = false
         if (!shouldAnimate) return Promise.resolve()
 
+        started = true
         for (const [, options] of animations) {
             if (out) options.transitionOverride = out
             if (isInitial) options.mount_ = true
@@ -304,6 +322,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
                 child.animationState?.setActive(type, isActive)
             )
             states[type].isActive_ = isActive
+            type === "exit" && !isActive && (state.exit_ = undefined)
             const animation = animateChanges(type)
             for (const key in states) states[key].protected_ = {}
             return animation

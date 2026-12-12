@@ -51,6 +51,10 @@ export interface AnimationState {
     isInitial_: boolean
     /** Starts the mount animation of a child mounted later, staggered. */
     enter_: (child: AnimatedElement, start: (delay: number) => void) => void
+    /** The animation the active `exit` state waits for. */
+    exit_?: Promise<any>
+    /** Called when the active `exit` state's animation finishes. */
+    exitDone_?: VoidFunction
 }
 
 /**
