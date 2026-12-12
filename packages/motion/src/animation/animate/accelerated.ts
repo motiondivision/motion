@@ -63,11 +63,13 @@ class AcceleratedAnimation extends WaapiAnimation {
     stop() {
         if (!this.isStopped_ && !this.isDone_) {
             const { element, name, motionValue } = this.items_[0].options_
-            const v = readStyle(element, name)
             const hasStarted = this.time
             super.stop()
-            hasStarted &&
+            if (hasStarted) {
+                // As committed (translateX() stays translateX()).
+                const v = element.style[name] || readStyle(element, name)
                 motionValue?.set(isNumericalString(v) ? parseFloat(v) : v)
+            }
         }
     }
 }

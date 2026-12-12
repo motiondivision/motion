@@ -1,5 +1,5 @@
 import { MotionGlobalConfig } from "../../../config"
-import { cancelFrame, frame } from "../../../frame/index"
+import { cancelFrame, frame, frameData } from "../../../frame/index"
 import { time } from "../../../frame/time"
 import type { FrameData } from "../../../frame/types"
 import { formatValue } from "../../../render/build/units"
@@ -205,9 +205,17 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     let heldAt: number | undefined
     let holds: number[] = []
 
+    /**
+     * Rebuilt once after changes: in this frame's render step if a frame
+     * runs (so it shows in this frame), else in a microtask.
+     */
+    const run = () => isScheduled && rebuild()
     const schedule = () => {
-        isScheduled || queueMicrotask(rebuild)
-        isScheduled = true
+        if (!isScheduled) {
+            isScheduled = true
+            queueMicrotask(run)
+            frameData.isProcessing && frame.render(run, false, true)
+        }
     }
 
     const tick = ({ timestamp }: FrameData) =>
@@ -285,6 +293,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
                     holds = list.map((t) => t.hold_!)
                     animation.pause()
                     animation.currentTime = now - builtAt
+                    // The element's style shows where they paused.
+                    list.forEach((t) => t.tick_(t.hold_!, true))
                 }
                 return
             }

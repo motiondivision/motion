@@ -25,6 +25,8 @@ export interface KeyframeRequest {
     /** Called with the resolved keyframes and, if they were converted, the
      * original final keyframe to show at the end. */
     done_: (keyframes: any[], finalKeyframe?: any) => void
+    /** A CSS variable target, shown as given at the end. */
+    final_?: any
 }
 
 /**
@@ -139,6 +141,8 @@ const read = (request: KeyframeRequest) => {
     const { keyframes_: k, name_, element_ } = request
     if (k[0] == null && element_) k[0] = element_.readValue(name_)
     const instance = element_?.current
+    const last = k[k.length - 1]
+    if (isCSSVariable(last)) request.final_ = last
     for (let i = 0; i < k.length; i++) {
         if (isCSSVariable(k[i]) && instance) {
             k[i] = resolveCSSVariable(k[i], instance)
@@ -166,7 +170,7 @@ const finish = (request: KeyframeRequest) => {
         }
     }
 
-    let finalKeyframe: any
+    let finalKeyframe = request.final_
 
     if (needsMeasuring(request)) {
         finalKeyframe = target
