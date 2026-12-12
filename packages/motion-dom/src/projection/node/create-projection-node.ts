@@ -140,9 +140,14 @@ const starting: IProjectionNode[] = []
  */
 const isCorrecting = (node: IProjectionNode) => {
     const { projectionDelta, treeScale } = node
+    /**
+     * A node can keep its layer without a delta: a shared element that
+     * closed is measured again, and nothing on it is dirty to rebuild one.
+     */
     if (
-        projectionDelta!.x.scale * treeScale!.x !== 1 ||
-        projectionDelta!.y.scale * treeScale!.y !== 1
+        projectionDelta &&
+        (projectionDelta.x.scale * treeScale!.x !== 1 ||
+            projectionDelta.y.scale * treeScale!.y !== 1)
     ) {
         const values = node.animationValues || node.latestValues
         for (const key in scaleCorrectors) {
