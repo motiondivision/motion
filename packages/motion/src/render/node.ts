@@ -47,6 +47,8 @@ export interface RenderNode {
     render_(): void
     /** Whether an SVG element got its transform box and origin. */
     box_?: boolean
+    /** Whether the last transform built wasn't "none". */
+    shown_?: boolean
     /** The unbind function of each bound key. */
     unbinds_: Map<string, VoidFunction>
 }

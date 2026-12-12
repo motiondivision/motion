@@ -204,10 +204,11 @@ const ownTransform = (node: ProjectionNode) => {
     const { node_: renderNode, latestValues } = node.ve_
     for (const key in latestValues) {
         if (isTransformKey(key)) {
-            const owner = renderNode.owner_
+            const { owner_: owner, shown_: shown } = renderNode
             renderNode.owner_ = undefined
             const own = buildNodeTransform(renderNode)
             renderNode.owner_ = owner
+            renderNode.shown_ = shown
             return !own || own === "none" ? "" : own
         }
     }

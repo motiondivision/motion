@@ -23,8 +23,8 @@ const transformCount = transformPropOrder.length
  * Composes the node's independent transforms into one `transform` string
  * in `transformPropOrder` (then `pathRotation`), whatever the order they
  * were bound in. Values at their default are left out, and an identity
- * transform is `"none"`, unless one of its values is animating (so the
- * element keeps its transform until the animation ends).
+ * transform is `"none"`, unless one of its values is animating from a
+ * transform the element shows (so it keeps one until the animation ends).
  *
  * Without independent transforms, it is the `transform` value itself, or
  * undefined when there is nothing to write. A visual element owner can
@@ -56,8 +56,9 @@ export const buildNodeTransform = (node: RenderNode): string | undefined => {
 
     generated = generated.trim()
     const transform = found
-        ? generated || (animating ? all.trim() : "none")
+        ? generated || (animating && node.shown_ ? all.trim() : "none")
         : readWritable(node, "transform")
+    node.shown_ = transform !== "none"
     return node.owner_
         ? node.owner_.transform_(transform, generated)
         : transform
