@@ -84,7 +84,11 @@ export const createDragControls = (
 
     const getAxisMotionValue = (axis: DragAxis, create = true) =>
         (getProps() as any)["_drag" + axis.toUpperCase()] ||
-        visualElement.getValue(axis, create ? 0 : undefined)
+        visualElement.getValue(
+            axis,
+            // Made from the latest value (`initial`, for example)
+            create ? visualElement.latestValues[axis] ?? 0 : undefined
+        )
 
     const shouldDrag = (axis: DragAxis) => {
         const drag = getProps().drag || dragging
