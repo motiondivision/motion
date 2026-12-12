@@ -1,6 +1,122 @@
-/**
- * Scaffold stub (WP02). Replace with the implementation; keep the export names.
- */
-import { stub } from "../utils/not-implemented"
+import { mixNumber } from "../utils/mix-number"
+import { warning } from "../utils/errors"
+import { analyseComplexValue, complexSignature } from "../value-types/complex"
+import { sanitize } from "../value-types/utils"
+import { mixRGBA } from "./color"
+import { mixImmediate } from "./immediate"
 
-export const mix: any = /* @__PURE__ */ stub("mix")
+export type Mixer<T> = (p: number) => T
+
+type MixerFactory = (a: any, b: any) => Mixer<any>
+
+const invisible = /* @__PURE__ */ new Set(["none", "hidden"])
+
+const mixNumbers = (a: number, b: number) => (p: number) => mixNumber(a, b, p)
+
+/**
+ * A mixer per pair, writing into one reused output.
+ */
+const mixAll = (output: any, mixers: any) => (p: number) => {
+    for (const key in mixers) output[key] = mixers[key](p)
+    return output
+}
+
+export const mixArray = (a: any[], b: any[]): Mixer<any[]> =>
+    mixAll(
+        [...a],
+        a.map((v, i) => getMixer(v)(v, b[i]))
+    )
+
+export const mixObject = (a: any, b: any): Mixer<any> => {
+    const mixers: { [key: string]: Mixer<any> } = {}
+    for (const key in a) {
+        if (b[key] !== undefined) mixers[key] = getMixer(a[key])(a[key], b[key])
+    }
+    return mixAll({ ...a, ...b }, mixers)
+}
+
+/**
+ * Mixers for each complex value type, each returning printable output.
+ */
+const typeMixers: { [type: string]: MixerFactory } = {
+    number: (a: number, b: number) => (p: number) =>
+        sanitize(mixNumber(a, b, p)),
+    object: mixRGBA,
+    string: mixImmediate,
+}
+
+/**
+ * Blend two complex strings (numbers, colours and CSS variables in any
+ * text). Colours and variables must come in the same order; the origin
+ * needs at least as many numbers (extra ones are ignored). Values line up
+ * by type, so "#fff 0px" blends into "10px #000".
+ */
+export const mixComplex = (origin: string, target: string): Mixer<string> => {
+    const o = analyseComplexValue(origin)
+    const t = analyseComplexValue(target)
+
+    if (t.values.length) {
+        if (
+            complexSignature(o) === complexSignature(t) &&
+            o.values.length >= t.values.length
+        ) {
+            /**
+             * Origin values by type, taken in order as each target value
+             * asks for one of its type.
+             */
+            const pools: { [type: string]: any[] } = {}
+            for (const v of o.values) (pools[typeof v] ||= []).push(v)
+            const { split } = t
+            const mixers = t.values.map((v) =>
+                typeMixers[typeof v](pools[typeof v].shift(), v)
+            )
+            return (p) => {
+                let output = split[0]
+                for (let i = 0; i < mixers.length; i++) {
+                    output += mixers[i](p) + split[i + 1]
+                }
+                return output
+            }
+        }
+    } else if (
+        !o.values.length &&
+        (invisible.has(origin) || invisible.has(target))
+    ) {
+        /**
+         * Between "visible" and "hidden" (or "block" and "none"), show the
+         * visible one until the end.
+         */
+        const hidesOrigin = invisible.has(origin)
+        return (p) =>
+            p <= 0 ? origin : p >= 1 || hidesOrigin ? target : origin
+    }
+    if (process.env.NODE_ENV !== "production") {
+        warning(
+            origin === target,
+            `Complex values '${origin}' and '${target}' too different to mix. Ensure all colors are of the same type, and that each contains the same quantity of number and color values. Named colors like 'red' are not animatable: use the equivalent color code instead. Falling back to instant transition.`,
+            "complex-values-mismatch"
+        )
+    }
+    return mixImmediate(origin, target)
+}
+
+export const getMixer = (a: any): MixerFactory =>
+    ((
+        {
+            number: mixNumbers,
+            string: mixComplex,
+            object: Array.isArray(a) ? mixArray : mixObject,
+        } as { [type: string]: MixerFactory }
+    )[typeof a] || mixImmediate)
+
+/**
+ * Blend two values: numbers, unit strings, colours, complex strings, and
+ * arrays or objects of those. With `p`, returns the blended value; without,
+ * a function of progress.
+ */
+export function mix<T>(from: T, to: T): Mixer<T>
+export function mix<T>(from: T, to: T, p: number): T
+export function mix<T>(from: T, to: T, p?: number): Mixer<T> | T {
+    const mixer = getMixer(from)(from, to)
+    return p === undefined ? mixer : mixer(p)
+}
