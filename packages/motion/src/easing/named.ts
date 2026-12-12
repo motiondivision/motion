@@ -24,9 +24,7 @@ export const backInOut = /* @__PURE__ */ mirrorEasing(backIn)
  * decelerates exponentially into exactly 1.
  */
 export const anticipate: EasingFunction = (p) =>
-    (p *= 2) < 1
-        ? 0.5 * backIn(p)
-        : 0.5 + (0.5 * (1 - 2 ** (10 - 10 * p))) / (1 - 2 ** -10)
+    (p *= 2) < 1 ? 0.5 * backIn(p) : p < 2 ? 0.5 * (2 - 2 ** (10 - 10 * p)) : 1
 
 /**
  * CSS steps(): "end" (jump-end) or "start" (jump-start).

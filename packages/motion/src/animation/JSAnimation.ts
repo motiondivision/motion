@@ -197,7 +197,8 @@ export class JSAnimation<T = any>
                     timestamp - (delay + total) / speed
                 )
             }
-            t = (timestamp - this.startTime!) * speed
+            // Whole milliseconds, as frame timestamps carry float noise.
+            t = Math.round(timestamp - this.startTime!) * speed
         }
         this.current_ = t
 

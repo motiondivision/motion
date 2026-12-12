@@ -55,7 +55,7 @@ const isFunction = (v: unknown) => typeof v === "function"
  * to run the value on the frame loop.
  */
 export const startAccelerated = (options: ValueAnimationOptions) => {
-    const { motionValue, element, name, keyframes, type, ease, mixer } = options
+    const { motionValue, element, name, keyframes, type, mixer } = options
     const owner = motionValue?.owner || element
     const instance = owner?.current
     if (
@@ -67,11 +67,15 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
     ) {
         return
     }
+    const props = owner.getProps?.() || {}
     let isSync =
         options.sync_ ||
-        owner.getProps?.().onUpdate ||
+        props.onUpdate ||
         type === "inertia" ||
-        type === "decay"
+        type === "decay" ||
+        options.repeatType === "mirror" ||
+        // A motion value from props may be read or written elsewhere.
+        owner.propValues_?.[name!] === motionValue
 
     /**
      * A mixer only runs on the main thread. It's asked about each pair of
@@ -86,6 +90,14 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
         }
     }
 
+    // A transform template needs every transform on the main thread.
+    if (
+        props.transformTemplate &&
+        (name === "transform" || transformProps.has(name!))
+    ) {
+        return
+    }
+
     if (transformProps.has(name!)) {
         const comp = getCompositor(instance)
         return comp && new Track(options, comp, isSync || options.path)
@@ -97,18 +109,20 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
         !(
             acceleratedStyles.has(name!) ||
             (name === "backgroundColor" && !keyframes.every(isColorString))
-        ) ||
-        ((type === "spring" ||
-            isFunction(type) ||
-            isFunction(ease) ||
-            (Array.isArray(ease) && ease.some(isFunction))) &&
-            !supportsLinearEasing())
+        )
     ) {
         return
     }
+    /**
+     * Without linear() support, a spring runs as an ease-out tween (and
+     * easing functions as ease-out).
+     */
+    const isSpring = type === "spring" || isFunction(type)
     return new AcceleratedAnimation({
         ...options,
         element: instance,
-        type: type === "spring" ? spring : type,
+        ...(isSpring && !supportsLinearEasing()
+            ? { type: "keyframes", ease: "easeOut", duration: 300 }
+            : { type: type === "spring" ? spring : type }),
     })
 }

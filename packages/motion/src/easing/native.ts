@@ -1,5 +1,6 @@
 import type { Easing, EasingFunction } from "../animation/types"
 import { supportsFlags } from "../animation/waapi/supports"
+import { anticipate, backInOut, circInOut } from "./named"
 import { isBezierDefinition } from "./utils"
 
 export const cubicBezierAsString = ([a, b, c, d]: readonly number[]) =>
@@ -45,7 +46,7 @@ export const supportsLinearEasing = (): boolean =>
 
 /**
  * Named easings as CSS easings. Curves without a CSS keyword use their
- * cubic bezier (or the nearest one).
+ * cubic bezier (or the nearest one), as Motion has always mapped them.
  */
 const nativeEasings: { [name: string]: string } = {
     linear: "linear",
@@ -53,13 +54,19 @@ const nativeEasings: { [name: string]: string } = {
     easeIn: "ease-in",
     easeOut: "ease-out",
     easeInOut: "ease-in-out",
-    circIn: "cubic-bezier(0.55, 0, 1, 0.45)",
-    circOut: "cubic-bezier(0, 0.55, 0.45, 1)",
-    circInOut: "cubic-bezier(0.85, 0, 0.15, 1)",
-    backIn: "cubic-bezier(0.31, 0.01, 0.67, -0.53)",
+    circIn: "cubic-bezier(0, 0.65, 0.55, 1)",
+    circOut: "cubic-bezier(0.55, 0, 1, 0.45)",
+    backIn: "cubic-bezier(0.31, 0.01, 0.66, -0.59)",
     backOut: "cubic-bezier(0.33, 1.53, 0.69, 0.99)",
-    backInOut: "cubic-bezier(0.68, -0.6, 0.32, 1.6)",
-    anticipate: "cubic-bezier(0.6, -0.28, 0.3, 1)",
+}
+
+/**
+ * Named easings no cubic bezier matches: sampled into linear().
+ */
+const sampledEasings: { [name: string]: EasingFunction } = {
+    anticipate,
+    backInOut,
+    circInOut,
 }
 
 /**
@@ -72,6 +79,7 @@ export function mapEasingToNativeEasing(
     duration: number
 ): string | string[] | undefined {
     if (!easing) return
+    if (typeof easing === "string") easing = sampledEasings[easing] || easing
     if (typeof easing === "function") {
         return supportsLinearEasing()
             ? generateLinearEasing(easing, duration)
