@@ -1,0 +1,129 @@
+import { motionValue } from "../../value/index"
+import { accelerator } from "../accelerate"
+import { animateMotionValue } from "../animate-motion-value"
+import { getValueTransition } from "../transition"
+import type { Target, TargetAndTransition, Transition } from "../types"
+import { startAccelerated } from "./accelerated"
+import { AnimateGroup } from "./group"
+
+export interface AnimateTargetOptions {
+    /** Overrides the target's own `transition`. */
+    transition?: Transition
+    /** Seconds, added to every value whose transition sets no delay. */
+    delay?: number
+    /** Overrides the target's own `transitionEnd`. */
+    transitionEnd?: Target
+}
+
+const last = (v: any) => (Array.isArray(v) ? v[v.length - 1] : v)
+
+/**
+ * Animates the values of a visual element (or a light owner from
+ * `getOwner()`) to `target`, each with its own transition. The one path
+ * every value animation of an element takes: hybrid `animate()`, React's
+ * animation state, layout and drag.
+ *
+ * Values are got or created through `owner.getValue()`. `transitionEnd`
+ * values are set once every value has finished. With a `group`, the
+ * animations join it and the caller calls `group.childDone_()` once all
+ * are added; otherwise a new group is returned ready to play.
+ */
+export const animateTarget = (
+    owner: any,
+    {
+        transition: ownTransition,
+        transitionEnd: ownEnd,
+        ...target
+    }: TargetAndTransition,
+    {
+        transition = ownTransition,
+        delay = 0,
+        transitionEnd = ownEnd,
+    }: AnimateTargetOptions = {},
+    group?: AnimateGroup
+): AnimateGroup => {
+    accelerator.start_ ||= startAccelerated
+    const isOwn = !group
+    const animations = group || (group = new AnimateGroup())
+    const getValue = (key: string) =>
+        owner.getValue(key, owner.latestValues?.[key] ?? null)
+    const path = transition?.path
+    // Values without an element (single values) read nothing from the DOM.
+    const element = owner.current === undefined ? undefined : owner
+
+    const start = (key: string, value: any, keyframes: any, t: any) => {
+        let controls: any
+        value.start(
+            (onComplete: VoidFunction) =>
+                (controls = animateMotionValue(
+                    key,
+                    value,
+                    keyframes,
+                    t,
+                    element
+                )(() => {
+                    onComplete()
+                    animations.childDone_()
+                }))
+        )
+        animations.add_(controls)
+    }
+
+    if (path && ("x" in target || "y" in target)) {
+        /**
+         * A path bends the movement of x and y: one progress animation
+         * drives both, and the tangent's turn.
+         */
+        const x = getValue("x")
+        const y = getValue("y")
+        const rotate = getValue("pathRotation")
+        const read = (v: any, key: string) =>
+            parseFloat(v.get() ?? owner.readValue?.(key)) || 0
+        const from = { x: read(x, "x"), y: read(y, "y") }
+        const to = (key: "x" | "y") =>
+            target[key] === undefined
+                ? from[key]
+                : parseFloat(last(target[key]))
+        const sample = path(from, { x: to("x"), y: to("y") })
+        const progress = motionValue(0)
+        let point: any
+        x.stop()
+        y.stop()
+        progress.on("change", (p: number) => {
+            point = sample(p, point)
+            x.set(point.x)
+            y.set(point.y)
+            rotate.set(p < 1 ? point.rotate : 0)
+        })
+        const { path: _, ...rest } = getValueTransition(transition, "x")!
+        start("", progress, [0, 1], { delay, ...rest })
+        delete target.x
+        delete target.y
+    }
+
+    for (const key in target) {
+        const keyframes = target[key]
+        if (keyframes === undefined) continue
+        const valueTransition: any = {
+            delay,
+            ...getValueTransition(transition, key),
+        }
+        /**
+         * An onUpdate needs every frame on the main thread. Spread into
+         * the engine options, this flag keeps the value off WAAPI.
+         */
+        if (valueTransition.onUpdate) valueTransition.sync_ = 1
+        start(key, getValue(key), keyframes, valueTransition)
+    }
+
+    if (transitionEnd) {
+        animations.finished.then(() => {
+            for (const key in transitionEnd) {
+                getValue(key).set(transitionEnd[key])
+            }
+        })
+    }
+
+    isOwn && animations.childDone_()
+    return animations
+}
