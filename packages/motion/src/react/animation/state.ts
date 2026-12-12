@@ -175,7 +175,8 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
             const propIsVariant = isVariantLabel(prop)
             const activeDelta =
                 type === changedType ? typeState.isActive_ : null
-            if (activeDelta === false) {
+            // A state without a target (whileDrag on drag end) removes nothing
+            if (activeDelta === false && (prop || typeState.prevProp_)) {
                 removedIndex = i
                 out = typeState.out_
             }

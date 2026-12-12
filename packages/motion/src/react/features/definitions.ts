@@ -4,8 +4,11 @@ import type {
     VisualElement,
 } from "../../render/VisualElement"
 import type { MotionInstance } from "../motion/use-visual-element"
-import { hover as hoverGesture } from "../../gestures/hover"
-import { press } from "../../gestures/press"
+import { FocusGesture } from "../gestures/focus"
+import { HoverGesture } from "../gestures/hover"
+import { InViewGesture } from "../gestures/in-view"
+import { PinchGesture } from "../gestures/pinch"
+import { TapGesture } from "../gestures/press"
 
 /**
  * A feature of motion components: `isEnabled(props)` says whether a
@@ -56,81 +59,23 @@ export const noFeature = () => ({})
 
 const define = (
     keys: string,
-    Feature: MotionFeatureDefinition["Feature"] = noFeature
+    Feature: MotionFeatureDefinition["Feature"]
 ): MotionFeatureDefinition => ({
     isEnabled: anyProp(keys),
     Feature,
 })
 
-/**
- * A feature that sets up a gesture on the mounted element and removes it
- * on unmount.
- */
-const gesture =
-    (setup: (ve: VisualElement, element: any) => VoidFunction | void) =>
-    (ve: VisualElement) => {
-        let cancel: VoidFunction | void
-        return {
-            mount: () => {
-                cancel = ve.current ? setup(ve, ve.current) : undefined
-            },
-            unmount: () => cancel?.(),
-        }
-    }
-
-const setActive = (ve: VisualElement, type: string, isActive: boolean) =>
-    ve.animationState?.setActive(type, isActive)
-
 export const hover = /* @__PURE__ */ define(
     "whileHover onHoverStart onHoverEnd",
-    /* @__PURE__ */ gesture((ve, element) =>
-        hoverGesture(element, (_, event) => {
-            setActive(ve, "whileHover", true)
-            ve.getProps().onHoverStart?.(event)
-            return (endEvent) => {
-                setActive(ve, "whileHover", false)
-                ve.getProps().onHoverEnd?.(endEvent)
-            }
-        })
-    )
+    HoverGesture
 )
 export const tap = /* @__PURE__ */ define(
     "whileTap onTap onTapStart onTapCancel",
-    /* @__PURE__ */ gesture((ve, element) =>
-        press(element, (_, event) => {
-            setActive(ve, "whileTap", true)
-            ve.getProps().onTapStart?.(event)
-            return (endEvent, { success }) => {
-                setActive(ve, "whileTap", false)
-                const props = ve.getProps()
-                ;(success ? props.onTap : props.onTapCancel)?.(endEvent)
-            }
-        })
-    )
+    TapGesture
 )
-export const focus = /* @__PURE__ */ define(
-    "whileFocus",
-    /* @__PURE__ */ gesture((ve, element: Element) => {
-        const controller = new AbortController()
-        const on = (type: string, isActive: () => boolean) =>
-            element.addEventListener(
-                type,
-                () =>
-                    isActive() && setActive(ve, "whileFocus", type === "focus"),
-                { signal: controller.signal }
-            )
-        on("focus", () => {
-            try {
-                return element.matches(":focus-visible")
-            } catch {
-                return true
-            }
-        })
-        on("blur", () => true)
-        return () => controller.abort()
-    })
-)
+export const focus = /* @__PURE__ */ define("whileFocus", FocusGesture)
 export const inView = /* @__PURE__ */ define(
-    "whileInView onViewportEnter onViewportLeave"
+    "whileInView onViewportEnter onViewportLeave",
+    InViewGesture
 )
-export const pinch = /* @__PURE__ */ define("pinch")
+export const pinch = /* @__PURE__ */ define("pinch", PinchGesture)

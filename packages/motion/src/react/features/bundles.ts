@@ -45,5 +45,5 @@ export const domMax = {
     layout,
 }
 
-/** The pinch gesture. */
-export const pinchFeatures = { pinch }
+/** The pinch gesture (with the renderer, for `m` components). */
+export const pinchFeatures = { renderer, pinch }

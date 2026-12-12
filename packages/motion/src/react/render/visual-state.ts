@@ -11,6 +11,7 @@ const variantPropNames = [
     "whileHover",
     "whileTap",
     "whileDrag",
+    "whilePinch",
     "exit",
 ] as const
 

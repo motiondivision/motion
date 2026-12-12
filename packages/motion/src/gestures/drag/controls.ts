@@ -1,4 +1,5 @@
 import { animateMotionValue } from "../../animation/animate-motion-value"
+import { cancelFrame, frame } from "../../frame/index"
 import type { Box, VisualElement } from "../../render/VisualElement"
 import { mixNumber } from "../../utils/mix-number"
 import { noop } from "../../utils/noop"
@@ -11,8 +12,15 @@ import type { DragAxis, DragBox, DragPointConstraint, DragProps } from "./types"
 export interface DragControlsState {
     /** From the drag start (past the threshold) until release. */
     isDragging: boolean
-    /** Starts a drag session from a press, `snapToCursor` centring the element on it. */
-    start_(event: PointerEvent, snapToCursor?: boolean): void
+    /**
+     * Starts a drag session from a press, `snapToCursor` centring the
+     * element on it, after the pointer moves `threshold` px (default 3).
+     */
+    start_(
+        event: PointerEvent,
+        snapToCursor?: boolean,
+        threshold?: number
+    ): void
     /** Ends a drag as if its pointer lifted: `onDragEnd`, then the release animation. */
     end_(): void
     /** Ends any gesture, without callbacks, and stops the release animation. */
@@ -76,7 +84,11 @@ export const createDragControls = (
 
     const getAxisMotionValue = (axis: DragAxis, create = true) =>
         (getProps() as any)["_drag" + axis.toUpperCase()] ||
-        visualElement.getValue(axis, create ? 0 : undefined)
+        visualElement.getValue(
+            axis,
+            // Made from the latest value (`initial`, for example)
+            create ? visualElement.latestValues[axis] ?? 0 : undefined
+        )
 
     const shouldDrag = (axis: DragAxis) => {
         const drag = getProps().drag || dragging
@@ -133,13 +145,20 @@ export const createDragControls = (
         }
         if (target) {
             const outer = target.getBoundingClientRect()
+            /**
+             * The element's layout box: measured without its transform
+             * (`none` also tells a `measureViewportBox` override so).
+             */
+            const { style } = visualElement.current as HTMLElement
+            const transform = style.transform
+            style.transform = "none"
             const inner = visualElement.measureViewportBox()
+            style.transform = transform
             const relative = {} as any
             axes.forEach((axis) => {
                 const [start, end] = edges[axis]
-                const shift = toPixels(visualElement.latestValues[axis], axis)
-                let min = outer[start] - inner[axis].min + shift
-                let max = outer[end] - inner[axis].max + shift
+                let min = outer[start] - inner[axis].min
+                let max = outer[end] - inner[axis].max
                 if (min > max) [min, max] = [max, min]
                 relative[start] = min
                 relative[end] = max
@@ -336,7 +355,7 @@ export const createDragControls = (
 
     const controls: DragControlsState = {
         isDragging: false,
-        start_: (event, snapToCursor) => {
+        start_: (event, snapToCursor, threshold) => {
             // A new press ends the gesture of an earlier pointer
             session?.finish_(event)
             release = undefined
@@ -374,7 +393,11 @@ export const createDragControls = (
                     onEnd,
                     onSessionEnd,
                 },
-                { element, transformPagePoint: getProps().transformPagePoint }
+                {
+                    element,
+                    transformPagePoint: getProps().transformPagePoint,
+                    threshold,
+                }
             )
         },
         end_: () => session?.finish_(),
@@ -391,7 +414,7 @@ export const createDragControls = (
                 const { drag, dragListener } = getProps()
                 drag &&
                     dragListener !== false &&
-                    event.isPrimary &&
+                    event.isPrimary !== false &&
                     !event.button &&
                     !isTextInput(event.target, element) &&
                     controls.start_(event)
@@ -429,10 +452,18 @@ export const createDragControls = (
                     })
             }
 
-            const target = getConstraintsElement()
-            const stopResize = target
-                ? resize([element, target], onResize)
-                : noop
+            /**
+             * Constraints are measured, and their element observed, in the
+             * next frame's read step: a constraints ref to an ancestor is
+             * only attached after the element's own effects ran.
+             */
+            let stopResize: VoidFunction = noop
+            const measure = () => {
+                const target = getConstraintsElement()
+                target && (stopResize = resize([element, target], onResize))
+                onResize()
+            }
+            frame.read(measure)
             const stopWindowResize = resize(onResize)
             element.addEventListener("pointerdown", onPointerDown)
 
@@ -456,6 +487,7 @@ export const createDragControls = (
             )
 
             return () => {
+                cancelFrame(measure)
                 stopLayout()
                 stopResize()
                 stopWindowResize()

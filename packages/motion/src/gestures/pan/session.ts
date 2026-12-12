@@ -1,5 +1,6 @@
 import { cancelFrame, frame } from "../../frame/index"
 import { time } from "../../frame/time"
+import { MotionGlobalConfig } from "../../config"
 
 export interface Point {
     x: number
@@ -60,7 +61,8 @@ const zero = (): Point => ({ x: 0, y: 0 })
 
 /**
  * Tracks one pointer from a press until it lifts. Moves are applied once
- * per frame, in the update step: `point` is in page coordinates, and
+ * per frame, in the update step (every frame once the pan started, held
+ * still or not): `point` is in page coordinates, and
  * includes scrolls of the window and of the element's ancestors since the
  * press, so a pointer held still over scrolling content stays on the
  * same content point.
@@ -92,7 +94,13 @@ export const createPanSession = (
     const read = (e: PointerEvent) => {
         clientX = e.pageX - scrollX
         clientY = e.pageY - scrollY
-        eventTime = time.now()
+        /**
+         * When the event fired: not the clock of the current task, which
+         * events dispatched together (tests) would share.
+         */
+        eventTime = MotionGlobalConfig.useManualTiming
+            ? time.now()
+            : performance.now()
     }
 
     const getPoint = (): Point => {
@@ -151,6 +159,8 @@ export const createPanSession = (
     })
 
     const process = () => {
+        // A frame without a new event: the pointer held still until now
+        pending || (eventTime = time.now())
         pending = false
         const point = getPoint()
         record(point)
@@ -165,6 +175,11 @@ export const createPanSession = (
                 return
             }
             started = true
+            /**
+             * From now on every frame is a move, so velocity falls to 0
+             * while the pointer is held still.
+             */
+            frame.update(process, true)
             onStart?.(latest, moveInfo)
         }
         onMove?.(latest, moveInfo)
