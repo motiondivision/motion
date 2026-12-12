@@ -141,13 +141,20 @@ export const createDragControls = (
         }
         if (target) {
             const outer = target.getBoundingClientRect()
+            /**
+             * The element's layout box: measured without its transform
+             * (`none` also tells a `measureViewportBox` override so).
+             */
+            const { style } = visualElement.current as HTMLElement
+            const transform = style.transform
+            style.transform = "none"
             const inner = visualElement.measureViewportBox()
+            style.transform = transform
             const relative = {} as any
             axes.forEach((axis) => {
                 const [start, end] = edges[axis]
-                const shift = toPixels(visualElement.latestValues[axis], axis)
-                let min = outer[start] - inner[axis].min + shift
-                let max = outer[end] - inner[axis].max + shift
+                let min = outer[start] - inner[axis].min
+                let max = outer[end] - inner[axis].max
                 if (min > max) [min, max] = [max, min]
                 relative[start] = min
                 relative[end] = max

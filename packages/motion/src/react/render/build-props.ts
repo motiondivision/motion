@@ -75,6 +75,8 @@ export const buildElementProps = (
     }
 
     const { drag, pinch } = props
+    // Pinch takes every touch gesture, whatever drag's axis
+    if (pinch) style.touchAction ??= "none"
     if (drag && props.dragListener !== false) {
         elementProps.draggable = false
         style.WebkitTouchCallout = "none"
@@ -83,7 +85,6 @@ export const buildElementProps = (
         style.touchAction ??=
             drag === true ? "none" : "pan-" + (drag === "x" ? "y" : "x")
     }
-    if (pinch) style.touchAction ??= "none"
 
     if (
         props.tabIndex === undefined &&

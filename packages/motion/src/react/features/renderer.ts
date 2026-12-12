@@ -106,8 +106,8 @@ const mount = (instance: MotionInstance) => {
 
 /**
  * Makes and drives the visual elements of motion components (HTML or
- * SVG). Part of every bundle but `pinchFeatures`, so `m` components
- * without features carry none of this. Never enabled as a feature itself.
+ * SVG). Part of every bundle, so `m` components without features carry
+ * none of this. Never enabled as a feature itself.
  */
 export const renderer: Renderer = {
     isEnabled: () => false,
