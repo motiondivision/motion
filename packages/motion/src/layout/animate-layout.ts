@@ -1,7 +1,7 @@
 import type { GroupAnimation } from "../animation/GroupAnimation"
 import type { AnimationPlaybackControls, Transition } from "../animation/types"
 import { addToScope, getActiveScope } from "../scope/current"
-import type { ElementOrSelector } from "../utils/resolve-elements"
+import { ElementOrSelector, resolveElements } from "../utils/resolve-elements"
 import type { LayoutClock } from "./node"
 import { queueLayoutJob } from "./snapshots"
 
@@ -27,7 +27,7 @@ export const parseAnimateLayoutArgs = (
     const scope: any = getActiveScope()
     const hasScope = typeof a !== "function"
     return {
-        scope: hasScope ? a : scope?.root ?? document,
+        scope: hasScope ? a : scope?.root ?? globalThis.document,
         updateDom: (hasScope ? b : a) as LayoutUpdate,
         defaultOptions: {
             ...scope?.transition,
@@ -46,6 +46,7 @@ export class LayoutAnimationBuilder<_T = any>
     implements PromiseLike<AnimationPlaybackControls>
 {
     scope: any
+    roots_: Array<Element | Document>
     updateDom: LayoutUpdate
     defaultOptions?: Transition
     shared_: Record<string, Transition> = {}
@@ -61,6 +62,7 @@ export class LayoutAnimationBuilder<_T = any>
         defaultOptions?: Transition
     ) {
         this.scope = scope
+        this.roots_ = resolveElements(scope, (getActiveScope() as any)?.root)
         this.updateDom = updateDom
         this.defaultOptions = defaultOptions
         this.promise_ = new Promise((resolve, reject) => {

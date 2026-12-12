@@ -2,7 +2,6 @@ import { GroupAnimation } from "../animation/GroupAnimation"
 import { getValueTransition } from "../animation/transition"
 import { clamp } from "../utils/clamp"
 import { mixNumber as mix } from "../utils/mix-number"
-import { resolveElements } from "../utils/resolve-elements"
 import { grantLayers, releaseLayer } from "./budget"
 import { addTrack, createClock, endFade } from "./clock"
 import { activate, refresh, resetTransform } from "./frame"
@@ -37,7 +36,8 @@ export interface LayoutOwner {
  * What a flush needs from a `LayoutAnimationBuilder`.
  */
 export interface LayoutJob extends LayoutOwner {
-    scope: any
+    /** The elements (or document) whose tracked elements animate. */
+    roots_: Array<Element | Document>
     updateDom: () => any
     done_: (controls: GroupAnimation, error?: unknown) => void
 }
@@ -90,8 +90,8 @@ const collect = (
             list.push(node)
         }
     }
-    for (const root of resolveElements(job.scope)) {
-        root.matches?.(selector) && visit(root)
+    for (const root of job.roots_) {
+        ;(root as Element).matches?.(selector) && visit(root as Element)
         root.querySelectorAll(selector).forEach(visit)
     }
 }
