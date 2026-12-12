@@ -1,6 +1,13 @@
-/**
- * Scaffold stub (WP15). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../utils/not-implemented"
+import type { MotionValue } from "../../value/index"
+import { useAnimationFrame } from "./use-animation-frame"
+import { useMotionValue } from "./use-motion-value"
 
-export const useTime: any = /* @__PURE__ */ stub("useTime")
+/**
+ * A motion value of the ms since the component first rendered a frame,
+ * updated every frame.
+ */
+export const useTime = (): MotionValue<number> => {
+    const time = useMotionValue(0)
+    useAnimationFrame((t) => time.set(t))
+    return time
+}
