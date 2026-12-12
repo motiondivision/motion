@@ -5,7 +5,7 @@ import type { VisualElement } from "../../render/VisualElement"
 import { isMotionValue } from "../../value"
 import { LayoutGroupContext } from "../context/LayoutGroupContext"
 import { PresenceContext } from "../context/PresenceContext"
-import { anyProp } from "../features/definitions"
+import { anyProp, MotionFeatureDefinition } from "../features/definitions"
 import {
     isVariantLabel,
     isVariantNode,
@@ -63,6 +63,7 @@ const setOptions = (node: Node, props: any) => {
     node.root_ = props.layoutRoot
     node.transition_ = props.transition
     node.still_ = !layout && !layoutId
+    node.dep_ = props.layoutDependency
     if (layoutId !== node.layoutId_) {
         const stack = node.layoutId_ && stacks.get(node.layoutId_)
         stack && stack.forEach(willUpdate)
@@ -115,6 +116,7 @@ const LayoutFeature = (ve: LayoutElement) => {
 
     const stop = () => {
         if (node) {
+            node.offs_?.forEach((off) => off())
             ve.group_?.remove(node)
             disposeLayoutNode(node)
             node = undefined
@@ -132,6 +134,14 @@ const LayoutFeature = (ve: LayoutElement) => {
             const created = (node = getLayoutNode(element, ve) as Node)
             created.gone_ = false
             created.willUpdate = () => willUpdate(created)
+            created.offs_ = [
+                ve.on("LayoutAnimationStart", () =>
+                    ve.getProps().onLayoutAnimationStart?.()
+                ),
+                ve.on("LayoutAnimationComplete", () =>
+                    ve.getProps().onLayoutAnimationComplete?.()
+                ),
+            ]
             setOptions(created, props)
             ve.group_?.add(created)
             addNode(created)
@@ -280,8 +290,8 @@ const MeasureLayout = (props: { visualElement: LayoutElement; props: any }) =>
 /**
  * Layout animations (`layout`, `layoutId`, `LayoutGroup`...).
  */
-export const layout = {
+export const layout: MotionFeatureDefinition = {
     isEnabled,
-    Feature: LayoutFeature,
-    Component: MeasureLayout,
+    Feature: LayoutFeature as MotionFeatureDefinition["Feature"],
+    Component: MeasureLayout as MotionFeatureDefinition["Component"],
 }

@@ -42,6 +42,10 @@ export interface MotionLayoutNode extends ProjectionNode {
     /** Stamps of the current commit. */
     out_?: number
     kid_?: number
+    /** Its listeners for the layout animation callbacks. */
+    offs_?: VoidFunction[]
+    /** Its `layoutDependency`. */
+    dep_?: any
     /** Only measured (`layoutScroll`, `layoutRoot`): never animates. */
     still_?: boolean
     /** Queues its snapshot (called by its `LayoutGroup`). */
@@ -218,16 +222,14 @@ const aspect = (box: Box) => length(box.x) / length(box.y)
 
 /**
  * Fits the start box to the layout for `layout="position"` (the size
- * snaps), `"size"` (the position snaps) and `"preserve-aspect"` (as
- * `"position"` when the aspect ratio changes).
+ * snaps), `"size"` (the position snaps), `"x"` and `"y"` (the other axis
+ * snaps) and `"preserve-aspect"` (as `"position"` when the aspect ratio
+ * changes).
  */
 const fitFrom = (from: Box, layout: Box, type?: string) => {
-    if (
-        type === "preserve-aspect"
-            ? !(Math.abs(aspect(from) - aspect(layout)) > 0.2)
-            : type !== "position" && type !== "size"
-    ) {
-        return
+    if (type === "preserve-aspect") {
+        if (!(Math.abs(aspect(from) - aspect(layout)) > 0.2)) return
+        type = "position"
     }
     for (const key of axes) {
         const f = from[key]
@@ -235,7 +237,12 @@ const fitFrom = (from: Box, layout: Box, type?: string) => {
         if (type === "size") {
             f.max = l.min + length(f)
             f.min = l.min
-        } else f.max = f.min + length(l)
+        } else if (type === "position") {
+            f.max = f.min + length(l)
+        } else if (type && type !== key) {
+            f.min = l.min
+            f.max = l.max
+        }
     }
 }
 
@@ -388,6 +395,14 @@ const commit = () => {
         node.mixFrom_ = undefined
         node.blend_ = false
         node.layoutId_ && joinStack(node)
+        /**
+         * Taking over from an element with the same `layoutDependency`
+         * isn't a change to animate.
+         */
+        const from = node.resume_ as Node | undefined
+        if (from && node.dep_ !== undefined && from.dep_ === node.dep_) {
+            node.resume_ = undefined
+        }
     }
 
     /**
@@ -442,8 +457,15 @@ const commit = () => {
             setLead(from, node)
             releaseLayer(from)
             from.fade_ = 0
-            from.hidden_ = node.crossfade_ === false ? 2 : 0
-            if (node.crossfade_ !== false && !fades(node) && !fades(from)) {
+            from.hidden_ = 0
+            if (node.crossfade_ === false) {
+                /**
+                 * Without a crossfade the old element is hidden at once and
+                 * both show the new one's opacity.
+                 */
+                from.hidden_ = 2
+                node.blend_ = from.blend_ = true
+            } else if (!fades(node) && !fades(from)) {
                 node.fade_ = 1
                 from.fade_ = 2
             }
@@ -499,6 +521,7 @@ const commit = () => {
         node.hasFrom_ = !!box
         copyBox(node.from_, box || node.layout_)
         box && fitFrom(node.from_, node.layout_, node.type_)
+
         ;(globalThis as any).DBG &&
             console.log(
                 "measure",

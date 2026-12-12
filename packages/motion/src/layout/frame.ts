@@ -224,10 +224,10 @@ export const writeProjection = (node: ProjectionNode) => {
     node.wrote_ = true
 
     const { x, y } = node.ax_
-    const tx = round(x.t_, 1e4)
-    const ty = round(y.t_, 1e4)
-    const sx = round(x.s_, 1e6)
-    const sy = round(y.s_, 1e6)
+    const tx = round(x.t_, 1e8)
+    const ty = round(y.t_, 1e8)
+    const sx = round(x.s_, 1e12)
+    const sy = round(y.s_, 1e12)
     const scaled = sx !== 1 || sy !== 1
     let transform =
         tx || ty || scaled
