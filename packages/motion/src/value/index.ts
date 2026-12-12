@@ -139,12 +139,12 @@ export class MotionValue<V = any> {
                 events[event]!.remove(callback)
             }
             // A value nothing listens to any more stops animating, unless
-            // something subscribes again before the next frame. A plain
-            // requestAnimationFrame keeps the frame loop out of
-            // motionValue-only bundles.
+            // something subscribes again in the same task (before the
+            // next frame renders it). A microtask keeps the frame loop out
+            // of motionValue-only bundles.
             event === "change" &&
                 this.animation &&
-                globalThis.requestAnimationFrame?.(() => {
+                queueMicrotask(() => {
                     this.changeSubscriber ||
                         events.change?.getSize() ||
                         this.stop()

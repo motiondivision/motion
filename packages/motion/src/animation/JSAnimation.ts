@@ -1,3 +1,4 @@
+import { MotionGlobalConfig } from "../config"
 import { frame } from "../frame/index"
 import { time } from "../frame/time"
 import type { FrameData } from "../frame/types"
@@ -321,7 +322,10 @@ export class JSAnimation<T = any>
         if (this.hold_ !== null) {
             this.startTime = now - this.hold_ / (this.speed_ || 1)
         } else if (this.startTime === null) {
-            this.snap_ = options.startTime === undefined
+            // Under manual timing, frames come whenever they're processed.
+            this.snap_ =
+                options.startTime === undefined &&
+                !MotionGlobalConfig.useManualTiming
             this.startTime = options.startTime ?? now
         }
         this.hold_ = null

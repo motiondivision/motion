@@ -94,7 +94,8 @@ export const animateMotionValue =
             element,
             isHandoff,
             onUpdate: (v) => {
-                value.set(v)
+                // A value held (in a delay) isn't set again every frame.
+                v === value.get() || value.set(v)
                 valueTransition.onUpdate?.(v)
             },
             // The value learns first, so a new animation started from the
