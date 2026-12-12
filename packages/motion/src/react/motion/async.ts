@@ -1,10 +1,11 @@
-/**
- * Scaffold stub (WP12). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../utils/not-implemented"
+import { preloadFeatures } from "../features/registry"
+import { createMotionProxy, motionComponent } from "./create"
 
-export const motion: any = /* @__PURE__ */ new Proxy(
-    { create: stub("motion.create") },
-    { get: (t: any, key: string) => t[key] || stub("motion." + key) }
-)
-export const preloadFeatures: any = /* @__PURE__ */ stub("preloadFeatures")
+/**
+ * `motion` of motion/react: `motion.<tag>` and `motion.create()`. Drag and
+ * layout are fetched the first time a component's props need them;
+ * `preloadFeatures()` fetches them ahead of time.
+ */
+export const motion: any = /* @__PURE__ */ createMotionProxy(motionComponent)
+
+export { preloadFeatures }
