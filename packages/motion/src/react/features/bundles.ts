@@ -1,9 +1,49 @@
-/**
- * Scaffold stub (WP12). Replace with the implementation; keep the export names.
- */
+import { animation, exit } from "./animation"
+import { focus, hover, inView, pinch, tap } from "./definitions"
+import { drag, pan } from "./drag-measure"
+import { layout } from "./layout-fetched"
+import { renderer } from "./renderer"
 
-export const domAnimation = {}
-export const domDrag = {}
-export const domLayout = {}
-export const domMax = {}
-export const pinchFeatures = {}
+export { domAnimation } from "./dom-animation"
+
+/** `domAnimation` with pan and drag. */
+export const domDrag = {
+    renderer,
+    animation,
+    exit,
+    hover,
+    tap,
+    focus,
+    inView,
+    pan,
+    drag,
+}
+
+/** `domAnimation` with layout animations. */
+export const domLayout = {
+    renderer,
+    animation,
+    exit,
+    hover,
+    tap,
+    focus,
+    inView,
+    layout,
+}
+
+/** Every feature but pinch. */
+export const domMax = {
+    renderer,
+    animation,
+    exit,
+    hover,
+    tap,
+    focus,
+    inView,
+    pan,
+    drag,
+    layout,
+}
+
+/** The pinch gesture. */
+export const pinchFeatures = { pinch }

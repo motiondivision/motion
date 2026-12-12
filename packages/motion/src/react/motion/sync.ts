@@ -1,10 +1,13 @@
-/**
- * Scaffold stub (WP12). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../utils/not-implemented"
+import { domMax } from "../features/bundles"
+import { createFactory, createMotionProxy } from "./factory"
 
-export const motion: any = /* @__PURE__ */ new Proxy(
-    { create: stub("motion.create") },
-    { get: (t: any, key: string) => t[key] || stub("motion." + key) }
+/**
+ * `motion` of motion/react-sync: components with every feature but pinch
+ * bundled, so nothing is fetched.
+ */
+export const motion: any = /* @__PURE__ */ createMotionProxy(
+    /* @__PURE__ */ createFactory(domMax)
 )
-export const preloadFeatures: any = /* @__PURE__ */ stub("preloadFeatures")
+
+/** Every feature is already here. */
+export const preloadFeatures = (): Promise<void> => Promise.resolve()
