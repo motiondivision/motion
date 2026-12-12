@@ -328,7 +328,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             byKey[t.key_] = t
             t.snap_ = false
             if (t.sync_ || !(t.duration_ < Infinity)) isSync = true
-            if (endOf(t) === Infinity) return
+            // Held (paused or at speed 0): the same at every time.
+            if (t.hold_ !== null || !t.speed_) return
             isRunning = true
             const speed = Math.abs(t.speed_)
             if (t.total_ < Infinity) {
@@ -379,9 +380,9 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         speeds = list.map((t) => t.speed_)
         next.onfinish = schedule
         next.oncancel = () => {
-            // Cancelled from outside: carry on on the main thread.
-            animation = undefined
+            // Cancelled from outside: carry on on the main thread, from now.
             isBusy = true
+            handOver(time.now())
             schedule()
         }
         release()
