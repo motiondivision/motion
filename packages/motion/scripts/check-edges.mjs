@@ -16,12 +16,13 @@ import { fileURLToPath } from "url"
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const list = process.argv.includes("--list")
 
-// Lower layers must not reach the hybrid animate, sequences, the WAAPI
-// class or the mini animate.
+// Lower layers must not reach the hybrid animate, sequences, WAAPI code
+// or the mini animate (Motion+ Gallery and FX avoid that weight).
 const coreForbidden = [
     /^src\/animation\/animate\//,
     /^src\/animation\/sequence\//,
     /^src\/animation\/NativeAnimation\.ts$/,
+    /^src\/animation\/waapi\//,
     /^src\/animation\/mini\//,
 ]
 const coreNames = [
