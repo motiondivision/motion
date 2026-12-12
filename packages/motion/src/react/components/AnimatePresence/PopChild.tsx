@@ -46,7 +46,11 @@ interface MeasureProps extends PopChildProps {
 class PopChildMeasure extends Component<MeasureProps> {
     getSnapshotBeforeUpdate(prevProps: MeasureProps) {
         const element = this.props.childRef.current
-        if (element && prevProps.isPresent && !this.props.isPresent) {
+        if (
+            isHTMLElement(element) &&
+            prevProps.isPresent &&
+            !this.props.isPresent
+        ) {
             const parent = element.offsetParent
             const parentWidth = isHTMLElement(parent) ? parent.offsetWidth : 0
             const parentHeight = isHTMLElement(parent) ? parent.offsetHeight : 0

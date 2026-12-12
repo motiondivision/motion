@@ -4,6 +4,7 @@ import { isHTMLElement } from "../../utils/is-html-element"
 import { getAnimatableNone } from "../../value-types/animatable-none"
 import { complex } from "../../value-types/complex"
 import {
+    auto,
     findDimensionValueType,
     isNumericalString,
 } from "../../value-types/find"
@@ -72,14 +73,16 @@ const resolveCSSVariable = (
 }
 
 /**
- * The unit a positional keyframe is in: numbers are px, other strings
- * (calc(), auto) only match themselves.
+ * The unit a positional keyframe is in: numbers are px; calc() and "auto"
+ * have none (only the browser converts them).
  */
 const unitOf = (v: any) => {
     const type = findDimensionValueType(v)
     return type === number || type === px
         ? "px"
-        : type && v.replace(/^-?[\d.]+/, "")
+        : type && type !== auto
+        ? v.replace(/^-?[\d.]+/, "")
+        : undefined
 }
 
 const isZero = (v: any) => v === 0 || /^0[a-z%]*$/i.test(v)
