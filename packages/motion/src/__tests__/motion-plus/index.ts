@@ -1,5 +1,5 @@
 /**
- * Names Motion+ imports from `motion`. `yarn typecheck` fails if one
+ * Names Motion+ imports from `motion`. The typecheck in `yarn test` fails if one
  * is no longer exported. See exports.test.ts.
  */
 export type {
