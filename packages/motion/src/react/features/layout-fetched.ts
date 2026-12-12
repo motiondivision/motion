@@ -6,7 +6,9 @@ import { anyProp, FeatureBundle, noFeature } from "./definitions"
  * motion/features/layout-fetched.mjs).
  */
 export const layout = {
-    isEnabled: /* @__PURE__ */ anyProp("layout layoutId"),
+    isEnabled: /* @__PURE__ */ anyProp(
+        "layout layoutId layoutScroll layoutRoot"
+    ),
     Feature: noFeature,
 }
 
