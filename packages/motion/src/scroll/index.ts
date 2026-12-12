@@ -102,7 +102,8 @@ const attachAnimation = (
 
         onAttach = (waapi) => {
             animations.push(waapi)
-            animations.length > 1 || (stopRange = scrollInfo(check, options))
+            animations.length > 1 ||
+                (stopRange = scrollInfo(check, { ...options, sync_: true }))
             setRange(waapi)
         }
     }

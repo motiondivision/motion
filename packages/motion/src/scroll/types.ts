@@ -26,6 +26,8 @@ export interface ScrollInfoOptions {
     offset?: ScrollOffset
     /** Re-measure when the container's content resizes. */
     trackContentSize?: boolean
+    /** @internal Also call back at once when the window resizes. */
+    sync_?: boolean
 }
 
 export interface ScrollOptions extends ScrollInfoOptions {

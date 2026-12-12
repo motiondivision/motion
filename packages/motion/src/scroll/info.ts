@@ -25,6 +25,7 @@ interface Subscription {
     offset_: ScrollEdge[][]
     /** Target [offsetX, offsetY, lengthX, lengthY] in the container. */
     box_: number[]
+    sync_?: boolean
 }
 
 interface Root {
@@ -224,6 +225,7 @@ export const scrollInfo = (
         target,
         offset = defaultOffset,
         trackContentSize,
+        sync_,
     }: ScrollInfoOptions = {}
 ): VoidFunction => {
     if (typeof document === "undefined") return noop
@@ -237,12 +239,16 @@ export const scrollInfo = (
         const onChange = () => schedule(root)
         /**
          * Resizes are rare: measure at once, so timelines that depend on
-         * sizes are right before the next frame.
+         * sizes are right before the next frame. Other callbacks wait for
+         * the frame, so they run at most once per frame.
          */
         const onResize = () => {
             dirty.add(root)
             measure()
-            notify()
+            root.subs_.forEach(
+                (sub) => sub.sync_ && updateSubscription(sub, root)
+            )
+            schedule(root)
         }
         key.addEventListener("scroll", onChange, { passive: true })
         addEventListener("resize", onResize)
@@ -283,6 +289,7 @@ export const scrollInfo = (
         target_: target,
         offset_: offset.map(parseIntersection),
         box_: [],
+        sync_,
     }
     root.subs_.add(sub)
 

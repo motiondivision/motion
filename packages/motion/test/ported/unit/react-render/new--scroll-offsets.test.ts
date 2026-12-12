@@ -1,4 +1,4 @@
-import { frame, scroll } from "motion"
+import { frame, frameData, scroll } from "motion"
 
 const measure = (name: string) => {
     let value = 0
@@ -57,6 +57,23 @@ describe("scroll() offsets without a target", () => {
         )
         await fireScroll(100)
         expect(offsets).toEqual([1000, 2000])
+        stop()
+    })
+})
+
+describe("scroll() callbacks", () => {
+    test("run at most once per frame when the window resizes", async () => {
+        setClientHeight(1000)
+        setScrollHeight(3000)
+        const timestamps: number[] = []
+        const stop = scroll(() => timestamps.push(frameData.timestamp))
+        await fireScroll(500)
+        await fireScroll(600)
+        setClientHeight(2000)
+        window.dispatchEvent(new window.Event("resize"))
+        await new Promise((resolve) => frame.postRender(resolve))
+        expect(timestamps.length).toBeGreaterThan(1)
+        expect(new Set(timestamps).size).toBe(timestamps.length)
         stop()
     })
 })
