@@ -83,7 +83,7 @@ export const ExitFeature = (ve: AnimatedElement) => {
     return {
         mount: () => {
             const { register } = ve.presenceContext || {}
-            unregister = register?.(featureId)
+            unregister = register?.(featureId, () => ve.current)
         },
         update: () => {
             const presence = ve.presenceContext

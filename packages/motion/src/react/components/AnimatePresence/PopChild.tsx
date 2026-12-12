@@ -3,7 +3,6 @@ import {
     Component,
     MutableRefObject,
     ReactElement,
-    RefObject,
     useContext,
     useId,
     useInsertionEffect,
@@ -31,10 +30,15 @@ interface PopChildProps {
     anchorX?: "left" | "right"
     anchorY?: "top" | "bottom"
     root?: HTMLElement | ShadowRoot
+    /**
+     * The outermost motion element with an exit, for a child that can't
+     * hold a ref (a function component without `forwardRef`).
+     */
+    getElement?: () => Element | null | undefined
 }
 
 interface MeasureProps extends PopChildProps {
-    childRef: RefObject<HTMLElement | null>
+    element: () => Element | null | undefined
     sizeRef: MutableRefObject<Size | null>
 }
 
@@ -45,7 +49,7 @@ interface MeasureProps extends PopChildProps {
  */
 class PopChildMeasure extends Component<MeasureProps> {
     getSnapshotBeforeUpdate(prevProps: MeasureProps) {
-        const element = this.props.childRef.current
+        const element = this.props.element()
         if (
             isHTMLElement(element) &&
             prevProps.isPresent &&
@@ -114,9 +118,11 @@ export const PopChild = ({
     anchorX = "left",
     anchorY = "top",
     root,
+    getElement,
 }: PopChildProps) => {
     const id = useId()
     const childRef = useRef<HTMLElement | null>(null)
+    const element_ = () => childRef.current || getElement?.()
     const sizeRef = useRef<Size | null>(null)
     const styleRef = useRef<HTMLStyleElement | null>(null)
     const { nonce } = useContext(MotionConfigContext)
@@ -127,9 +133,9 @@ export const PopChild = ({
     )
 
     useInsertionEffect(() => {
-        const element = childRef.current
+        const element = element_()
         const size = sizeRef.current
-        if (isPresent || !element || !size) return
+        if (isPresent || !isHTMLElement(element) || !size) return
 
         const doc = element.ownerDocument
         const style = doc.createElement("style")
@@ -152,7 +158,7 @@ export const PopChild = ({
     }, [isPresent])
 
     useLayoutEffect(() => {
-        const element = childRef.current
+        const element = element_()
         const size = sizeRef.current
         const style = styleRef.current
         if (isPresent || !element || !size?.rect || !style) return
@@ -180,7 +186,7 @@ export const PopChild = ({
     return (
         <PopChildMeasure
             isPresent={isPresent}
-            childRef={childRef}
+            element={element_}
             sizeRef={sizeRef}
         >
             {cloneElement(children, { ref } as any)}

@@ -47,6 +47,9 @@ export const PresenceChild = ({
      * Registered descendants: id -> whether its exit is complete.
      */
     const children_ = useConstant(() => new Map<string | number, boolean>())
+    const elements = useConstant(
+        () => new Map<string | number, () => Element | null>()
+    )
     const state = useRef({ isPresent, isDone: false, onExitComplete })
     const latest = state.current
     latest.onExitComplete = onExitComplete
@@ -72,14 +75,40 @@ export const PresenceChild = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    const register = useCallback((childId: string | number) => {
-        children_.set(childId, false)
-        return () => {
-            children_.delete(childId)
-            checkComplete()
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    const register = useCallback(
+        (childId: string | number, element?: () => Element | null) => {
+            children_.set(childId, false)
+            element && elements.set(childId, element)
+            return () => {
+                children_.delete(childId)
+                elements.delete(childId)
+                checkComplete()
+            }
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+        },
+        []
+    )
+
+    /**
+     * The outermost registered element: the first, in document order, that
+     * no other one contains.
+     */
+    const getElement = () => {
+        let found: Element | null | undefined
+        elements.forEach((get) => {
+            const element = get()
+            if (
+                element &&
+                (!found ||
+                    element.contains(found) ||
+                    (!found.contains(element) &&
+                        found.compareDocumentPosition(element) & 2))
+            ) {
+                found = element
+            }
+        })
+        return found
+    }
 
     const context = useMemo<PresenceContextProps>(
         () => ({
@@ -106,6 +135,7 @@ export const PresenceChild = ({
                     anchorX={anchorX}
                     anchorY={anchorY}
                     root={root}
+                    getElement={getElement}
                 >
                     {children}
                 </PopChild>

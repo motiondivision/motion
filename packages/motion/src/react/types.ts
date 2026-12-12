@@ -258,7 +258,8 @@ export interface MotionConfigProps {
 export interface PresenceContextProps {
     id: string
     isPresent: boolean
-    register(id: string | number): () => void
+    /** With `element`, the registered motion element (for `popLayout`). */
+    register(id: string | number, element?: () => Element | null): () => void
     onExitComplete?(id: string | number): void
     initial?: false | Target | VariantLabels
     custom?: any
