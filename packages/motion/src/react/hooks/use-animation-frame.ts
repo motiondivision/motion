@@ -1,7 +1,6 @@
-import { useContext, useEffect, useRef } from "react"
+import { useEffect, useRef } from "react"
 import { cancelFrame, frame } from "../../frame/index"
 import type { FrameData } from "../../frame/types"
-import { MotionConfigContext } from "../context/MotionConfigContext"
 
 export type FrameCallback = (time: number, delta: number) => void
 
@@ -11,19 +10,20 @@ export type FrameCallback = (time: number, delta: number) => void
  * its first call and since the last frame. `undefined` pauses it.
  */
 export const useAnimationFrame = (callback?: FrameCallback) => {
-    const latest = useRef<FrameCallback | undefined>(callback)
-    const start = useRef<number | undefined>(undefined)
-    const { isStatic } = useContext(MotionConfigContext)
-    latest.current = callback
-    const isActive = !!callback && !isStatic
+    const state = useRef<{ callback_?: FrameCallback; start_?: number }>(
+        {}
+    ).current
+    state.callback_ = callback
+    const isActive = !!callback
 
     useEffect(() => {
         if (!isActive) return
         const tick = ({ timestamp, delta }: FrameData) => {
-            start.current ??= timestamp
-            latest.current?.(timestamp - start.current, delta)
+            state.start_ ??= timestamp
+            state.callback_?.(timestamp - state.start_, delta)
         }
         frame.update(tick, true)
         return () => cancelFrame(tick)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isActive])
 }

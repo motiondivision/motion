@@ -12,13 +12,11 @@ export interface UseInViewOptions
 }
 
 interface InViewState {
-    element_?: Element | null
-    root_?: Element | null
-    key_?: string
+    /** What is observed: element, root and options. */
+    observed_?: unknown[]
     stop_?: VoidFunction
     hasEntered_?: boolean
     isMounted_?: boolean
-    isInView_: boolean
 }
 
 /**
@@ -37,39 +35,31 @@ export const useInView = (
     }: UseInViewOptions = {}
 ): boolean => {
     const [isInView, setInView] = useState(initial)
-    const state = useRef<InViewState>({ isInView_: initial }).current
-    const set = (value: boolean) =>
-        value !== state.isInView_ && setInView((state.isInView_ = value))
+    const state = useRef<InViewState>({}).current
 
     useEffect(() => {
         const element = ref.current
-        const rootElement = root?.current
-        const key = margin + "|" + amount
-        if (
-            element === state.element_ &&
-            rootElement === state.root_ &&
-            key === state.key_
-        ) {
-            return
-        }
+        const observed = [element, root?.current, margin, amount]
+        const prev = state.observed_
+        if (prev && observed.every((v, i) => v === prev[i])) return
         state.stop_?.()
         state.stop_ = undefined
+        state.observed_ = observed
         const isDone = once && state.hasEntered_
+        if (isDone) return
         // A removed or replaced element is measured again from scratch.
-        state.element_ === undefined || isDone || set(initial)
-        state.element_ = element
-        state.root_ = rootElement
-        state.key_ = key
-        if (!element || isDone) return
-        state.stop_ = inView(
-            element,
-            () => {
-                state.hasEntered_ = true
-                set(true)
-                return once ? undefined : () => set(false)
-            },
-            { root: rootElement || undefined, margin, amount }
-        )
+        prev && setInView(initial)
+        if (element) {
+            state.stop_ = inView(
+                element,
+                () => {
+                    state.hasEntered_ = true
+                    setInView(true)
+                    return once ? undefined : () => setInView(false)
+                },
+                { root: observed[1] || undefined, margin, amount }
+            )
+        }
     })
 
     useEffect(() => {
@@ -79,7 +69,7 @@ export const useInView = (
             const stop = () => {
                 if (!state.isMounted_) {
                     state.stop_?.()
-                    state.stop_ = state.element_ = undefined
+                    state.stop_ = state.observed_ = undefined
                 }
             }
             /**
