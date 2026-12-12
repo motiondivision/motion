@@ -89,6 +89,8 @@ export const AnimatePresence = ({
                 exiting.set(key, false)
             }
         }
+        // With no children to exit, a propagated exit is done at once.
+        isParentPresent || exiting.size || safeToRemove?.()
     }, [rendered, presentKeys.join(" "), isParentPresent])
 
     /**
@@ -138,7 +140,19 @@ export const AnimatePresence = ({
 
         latest.exitDone = true
         forceRender?.()
-        setRendered(latest.present.slice())
+        /**
+         * An update of what's rendered, rather than a value, so a
+         * transition render this interrupts keeps the children it adds.
+         */
+        const done = [...exiting.keys()]
+        setRendered((current) => {
+            const next = current.filter((c) => !done.includes(getKey(c)))
+            for (const child of latest.present) {
+                next.some((c) => getKey(c) === getKey(child)) ||
+                    next.push(child)
+            }
+            return next
+        })
         propagate && safeToRemove?.()
     }
 
