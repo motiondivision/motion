@@ -56,7 +56,8 @@ export type PinchStart = (
 /** 1: two pointers, 2: ctrl + wheel (trackpads), 3: Safari gesture events */
 type Input = 0 | 1 | 2 | 3
 
-const toRadians = Math.PI / 180
+/** Math.PI / 180, as a literal: a global read would survive tree shaking */
+const toRadians = 0.017453292519943295
 
 const limit = (
     value: number,
