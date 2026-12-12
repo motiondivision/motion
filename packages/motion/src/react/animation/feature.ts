@@ -42,11 +42,16 @@ export const AnimationFeature = (ve: AnimatedElement) => {
              * Mounted again after an unmount (a Suspense boundary that
              * suspended again, Activity): values return to their initial
              * state, unless the presence keeps them, and the mount
-             * animation plays again.
+             * animation plays again. One mounted again only to exit keeps
+             * its values, to exit from what it showed.
              */
             if (element.remount_) {
                 element.remount_ = false
-                if (!ve.presenceContext?.keepValuesOnRemount) {
+                const presence = ve.presenceContext
+                if (
+                    !presence?.keepValuesOnRemount &&
+                    presence?.isPresent !== false
+                ) {
                     for (const key in initialValues) {
                         ve.getValue(key)?.jump(initialValues[key])
                     }
