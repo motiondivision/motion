@@ -175,6 +175,20 @@ describe("timeline scheduling", () => {
             animate([[o, { x: [0, 100, 50] }, { type: "spring" }]])
         ).toThrow("Only two keyframes")
     })
+
+    test("a spring defaultTransition plays element segments to the end", async () => {
+        const a = document.createElement("div")
+        const b = document.createElement("div")
+        await animate(
+            [
+                [a, { x: [0, 20], y: [0, 20] }],
+                [b, { scale: [1, 2] }],
+            ],
+            { defaultTransition: { type: "spring" } }
+        )
+        expect(a.style.transform).toBe("translateX(20px) translateY(20px)")
+        expect(b.style.transform).toBe("scale(2)")
+    })
 })
 
 describe("timeline values", () => {
