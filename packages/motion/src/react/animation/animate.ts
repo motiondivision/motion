@@ -209,6 +209,19 @@ export const animateValues = (
     const reduce = shouldReduceMotion(ve)
     const transitions: Record<string, any> = { path: transition?.path }
     const values: Record<string, any> = {}
+    /**
+     * Motion values of the `values` prop are animated in place of the
+     * element's own (and so aren't rendered unless `style` has them).
+     */
+    const external = props.values
+    const owner: AnimatedElement = external
+        ? Object.create(ve, {
+              getValue: {
+                  value: (key: string, init?: any) =>
+                      external[key] || ve.getValue(key, init),
+              },
+          })
+        : ve
     const appearId = props[optimizedAppearDataAttribute]
     const handoff = (window as any).MotionHandoffAnimation
 
@@ -221,7 +234,7 @@ export const animateValues = (
             typeState.needs_[key] = false
             if (isProtected) continue
         }
-        const value = ve.getValue(key, ve.latestValues[key] ?? null)!
+        const value = owner.getValue(key, ve.latestValues[key] ?? null)!
         let valueTransition: any = {
             delay,
             ...getValueTransition(transition, key),
@@ -249,7 +262,7 @@ export const animateValues = (
     }
     ;(ve as any).handedOff_ = true
 
-    return animateTarget(ve, values, {
+    return animateTarget(owner, values, {
         transition: transitions,
         transitionEnd,
     }).finished

@@ -74,8 +74,10 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
         type === "inertia" ||
         type === "decay" ||
         options.repeatType === "mirror" ||
-        // A motion value from props may be read or written elsewhere.
-        owner.propValues_?.[name!] === motionValue
+        // A motion value from props may be read or written elsewhere,
+        // and one the element doesn't render isn't its to accelerate.
+        owner.propValues_?.[name!] === motionValue ||
+        (motionValue && owner.values?.get(name) !== motionValue)
 
     /**
      * A mixer only runs on the main thread. It's asked about each pair of
