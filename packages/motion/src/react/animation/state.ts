@@ -161,8 +161,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
          * A child mounted after its variant parent animated runs its own
          * mount animation, staggered with the children mounting with it.
          */
-        const isLate =
-            isInitial && !!parent && !parent.animationState?.isInitial_
+        const isLate = isInitial && parent?.animationState?.isInitial_ === false
         const animations: [any, AnimateOptions][] = []
         const removed = new Set<string>()
         let encountered: Record<string, any> = {}
