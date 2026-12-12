@@ -155,9 +155,12 @@ export class VisualElement<Instance = any> {
             this.tracks_.set(
                 key,
                 value.on("change", (latest: any) => {
+                    const node = this.node_
                     this.latestValues[key] = latest
                     this.updated_ = true
-                    frame.render(this.node_.render_)
+                    node.values.get(key) === value
+                        ? node.mark_(key)
+                        : frame.render(node.render_)
                 })
             )
     }

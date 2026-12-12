@@ -92,6 +92,13 @@ export const buildElementProps = (
         elementProps.tabIndex = 0
     }
 
+    /**
+     * `fx` marks the element for a canvas layer: an empty attribute.
+     */
+    if (isDom && "fx" in elementProps) {
+        elementProps.fx = elementProps.fx ? "" : undefined
+    }
+
     if (presenceContext && !presenceContext.isPresent && isDom) {
         elementProps.inert = isReact19() ? true : ""
     }

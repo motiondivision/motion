@@ -88,7 +88,11 @@ export const createNode = (
             unbinds.get(key)?.()
             values.set(key, value)
             const mark = () => node.mark_(key)
-            const offChange = value.on("change", mark)
+            /**
+             * A visual element marks its values itself, from the one
+             * listener that also keeps its latest values.
+             */
+            const offChange = owner ? undefined : value.on("change", mark)
             /**
              * An identity transform is written as "none" only once no
              * transform value animates, so render again when one ends.
@@ -97,7 +101,7 @@ export const createNode = (
                 isTransformKey(key) && value.on("animationComplete", mark)
             const unbind = () => {
                 if (unbinds.get(key) === unbind) {
-                    offChange()
+                    offChange?.()
                     offComplete && offComplete()
                     unbinds.delete(key)
                     values.delete(key)

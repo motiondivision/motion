@@ -170,9 +170,15 @@ export const makeLatestValues = (
                 }
                 /**
                  * An initial opacity of 0 starts at 0.001, so the element
-                 * still counts as painted (for example for LCP).
+                 * still counts as painted (for example for LCP). A motion
+                 * value given in `style` keeps the exact value.
                  */
-                if (!isBlocked && key === "opacity" && value === 0) {
+                if (
+                    !isBlocked &&
+                    key === "opacity" &&
+                    value === 0 &&
+                    !isMotionValue(props.style?.opacity)
+                ) {
                     value = 0.001
                 }
                 if (value !== null && value !== undefined) values[key] = value
