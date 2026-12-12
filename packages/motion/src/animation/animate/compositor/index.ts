@@ -189,6 +189,16 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     /** Seeked: main thread until played. */
     let isSeeked: unknown
     let lastExternal = -Infinity
+    /**
+     * The tracks the WAAPI animation was built from while they played,
+     * and their speeds.
+     */
+    let built: Track[] = []
+    let speeds: number[] = []
+    let builtAt = 0
+    /** Paused with every track: when, and where each track held. */
+    let heldAt: number | undefined
+    let holds: number[] = []
 
     const schedule = () => {
         isScheduled || queueMicrotask(rebuild)
@@ -252,6 +262,40 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             return
         }
 
+        /**
+         * Every track paused, or played on from where it paused: the WAAPI
+         * animation pauses and plays with them rather than being rebuilt.
+         */
+        const list = [...tracks]
+        if (
+            animation &&
+            !isBusy &&
+            !isSeeked &&
+            list.length === built.length &&
+            list.every((t, i) => t === built[i] && t.speed_ === speeds[i])
+        ) {
+            if (list.every((t) => t.hold_ !== null)) {
+                if (heldAt === undefined) {
+                    heldAt = now
+                    holds = list.map((t) => t.hold_!)
+                    animation.pause()
+                    animation.currentTime = now - builtAt
+                }
+                return
+            }
+            if (
+                heldAt !== undefined &&
+                list.every((t, i) => Math.abs(t.local_(now) - holds[i]) < 1)
+            ) {
+                builtAt += now - heldAt
+                heldAt = undefined
+                animation.play()
+                animation.startTime = builtAt
+                return
+            }
+        }
+        heldAt = undefined
+
         const props = entry.scheduleRender ? entry.getProps() : {}
         let isSync =
             isBusy ||
@@ -314,7 +358,10 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             { transform: keyframes },
             { duration: span, iterations, fill: "both" }
         )
-        next.startTime = now
+        next.startTime = builtAt = now
+        // Only an animation of playing tracks can pause and play with them
+        built = list.every((t) => t.hold_ === null) ? list : []
+        speeds = list.map((t) => t.speed_)
         next.onfinish = schedule
         next.oncancel = () => {
             // Cancelled from outside: carry on on the main thread.
