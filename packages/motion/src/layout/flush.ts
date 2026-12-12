@@ -330,6 +330,7 @@ export const commitNodes = (
         const lead = stack[stack.length - 1]
         if (node !== lead) {
             setLead(node, lead)
+            releaseLayer(node)
             continue
         }
         setLead(node)
@@ -339,6 +340,7 @@ export const commitNodes = (
         node.mixFrom_ = from
         if (from.element_.isConnected) {
             setLead(from, node)
+            releaseLayer(from)
             from.fade_ = 0
             from.hidden_ = node.crossfade_ === false ? 2 : 0
             if (node.crossfade_ !== false && !fades(node) && !fades(from)) {
