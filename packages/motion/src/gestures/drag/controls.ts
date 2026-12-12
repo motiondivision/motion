@@ -1,5 +1,461 @@
-/**
- * Scaffold stub (WP10). Replace with the implementation; keep the export names.
- */
+import { animateMotionValue } from "../../animation/animate-motion-value"
+import type { Box, VisualElement } from "../../render/VisualElement"
+import { mixNumber } from "../../utils/mix-number"
+import { noop } from "../../utils/noop"
+import { resize } from "../../viewport/resize"
+import type { MotionValue } from "../../value/index"
+import { createPanSession, PanInfo, PanSession, Point } from "../pan/session"
+import { pinching, setDragLock } from "./lock"
+import type { DragAxis, DragBox, DragPointConstraint, DragProps } from "./types"
 
-export const elementDragControls = /* @__PURE__ */ new WeakMap<any, any>()
+export interface DragControlsState {
+    /** From the drag start (past the threshold) until release. */
+    isDragging: boolean
+    /** Starts a drag session from a press, `snapToCursor` centring the element on it. */
+    start_(event: PointerEvent, snapToCursor?: boolean): void
+    /** Ends any gesture and stops the release animation. */
+    stop_(): void
+    /** Listens for presses on the element and for size changes. */
+    addListeners_(): VoidFunction
+    /** The motion value drag moves on `axis`. */
+    getAxisMotionValue_(axis: DragAxis): MotionValue<any>
+}
+
+/**
+ * The drag state of every draggable visual element.
+ */
+export const elementDragControls = /* @__PURE__ */ new WeakMap<
+    VisualElement,
+    DragControlsState
+>()
+
+interface Range {
+    min?: number
+    max?: number
+}
+
+const axes: DragAxis[] = ["x", "y"]
+
+const edges = {
+    x: ["left", "right"],
+    y: ["top", "bottom"],
+} as const
+
+const isTextInput = (target: any, element: any) =>
+    target !== element &&
+    (target.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+
+/**
+ * The drag gesture of a visual element, shared by `drag()` and the
+ * `motion` component. Options are read from `getProps()` (component prop
+ * names) whenever they're needed, so they can change mid-gesture.
+ */
+export const createDragControls = (
+    visualElement: VisualElement,
+    getProps: () => DragProps
+): DragControlsState => {
+    let session: PanSession | undefined
+    let unlock: VoidFunction | null | undefined
+    /** 0: pressed, 1: dragging, 2: blocked by another drag's lock */
+    let state = 0
+    let direction: DragAxis | null = null
+    let constraints: Record<DragAxis, Range> | false = false
+    let point: DragPointConstraint | undefined
+    /** Whether the press stopped a release animation. */
+    let interrupted: boolean
+    let release: Promise<unknown> | undefined
+    let pinches: number
+    const origin = { x: 0, y: 0 }
+    /** Offset to discount: pointer movement during a pinch. */
+    const base = { x: 0, y: 0 }
+
+    const getAxisMotionValue = (axis: DragAxis, create = true) =>
+        (getProps() as any)["_drag" + axis.toUpperCase()] ||
+        visualElement.getValue(axis, create ? 0 : undefined)
+
+    const shouldDrag = (axis: DragAxis) => {
+        const { drag } = getProps()
+        return (
+            (drag === true || drag === axis) &&
+            (!direction || direction === axis)
+        )
+    }
+
+    /**
+     * A value in px: percentages are of the element's size, CSS variables
+     * are read from the element.
+     */
+    const toPixels = (value: any, axis: DragAxis): number => {
+        if (typeof value !== "string") return value || 0
+        if (value.endsWith("%")) {
+            const { min, max } = visualElement.measureViewportBox()[axis]
+            return (parseFloat(value) / 100) * (max - min)
+        }
+        if (value.startsWith("var(")) {
+            value = getComputedStyle(
+                visualElement.current as Element
+            ).getPropertyValue(value.slice(4, -1).split(",")[0].trim())
+        }
+        return parseFloat(value) || 0
+    }
+
+    const elastic = (axis: DragAxis, edge: 0 | 1): number => {
+        const { dragElastic: e } = getProps()
+        return typeof e === "object"
+            ? e[edges[axis][edge]] || 0
+            : e === undefined || e === true
+            ? 0.5
+            : e || 0
+    }
+
+    /**
+     * Resolves box or element constraints into a value range per axis.
+     * Element constraints are measured: the element's box (without its
+     * own translation) must stay inside the constraint element's box.
+     */
+    const getConstraintsElement = (): Element | undefined => {
+        const { dragConstraints: c } = getProps() as any
+        const target = c && "current" in c ? c.current : c
+        return target?.getBoundingClientRect && target
+    }
+
+    const resolveConstraints = () => {
+        const { dragConstraints: c, onMeasureDragConstraints } = getProps()
+        const target: any = getConstraintsElement()
+        let box: DragBox | void = (target || c) as DragBox
+        if (!box || typeof box === "function" || "current" in box) {
+            return (constraints = false)
+        }
+        if (target) {
+            const outer = target.getBoundingClientRect()
+            const inner = visualElement.measureViewportBox()
+            const relative = {} as any
+            axes.forEach((axis) => {
+                const [start, end] = edges[axis]
+                const shift = toPixels(visualElement.latestValues[axis], axis)
+                let min = outer[start] - inner[axis].min + shift
+                let max = outer[end] - inner[axis].max + shift
+                if (min > max) [min, max] = [max, min]
+                relative[start] = min
+                relative[end] = max
+            })
+            box = onMeasureDragConstraints?.(relative) || relative
+        }
+        constraints = {
+            x: { min: box!.left, max: box!.right },
+            y: { min: box!.top, max: box!.bottom },
+        }
+    }
+
+    const applyConstraints = (value: number, axis: DragAxis) => {
+        const range = constraints && constraints[axis]
+        if (range) {
+            const { min, max } = range
+            if (min !== undefined && value < min) {
+                return mixNumber(min, value, elastic(axis, 0))
+            }
+            if (max !== undefined && value > max) {
+                return mixNumber(max, value, elastic(axis, 1))
+            }
+        }
+        return value
+    }
+
+    const readOrigin = () =>
+        axes.forEach((axis) => {
+            if (shouldDrag(axis)) {
+                origin[axis] = toPixels(getAxisMotionValue(axis).get(), axis)
+            }
+        })
+
+    const lockDirection = ({ x, y }: Point) => {
+        if (Math.abs(x) > 10 || Math.abs(y) > 10) {
+            direction = Math.abs(x) > Math.abs(y) ? "x" : "y"
+            getProps().onDirectionLock?.(direction)
+        }
+    }
+
+    /**
+     * Animates the element to rest from a release at `velocity`: within
+     * its constraints (or to its origin), with inertia.
+     */
+    const animateRelease = (velocity: Point) => {
+        const props = getProps()
+        const { dragElastic, dragTransition, dragSnapToOrigin: snap } = props
+        const transition = {
+            type: "inertia",
+            bounceStiffness: dragElastic ? 200 : 1e6,
+            bounceDamping: dragElastic ? 40 : 1e7,
+            timeConstant: 750,
+            restDelta: 1,
+            restSpeed: 10,
+            ...dragTransition,
+        } as any
+
+        if (point && !snap) {
+            release = point.release(velocity, transition)
+        } else {
+            release = Promise.all(
+                axes.map((axis) => {
+                    if (!shouldDrag(axis)) return
+                    const value = getAxisMotionValue(axis)
+                    const current = toPixels(value.get(), axis)
+                    const range =
+                        snap === true || snap === axis
+                            ? { min: 0, max: 0 }
+                            : (constraints && constraints[axis]) || {}
+                    return value.start(
+                        animateMotionValue(
+                            axis,
+                            value,
+                            [current, current],
+                            {
+                                ...transition,
+                                ...range,
+                                velocity: velocity[axis],
+                            },
+                            visualElement
+                        )
+                    )
+                })
+            )
+        }
+        const current = release
+        release.then(
+            () => release === current && getProps().onDragTransitionEnd?.()
+        )
+    }
+
+    const stopDragging = () => {
+        controls.isDragging = false
+        unlock?.()
+        unlock = undefined
+        visualElement.animationState?.setActive("whileDrag", false)
+    }
+
+    const onMove = (event: PointerEvent, info: PanInfo) => {
+        const { offset, delta } = info
+        // During a pinch, follow it, then carry on from where it left off
+        const isPinching = pinching.elements_.size
+        if (isPinching || pinches !== pinching.count_) {
+            base.x = offset.x - (isPinching ? 0 : delta.x)
+            base.y = offset.y - (isPinching ? 0 : delta.y)
+            session!.reset_()
+            if (isPinching) return
+            pinches = pinching.count_
+            state === 1 && readOrigin()
+        }
+
+        const props = getProps()
+
+        if (!state) {
+            if (!props.dragPropagation) {
+                unlock = setDragLock(props.drag as true | DragAxis)
+                if (!unlock) {
+                    state = 2
+                    return
+                }
+            }
+            state = 1
+            controls.isDragging = true
+            resolveConstraints()
+            readOrigin()
+            const { dragConstraints } = props
+            if (typeof dragConstraints === "function") {
+                const result: any = dragConstraints({
+                    getProps,
+                    getAxisMotionValue,
+                    originPoint: { ...origin },
+                })
+                result?.move
+                    ? (point = result)
+                    : result &&
+                      (constraints = {
+                          x: { min: result.left, max: result.right },
+                          y: { min: result.top, max: result.bottom },
+                      })
+            }
+            props.dragDirectionLock && lockDirection(offset)
+            visualElement.animationState?.setActive("whileDrag", true)
+            props.onDragStart?.(event, info)
+        }
+
+        if (state !== 1) return
+
+        if (props.dragDirectionLock && !direction) {
+            lockDirection(offset)
+            if (!direction) return
+        }
+
+        axes.forEach((axis) => {
+            if (shouldDrag(axis)) {
+                const value = origin[axis] + offset[axis] - base[axis]
+                point
+                    ? (point[axis] = value)
+                    : getAxisMotionValue(axis).set(
+                          applyConstraints(value, axis)
+                      )
+            }
+        })
+        point?.move()
+
+        props.onDrag?.(event, info)
+    }
+
+    const onEnd = (event: PointerEvent, info: PanInfo) => {
+        if (state !== 1) return
+        stopDragging()
+        const props = getProps()
+        const momentum = props.dragMomentum !== false
+        animateRelease({
+            x: momentum && shouldDrag("x") ? info.velocity.x : 0,
+            y: momentum && shouldDrag("y") ? info.velocity.y : 0,
+        })
+        props.onDragEnd?.(event, info)
+    }
+
+    const onSessionEnd = () => {
+        // A press that stopped a release animation without dragging
+        state !== 1 && interrupted && animateRelease({ x: 0, y: 0 })
+        reset()
+    }
+
+    const reset = () => {
+        session = point = undefined
+        direction = null
+        state = base.x = base.y = 0
+    }
+
+    const controls: DragControlsState = {
+        isDragging: false,
+        start_: (event, snapToCursor) => {
+            // A new press ends the gesture of an earlier pointer
+            session?.finish_(event)
+            release = undefined
+            interrupted = false
+            pinches = pinching.count_
+            axes.forEach((axis) => {
+                const value =
+                    shouldDrag(axis) && getAxisMotionValue(axis, false)
+                if (value) {
+                    interrupted ||= value.isAnimating()
+                    value.stop()
+                }
+            })
+
+            const element = visualElement.current as Element
+            session = createPanSession(
+                event,
+                {
+                    onSessionStart: (_, { point: pressed }) => {
+                        if (!snapToCursor) return
+                        const box = visualElement.measureViewportBox()
+                        axes.forEach((axis) => {
+                            if (shouldDrag(axis)) {
+                                const value = getAxisMotionValue(axis)
+                                value.set(
+                                    toPixels(value.get(), axis) +
+                                        pressed[axis] -
+                                        (axis === "x" ? scrollX : scrollY) -
+                                        (box[axis].min + box[axis].max) / 2
+                                )
+                            }
+                        })
+                    },
+                    onMove,
+                    onEnd,
+                    onSessionEnd,
+                },
+                { element, transformPagePoint: getProps().transformPagePoint }
+            )
+        },
+        stop_: () => {
+            session?.end_()
+            reset()
+            stopDragging()
+            release = undefined
+            axes.forEach((axis) => getAxisMotionValue(axis, false)?.stop())
+        },
+        addListeners_: () => {
+            const element = visualElement.current as any
+            const onPointerDown = (event: PointerEvent) => {
+                const { drag, dragListener } = getProps()
+                drag &&
+                    dragListener !== false &&
+                    event.isPrimary &&
+                    !event.button &&
+                    !isTextInput(event.target, element) &&
+                    controls.start_(event)
+            }
+
+            /**
+             * Element constraints follow size changes, keeping the
+             * element's relative position within them.
+             */
+            const onResize = () => {
+                if (controls.isDragging) return
+                const prev = constraints
+                resolveConstraints()
+                prev &&
+                    constraints &&
+                    axes.forEach((axis) => {
+                        const { min, max } = prev[axis]
+                        const next = (constraints as any)[axis] as Range
+                        const value = getAxisMotionValue(axis, false)
+                        if (
+                            value &&
+                            max! > min! &&
+                            next.min !== undefined &&
+                            next.max !== undefined
+                        ) {
+                            value.set(
+                                mixNumber(
+                                    next.min,
+                                    next.max,
+                                    (toPixels(value.get(), axis) - min!) /
+                                        (max! - min!)
+                                )
+                            )
+                        }
+                    })
+            }
+
+            const target = getConstraintsElement()
+            const stopResize = target
+                ? resize([element, target], onResize)
+                : noop
+            const stopWindowResize = resize(onResize)
+            element.addEventListener("pointerdown", onPointerDown)
+
+            /**
+             * When the element's layout moves during a drag (a layout
+             * animation), keep it under the pointer.
+             */
+            const stopLayout = visualElement.on(
+                "LayoutMeasure",
+                (layout: Box, prev?: Box) =>
+                    controls.isDragging &&
+                    prev &&
+                    axes.forEach((axis) => {
+                        const shift = layout[axis].min - prev[axis].min
+                        if (shift && shouldDrag(axis)) {
+                            const value = getAxisMotionValue(axis)
+                            origin[axis] -= shift
+                            value.set(toPixels(value.get(), axis) - shift)
+                        }
+                    })
+            )
+
+            return () => {
+                stopLayout()
+                stopResize()
+                stopWindowResize()
+                element.removeEventListener("pointerdown", onPointerDown)
+            }
+        },
+        getAxisMotionValue_: getAxisMotionValue,
+    }
+
+    return controls
+}
