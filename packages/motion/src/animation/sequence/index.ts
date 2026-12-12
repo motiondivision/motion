@@ -1,16 +1,17 @@
 import { addToScope, getActiveScope, runInScope } from "../../scope/current"
 import { noop } from "../../utils/noop"
-import type { MotionValue } from "../../value/index"
+import { motionValue, type MotionValue } from "../../value/index"
 import { accelerator } from "../accelerate"
 import { animateMotionValue } from "../animate-motion-value"
 import { startAccelerated } from "../animate/accelerated"
 import { AnimateGroup } from "../animate/group"
 import { renew } from "../controls/finished"
-import { JSAnimation } from "../JSAnimation"
+import type { JSAnimation } from "../JSAnimation"
 import { flushKeyframeResolvers, requestKeyframes } from "../keyframes/resolver"
 import type { AnimationSequence, At, SequenceOptions } from "../types"
 import {
     compile,
+    max,
     resolveAt,
     toEntry,
     type Compiled,
@@ -46,6 +47,7 @@ export class Timeline extends AnimateGroup {
     dirty_?: unknown
     built_?: unknown
     stopped_?: unknown
+    /** While set, the clock doesn't fire callbacks. */
     quiet_?: unknown
     total_ = 0
     labels_ = new Map<string, number>()
@@ -54,9 +56,9 @@ export class Timeline extends AnimateGroup {
     origins_ = new Map<MotionValue, any>()
     live_?: Map<MotionValue, ValueTrack>
     clock_?: JSAnimation
-    /** The clock's previous time (ms). */
+    /** The clock's time (ms) at its previous frame. */
     prev_?: number
-    /** Where `playTo()` pauses (ms of active time). */
+    /** Where `playTo()` pauses (clock ms). */
     target_?: number
     att_?: any
     detach_?: any[]
@@ -107,115 +109,65 @@ export class Timeline extends AnimateGroup {
         this.quiet_ = true
         flushKeyframeResolvers()
         const isFirst = !this.built_ && !this.src_
+        const opts = this.opts_
         let time = 0
         let speed = 1
-        let isPlaying = this.opts_.autoplay !== false
+        let isPlaying = opts.autoplay !== false
         if (!isFirst) {
             time = super.get_("time") || 0
             speed = super.get_("speed") ?? 1
-            const state = super.get_("state")
-            isPlaying = state === "running" || state === "finished"
+            isPlaying = /running|finished/.test(super.get_("state"))
         }
         // A plain group shows its values' starting values again.
-        if (this.src_) super.run_("cancel")
+        this.src_ && super.run_("cancel")
         this.src_ = undefined
         this.built_ = true
         this.detach_?.forEach((detach) => detach?.())
 
-        const opts = this.opts_
+        const defaults = this.d_()
         const out: Compiled = {
             vals_: new Map(),
             labels_: new Map(),
             cbs_: [],
             end_: 0,
         }
-        const pos = { s: 0, e: 0 }
         runInScope(this.scope_, () =>
-            compile(this.items_!, this.d_(), out, pos)
+            compile(this.items_!, defaults, out, { s: 0, e: 0 })
         )
         let natural = out.end_
-        for (const c of out.cbs_) natural = Math.max(natural, c[0])
+        for (const c of out.cbs_) natural = max(natural, c[0])
         const total = (this.total_ = opts.duration ?? natural)
         const scale = natural ? total / natural : 1
-        out.labels_.forEach((t, name) => out.labels_.set(name, t * scale))
-        this.labels_ = out.labels_
+        const labels = (this.labels_ = out.labels_)
+        labels.forEach((t, name) => labels.set(name, t * scale))
         this.cbs_ = out.cbs_.map(([t, fn, p]) => [t * scale * 1000, fn, p])
 
-        const {
-            repeat,
-            repeatType,
-            repeatDelay = 0,
-            delay = 0,
-            onUpdate,
-            onRepeat,
-        } = opts
         // Rebuilt (or not autoplaying), values start paused at the playhead.
         const autoplay = isFirst && isPlaying ? undefined : false
-        this.clock_?.stop()
-        const clock = (this.clock_ =
-            this.cbs_.length ||
-            onUpdate ||
-            onRepeat ||
-            this.target_ !== undefined ||
-            !out.vals_.size
-                ? new JSAnimation({
-                      keyframes: [0, total * 1000],
-                      duration: total * 1000,
-                      ease: "linear",
-                      repeat,
-                      repeatType,
-                      repeatDelay: repeatDelay * 1000,
-                      delay: delay * 1000,
-                      autoplay,
-                      driver: this.d_().driver,
-                      onUpdate: this.tick_,
-                      onComplete: this.childDone_,
-                  })
-                : undefined)
-        this.animations = clock ? [clock] : []
-        this.done_ = 0
-
-        const { origins_: origins } = this
-        out.vals_.forEach(({ owner_, key_, pts_, t_ }, value) => {
-            pts_[0][0] > 0 && pts_.unshift([0, null, "linear"])
-            pts_[pts_.length - 1][0] < natural &&
-                pts_.push([natural, null, "linear"])
-            const element = owner_.current === undefined ? undefined : owner_
-            if (!origins.has(value)) {
-                const origin = value.get()
-                if (origin === undefined && element) {
-                    // Read with the other keyframes, in the next frame.
-                    requestKeyframes({
-                        keyframes_: [null],
-                        name_: key_,
-                        value_: value,
-                        element_: element,
-                        done_: (k) => origins.set(value, k[0]),
-                    })
-                } else {
-                    origins.set(value, origin)
-                }
-            }
-            const keyframes = pts_.map((p) => p[1])
-            keyframes[0] ??= origins.get(value)
+        const { repeat, repeatType, repeatDelay, delay } = opts
+        const start = (
+            key: string,
+            value: MotionValue,
+            keyframes: any[],
+            transition: any,
+            element?: any
+        ) => {
             let controls: any
             value.start(
                 (done) =>
                     (controls = animateMotionValue(
-                        key_,
+                        key,
                         value,
                         keyframes,
                         {
-                            ...t_,
                             type: "keyframes",
                             duration: total,
-                            times: pts_.map((p) => p[0] / (natural || 1)),
-                            ease: pts_.slice(1).map((p) => p[2]),
                             repeat,
                             repeatType,
                             repeatDelay,
                             delay,
                             autoplay,
+                            ...transition,
                         },
                         element
                     )(() => {
@@ -224,6 +176,58 @@ export class Timeline extends AnimateGroup {
                     }))
             )
             this.animations.push(controls)
+            return controls
+        }
+        this.clock_?.stop()
+        this.animations = []
+        this.done_ = 0
+        // The clock's value is the time in ms.
+        const clock = (this.clock_ =
+            this.cbs_.length ||
+            opts.onUpdate ||
+            opts.onRepeat ||
+            this.target_ !== undefined ||
+            !out.vals_.size
+                ? start("", motionValue(0), [0, total * 1000], {
+                      ease: "linear",
+                      driver: defaults.driver,
+                      onUpdate: this.tick_,
+                  })
+                : undefined)
+
+        const { origins_: origins } = this
+        out.vals_.forEach(({ owner_, key_, pts_, t_ }, value) => {
+            pts_[0][0] > 0 && pts_.unshift([0, null, "linear"])
+            pts_[pts_.length - 1][0] < natural &&
+                pts_.push([natural, null, "linear"])
+            const element = owner_.current === undefined ? undefined : owner_
+            // The value before the timeline first animated it.
+            if (!origins.has(value)) {
+                const origin = value.get()
+                origin === undefined && element
+                    ? // Read with the other keyframes, in the next frame.
+                      requestKeyframes({
+                          keyframes_: [null],
+                          name_: key_,
+                          value_: value,
+                          element_: element,
+                          done_: (k) => origins.set(value, k[0]),
+                      })
+                    : origins.set(value, origin)
+            }
+            const keyframes = pts_.map((p) => p[1])
+            keyframes[0] ??= origins.get(value)
+            start(
+                key_,
+                value,
+                keyframes,
+                {
+                    ...t_,
+                    times: pts_.map((p) => p[0] / (natural || 1)),
+                    ease: pts_.slice(1).map((p) => p[2]),
+                },
+                element
+            )
         })
 
         // Values no longer animated go back to where they started.
@@ -247,76 +251,52 @@ export class Timeline extends AnimateGroup {
             isPlaying || this.att_ || super.run_("pause")
         }
         this.prev_ = clock && (clock.current_ || (isPlaying ? -1 : 0))
-        this.attach_()
+        this.attachTimeline(this.att_)
         this.quiet_ = false
         this.childDone_()
     }
 
     /**
-     * Each frame of the clock: callbacks and pauses crossed since the last
-     * one, then `onUpdate`.
+     * Each frame of the clock: callbacks, repeats and pauses crossed since
+     * the previous frame, in the order of travel, then `onUpdate`.
      */
     tick_ = (v: number) => {
-        const x1 = this.clock_!.current_
+        const clock = this.clock_!
+        const x1 = clock.current_
         const x0 = this.prev_!
         this.prev_ = x1
         if (this.quiet_) return
-        x0 !== x1 && this.cross_(x0, x1)
-        this.opts_.onUpdate?.(v / 1000)
-    }
-
-    cross_(x0: number, x1: number) {
-        const { delay_, duration_ } = this.clock_!
-        const { repeat = 0, repeatType, repeatDelay = 0, onRepeat } = this.opts_
+        const { delay_, duration_ } = clock
+        const { repeat = 0, repeatDelay = 0, onRepeat, onUpdate } = this.opts_
         const span = duration_ + repeatDelay * 1000 || 1
         const isForward = x1 > x0
         const lo = Math.min(x0, x1) - delay_
-        const hi = Math.max(x0, x1) - delay_
-        const events: [number, Function, number, unknown?][] = []
-        const add = (
-            p: number,
-            fn: Function,
-            direction: number,
-            pause?: unknown
-        ) =>
+        const hi = max(x0, x1) - delay_
+        const events: [number, Function, unknown?][] = []
+        const add = (p: number, fn: Function, pause?: unknown) =>
             (isForward ? lo < p && p <= hi : lo <= p && p < hi) &&
-            events.push([p, fn, direction, pause])
-        const first = Math.max(0, Math.floor(lo / span))
+            events.push([p, fn, pause])
+        const first = max(0, Math.floor(lo / span))
         const last = Math.min(repeat, hi / span, first + 1e4)
         for (let k = first; k <= last; k++) {
-            const flip = k & 1 && repeatType && repeatType !== "loop"
-            const start = k * span
-            for (const [t, fn, pause] of this.cbs_) {
-                add(
-                    start + (flip ? duration_ - t : t),
-                    fn,
-                    flip ? -1 : 1,
-                    pause
-                )
-            }
-            k && onRepeat && isForward && add(start, onRepeat, 1)
+            for (const [t, fn, pause] of this.cbs_) add(k * span + t, fn, pause)
+            k && onRepeat && isForward && add(k * span, onRepeat)
         }
-        this.target_ === undefined || add(this.target_, noop, 1, true)
+        this.target_ === undefined || add(this.target_ - delay_, noop, 1)
         events.sort((a, b) => (isForward ? a[0] - b[0] : b[0] - a[0]))
-        for (const [p, fn, direction, pause] of events) {
+        for (const [p, fn, pause] of events) {
             if (pause) {
                 this.target_ = undefined
                 this.time = (p + delay_) / 1000
                 this.pause()
-                fn()
-                return
+                return fn()
             }
-            fn(isForward ? direction : -direction)
+            fn(isForward ? 1 : -1)
         }
+        onUpdate?.(v / 1000)
     }
 
-    attach_() {
-        const { att_ } = this
-        this.detach_ =
-            att_ && this.animations.map((a) => a.attachTimeline?.(att_))
-    }
-
-    /** Seconds within an iteration for a time, label or label offset. */
+    /** Seconds for a time, label or label offset. */
     pos_(position: At) {
         this.flush_()
         const total = this.total_
@@ -367,10 +347,16 @@ export class Timeline extends AnimateGroup {
         this.time = progress * this.duration
     }
 
+    /**
+     * Each value follows the timeline (natively where it can), including
+     * values added later.
+     */
     attachTimeline(attachment: any) {
         this.flush_()
         this.att_ = attachment
-        this.attach_()
+        this.detach_ =
+            attachment &&
+            this.animations.map((a) => a.attachTimeline?.(attachment))
         return () => {
             this.detach_?.forEach((detach) => detach?.())
             this.att_ = this.detach_ = undefined
@@ -392,13 +378,11 @@ export class Timeline extends AnimateGroup {
     }
 
     add(item: any, at?: At) {
-        return this.edit_(() => {
-            if (item instanceof Timeline) {
-                item.stop()
-                item.parent_ = this
-            }
-            this.items_!.push({ item_: item, at_: at })
-        })
+        if (item instanceof Timeline) {
+            item.stop()
+            item.parent_ = this
+        }
+        return this.edit_(() => this.items_!.push({ item_: item, at_: at }))
     }
 
     call(callback: (direction: number) => void, at?: At) {
@@ -440,18 +424,9 @@ export class Timeline extends AnimateGroup {
     playTo(position: At) {
         this.target_ = 0
         this.clock_ || (this.dirty_ = true)
-        const t = this.pos_(position) * 1000
-        const clock = this.clock_!
-        const { repeat = 0, repeatDelay = 0 } = this.opts_
-        const span = clock.duration_ + repeatDelay * 1000 || 1
-        const active = clock.current_
-        const target = (this.target_ =
-            Math.min(repeat, Math.floor((active - clock.delay_) / span)) *
-                span +
-            t -
-            clock.delay_)
+        const target = (this.target_ = this.pos_(position) * 1000)
         const speed = Math.abs(this.speed)
-        this.speed = target + clock.delay_ < active ? -speed : speed
+        this.speed = target < this.clock_!.current_ ? -speed : speed
         this.play()
         return this
     }
