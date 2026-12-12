@@ -239,6 +239,13 @@ export const animateValues = (
             if (isProtected) continue
         }
         const value = owner.getValue(key, ve.latestValues[key] ?? null)!
+        /**
+         * A value Motion never set returns to what the element shows now:
+         * read it before an instant change (which reads nothing) hides it.
+         */
+        value.get() === undefined &&
+            (ve as any).baseTarget[key] === undefined &&
+            ve.readValue(key)
         let valueTransition: any = {
             delay,
             ...getValueTransition(transition, key),

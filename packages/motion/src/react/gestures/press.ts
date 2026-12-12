@@ -1,5 +1,5 @@
 import { cancelFrame, frame } from "../../frame/index"
-import { isDragActive } from "../../gestures/drag/lock"
+import { isDragActive, pinching } from "../../gestures/drag/lock"
 import { press } from "../../gestures/press"
 import type { VisualElement } from "../../render/VisualElement"
 import { callLater, setActive } from "./utils"
@@ -39,12 +39,25 @@ export const TapGesture = (ve: VisualElement) => {
                     onComplete: (endEvent, { success }) => {
                         cancelFrame(check)
                         check()
-                        setActive(ve, "whileTap", false)
-                        callLater(
-                            ve,
-                            success && !dragged ? "onTap" : "onTapCancel",
-                            endEvent
-                        )
+                        /**
+                         * A pinch cancels the press, but `whileTap` lasts
+                         * until the pinch ends.
+                         */
+                        const end = () => {
+                            if (pinching.elements_.size) {
+                                frame.postRender(end)
+                            } else {
+                                setActive(ve, "whileTap", false)
+                                callLater(
+                                    ve,
+                                    success && !dragged
+                                        ? "onTap"
+                                        : "onTapCancel",
+                                    endEvent
+                                )
+                            }
+                        }
+                        end()
                     },
                 }
             },
