@@ -60,14 +60,21 @@ class AcceleratedAnimation extends WaapiAnimation {
         frame.update(follow, true)
     }
 
+    /**
+     * The value as the compositor shows it now.
+     */
+    liveValue() {
+        const { element, name } = this.items_[0].options_
+        const v = readStyle(element, name)
+        return isNumericalString(v) ? parseFloat(v) : v
+    }
+
     stop() {
         if (!this.isStopped_ && !this.isDone_) {
-            const { element, name, motionValue } = this.items_[0].options_
-            const v = readStyle(element, name)
+            const v = this.liveValue()
             const hasStarted = this.time
             super.stop()
-            hasStarted &&
-                motionValue?.set(isNumericalString(v) ? parseFloat(v) : v)
+            hasStarted && this.items_[0].options_.motionValue?.set(v)
         }
     }
 }

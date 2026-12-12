@@ -166,6 +166,32 @@ describe("motion component", () => {
     })
 })
 
+describe("animate() on an element (AnimateNumber)", () => {
+    test("§17 y animated to the number 0 ends with transform none", async () => {
+        const element = document.createElement("span")
+        document.body.appendChild(element)
+        animate(element, { y: [40, 0] }, { duration: 0.1 })
+        await stepAct(50)
+        expect(element.style.transform).toContain("translateY")
+        await stepAct(200)
+        expect(element.style.transform).toBe("none")
+        element.remove()
+    })
+
+    test("A.6 per-value transitions from MotionConfigContext are used", async () => {
+        const element = document.createElement("span")
+        animate(element, { width: ["1em", "2em"], opacity: [0, 1] }, {
+            opacity: { duration: 1, ease: "linear" },
+            width: { type: "spring", duration: 0.1, bounce: 0 },
+        } as any)
+        await stepAct(500)
+        expect(element.style.width).toBe("2em")
+        const opacity = opacityOf(element)
+        expect(opacity).toBeGreaterThan(0.3)
+        expect(opacity).toBeLessThan(0.7)
+    })
+})
+
 describe("transitions and MotionConfig", () => {
     test("C.20 §96 MotionConfigContext default object", () => {
         let value: any
