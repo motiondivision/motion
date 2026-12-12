@@ -62,13 +62,27 @@ class AcceleratedAnimation extends WaapiAnimation {
 
     stop() {
         if (!this.isStopped_ && !this.isDone_) {
-            const { element, name, motionValue } = this.items_[0].options_
-            const hasStarted = this.time
+            const { options_ } = this.items_[0]
+            const { element, name, motionValue } = options_
+            const t = this.time * 1000
             super.stop()
-            if (hasStarted) {
+            if (t) {
                 // As committed (translateX() stays translateX()).
-                const v = element.style[name] || readStyle(element, name)
-                motionValue?.set(isNumericalString(v) ? parseFloat(v) : v)
+                let v = element.style[name] || readStyle(element, name)
+                if (isNumericalString(v)) v = parseFloat(v)
+                /**
+                 * The value 10ms before, from the same generator, gives it
+                 * the velocity it had, for an animation that takes over.
+                 */
+                const prev = new JSAnimation({
+                    ...options_,
+                    autoplay: false,
+                    onUpdate: undefined,
+                    onComplete: undefined,
+                }).sample(Math.max(0, t - 10)).value
+                typeof v === "number" && typeof prev === "number"
+                    ? motionValue?.setWithVelocity(prev, v, 10)
+                    : motionValue?.set(v)
             }
         }
     }
