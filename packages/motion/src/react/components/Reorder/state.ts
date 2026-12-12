@@ -1,8 +1,8 @@
 import { frameData } from "../../../frame/index"
-import { elementDragControls } from "../../../gestures/drag/controls"
 import type { Box, VisualElement } from "../../../render/VisualElement"
 import { visualElementStore } from "../../../render/store"
 import type { MotionValue } from "../../../value/index"
+import type { DragControls } from "../../gestures/drag-controls"
 import {
     centreOf,
     fillSlots,
@@ -22,6 +22,8 @@ export interface ItemState {
     x: MotionValue<number>
     y: MotionValue<number>
     props: any
+    /** The drag controls given to the item's drag. */
+    controls: DragControls
     mounted?: boolean
     /** A drag carried on from the item's previous group: its start is not a new drag. */
     adopted?: boolean
@@ -230,7 +232,7 @@ export const mountItem = (item: ItemState) => {
     const d = drag
     if (!d) return
     const previous = d.item
-    previous?.mounted && elementDragControls.get(ve(previous)!)?.stop_()
+    previous?.mounted && previous.controls.cancel()
     d.item = item
     item.adopted = true
 
@@ -240,12 +242,11 @@ export const mountItem = (item: ItemState) => {
     item.y.set(d.p.y - d.grip.y - centre.y)
     takeOver(item, t.latest)
 
-    const controls = elementDragControls.get(ve(item)!)
-    if (controls) {
-        controls.start_(createPointerEvent("pointerdown", d), false, 0)
-        // A move where the pointer is starts the drag at once
-        dispatchEvent(createPointerEvent("pointermove", d))
-    }
+    item.controls.start(createPointerEvent("pointerdown", d), {
+        distanceThreshold: 0,
+    })
+    // A move where the pointer is starts the drag at once
+    dispatchEvent(createPointerEvent("pointermove", d))
 }
 
 /**
@@ -283,6 +284,29 @@ export const refocus = (item: ItemState) => {
 }
 
 /* Pointer drags */
+
+/**
+ * Element (or ref) drag constraints, measured as each drag starts: the
+ * item's layout box must stay within the element's box. Measured then,
+ * rather than kept up to date, items that aren't dragged never move when
+ * the constraints resize.
+ */
+export const measureConstraints = (item: ItemState, constraints: any) => {
+    const element = "current" in constraints ? constraints.current : constraints
+    if (!element) return false
+    const outer = measureVisual(element)
+    const inner = boxesOf([item])[0]
+    const box: Record<string, number> = {}
+    ;(["x", "y"] as const).forEach((axis) => {
+        const [start, end] =
+            axis === "x" ? ["left", "right"] : ["top", "bottom"]
+        const a = outer[axis].min - inner[axis].min
+        const b = outer[axis].max - inner[axis].max
+        box[start] = Math.min(a, b)
+        box[end] = Math.max(a, b)
+    })
+    return item.props.onMeasureDragConstraints?.(box) || box
+}
 
 export const pressItem = (item: ItemState, event: any) => {
     press = { item, grip: subtract(clientPoint(event), visualCentre(item)) }
@@ -451,6 +475,20 @@ const groupAt = (board: BoardState, item: ItemState, p: Point) => {
 }
 
 /**
+ * The index of the box whose centre is nearest `p`.
+ */
+const nearest = (boxes: Box[], p: Point) => {
+    let found = -1
+    let best = Infinity
+    boxes.forEach((box, i) => {
+        const { x, y } = centreOf(box)
+        const distance = Math.hypot(x - p.x, y - p.y)
+        distance < best && ((best = distance), (found = i))
+    })
+    return found
+}
+
+/**
  * `to`'s values with `value` inserted where `p` falls among its shown items.
  */
 const insertAt = (to: GroupState, p: Point, value: any) => {
@@ -459,7 +497,7 @@ const insertAt = (to: GroupState, p: Point, value: any) => {
     const axis = to.axis === "x" ? "x" : "y"
     let i =
         to.axis === "xy"
-            ? boxes.findIndex((box) => isInside(box, p))
+            ? nearest(boxes, p)
             : boxes.filter((box) => centreOf(box)[axis] < p[axis]).length
     i < 0 && (i = shown.length)
     const order = to.values.filter((v) => v !== value)
@@ -500,10 +538,11 @@ const reorder = (item: ItemState, order: any[]) => {
 
 /**
  * Called every frame of a pointer drag: scrolls, then moves the item past
- * the neighbour its leading edge passed the centre of (in a grid, into
- * the slot its centre is over), or into the board's group under it.
+ * the neighbour it moves towards once its leading edge passed that
+ * neighbour's centre (in a grid, into
+ * the slot whose centre is nearest), or into the board's group under it.
  */
-export const dragItem = (item: ItemState) => {
+export const dragItem = (item: ItemState, velocity: Point) => {
     const d = drag
     if (!d || d.item !== item) return
     const { g } = item
@@ -528,7 +567,8 @@ export const dragItem = (item: ItemState) => {
     const boxes = boxesOf(shown)
     let j = -1
     if (g.axis === "xy") {
-        j = boxes.findIndex((box, k) => k !== i && isInside(box, p))
+        j = nearest(boxes, p)
+        j === i && (j = -1)
     } else {
         const axis = g.axis
         const { min, max } = boxes[i][axis]
@@ -538,7 +578,13 @@ export const dragItem = (item: ItemState) => {
             const box = boxes[k]
             if (!box) continue
             const next = (box[axis].min + box[axis].max) / 2
-            if (next > centre ? p[axis] + half > next : p[axis] - half < next) {
+            const isAfter = next > centre
+            // Only the neighbour it's moving towards, by its leading edge
+            if (
+                velocity[axis] &&
+                isAfter === velocity[axis] > 0 &&
+                (isAfter ? p[axis] + half > next : p[axis] - half < next)
+            ) {
                 j = k
                 break
             }

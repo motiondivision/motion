@@ -3,6 +3,7 @@ import {
     createElement,
     forwardRef,
     useContext,
+    useMemo,
     useState,
     type ReactElement,
     type ReactNode,
@@ -12,6 +13,7 @@ import { invariant, warnOnce } from "../../../utils/errors"
 import { isMotionValue, motionValue } from "../../../value/index"
 import { transformValue } from "../../../value/transform-value"
 import { LazyContext } from "../../context/LazyContext"
+import { DragControls } from "../../gestures/drag-controls"
 import { m } from "../../motion/m"
 import type { HTMLElements, HTMLMotionProps } from "../../types"
 import { useComposedRefs } from "../../utils/use-composed-refs"
@@ -29,6 +31,7 @@ import {
     GroupState,
     ItemState,
     keyDown,
+    measureConstraints,
     mountItem,
     pressItem,
     refocus,
@@ -73,7 +76,13 @@ export interface ReorderComponents {
     Board: (props: ReorderBoardProps) => ReactElement | null
 }
 
-const GroupContext = /* @__PURE__ */ createContext<GroupState | null>(null)
+/**
+ * The group, in an object made again when its axis changes, so items
+ * render again then.
+ */
+const GroupContext = /* @__PURE__ */ createContext<{ g: GroupState } | null>(
+    null
+)
 const BoardContext = /* @__PURE__ */ createContext<BoardState | undefined>(
     undefined
 )
@@ -157,7 +166,8 @@ export const createReorder = (factory: any): ReorderComponents => {
 
             return createElement(
                 GroupContext.Provider,
-                { value: g },
+                // eslint-disable-next-line react-hooks/exhaustive-deps
+                { value: useMemo(() => ({ g }), [g.axis]) },
                 createElement(useComponent(as), {
                     ...props,
                     ref: useComposedRefs(
@@ -188,7 +198,7 @@ export const createReorder = (factory: any): ReorderComponents => {
             },
             ref
         ) => {
-            const g = useContext(GroupContext)!
+            const { g } = useContext(GroupContext) || ({} as any)
             invariant(
                 Boolean(g),
                 "Reorder.Item must be a child of Reorder.Group",
@@ -201,7 +211,13 @@ export const createReorder = (factory: any): ReorderComponents => {
             const ownY = useConstant(() => item.y)
             item.x = isMotionValue(style?.x) ? style.x : ownX
             item.y = isMotionValue(style?.y) ? style.y : ownY
-            Object.assign(item, { value, g, props })
+            const ownControls = useConstant(() => new DragControls())
+            Object.assign(item, {
+                value,
+                g,
+                props,
+                controls: props.dragControls || ownControls,
+            })
             const zIndex = useConstant(() =>
                 transformValue(() =>
                     item.x.get() || item.y.get() ? 1 : "unset"
@@ -225,12 +241,20 @@ export const createReorder = (factory: any): ReorderComponents => {
             useIsomorphicLayoutEffect(() => refocus(item))
 
             const { axis, board } = g
+            const { dragConstraints } = props
 
             return createElement(useComponent(as), {
                 drag: board || axis === "xy" ? true : axis,
                 dragSnapToOrigin: true,
                 layout,
                 ...props,
+                dragControls: item.controls,
+                dragConstraints:
+                    dragConstraints &&
+                    ("current" in dragConstraints ||
+                        dragConstraints.getBoundingClientRect)
+                        ? () => measureConstraints(item, dragConstraints)
+                        : dragConstraints,
                 tabIndex: tabIndexOf(g, item),
                 style: { ...style, x: item.x, y: item.y, zIndex },
                 ref: useComposedRefs(
@@ -250,7 +274,7 @@ export const createReorder = (factory: any): ReorderComponents => {
                     }
                 },
                 onDrag: (event: any, info: any) => {
-                    dragItem(item)
+                    dragItem(item, info.velocity)
                     onDrag?.(event, info)
                 },
                 onDragEnd: (event: any, info: any) => {
