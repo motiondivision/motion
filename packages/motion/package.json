@@ -84,7 +84,8 @@
         "waapi"
     ],
     "scripts": {
-        "build": "node scripts/build.mjs",
+        "build": "node scripts/build.mjs && node scripts/check-edges.mjs",
+        "check-edges": "node scripts/check-edges.mjs",
         "build:js": "node scripts/build.mjs --no-types",
         "clean": "rm -rf dist",
         "typecheck": "tsc -p tsconfig.json",
