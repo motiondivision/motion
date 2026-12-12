@@ -10,7 +10,7 @@ import {
     correctShadow,
     mixRadius,
 } from "./correct"
-import { Axis, axes, LayoutTrack, length, ProjectionNode } from "./node"
+import { Axis, axes, Box, LayoutTrack, length, ProjectionNode } from "./node"
 
 /**
  * Nodes updated every frame: those with a running track, until one more
@@ -24,6 +24,29 @@ export const progressOf = (track?: LayoutTrack) =>
     track ? (track.stopped_ ? track.frozen_ : track.parent.value_.get()) : 1
 
 const centre = (axis: Axis) => (axis.min + axis.max) / 2
+
+const aspect = (box: Box) => length(box.x) / length(box.y)
+
+/**
+ * Moves an axis of a box from the space of one node's layout to another's,
+ * given how each is shown on the page (`shown_`: scale and offset on each
+ * axis, from transformed ancestors without a node).
+ */
+const mapAxis = (axis: Axis, i: number, from?: number[], to?: number[]) => {
+    if (from) {
+        axis.min = axis.min * from[i * 2] + from[i * 2 + 1]
+        axis.max = axis.max * from[i * 2] + from[i * 2 + 1]
+    }
+    if (to) {
+        axis.min = (axis.min - to[i * 2 + 1]) / to[i * 2]
+        axis.max = (axis.max - to[i * 2 + 1]) / to[i * 2]
+    }
+}
+
+export const mapBox = (box: Box, from?: number[], to?: number[]) => {
+    mapAxis(box.x, 0, from, to)
+    mapAxis(box.y, 1, from, to)
+}
 
 /**
  * Computes where `node` is shown this frame (`target_`) and the transform
@@ -43,6 +66,21 @@ const update = (node: ProjectionNode) => {
     node.projecting_ = !!(track || fromParent || lead)
     const point =
         track && !lead && node.path_ ? node.path_(p, node.point_) : undefined
+    /**
+     * A spring that started with a velocity (`kv_`: centre and size on each
+     * axis, px/s) adds it times its displacement per unit of it (`kick_`).
+     */
+    const kick: number = (track && !lead && (node as any).kick_?.(track)) || 0
+    const kv = (node as any).kv_
+    /**
+     * A follower animating its position only keeps its own size, at the
+     * lead's top left corner.
+     */
+    const type = lead && node.type_
+    const own =
+        type === "position" ||
+        (type === "preserve-aspect" &&
+            Math.abs(aspect(node.layout_) - aspect(lead!.layout_)) > 0.2)
 
     for (let i = 0; i < 2; i++) {
         const key = axes[i]
@@ -51,8 +89,10 @@ const update = (node: ProjectionNode) => {
         const a = node.ax_[key]
 
         if (lead) {
-            target.min = lead.target_[key].min
-            target.max = lead.target_[key].max
+            const lt = lead.target_[key]
+            target.min = lt.min
+            target.max = own ? lt.min + length(layout) : lt.max
+            mapAxis(target, i, (lead as any).shown_, (node as any).shown_)
         } else if (rel || track) {
             const from = rel ? node.relFrom_[key] : node.from_[key]
             const to = rel ? node.relTo_[key] : layout
@@ -60,9 +100,15 @@ const update = (node: ProjectionNode) => {
             const base = pt
                 ? mix(pt.min, pt.max, (node.anchor_ as any)[key])
                 : 0
-            const size = mix(length(from), length(to), p)
+            const size = Math.max(
+                0,
+                mix(length(from), length(to), p) +
+                    (kick && kick * kv[i * 2 + 1])
+            )
             const c =
-                base + (point ? point[key] : mix(centre(from), centre(to), p))
+                base +
+                (point ? point[key] : mix(centre(from), centre(to), p)) +
+                (kick && kick * kv[i * 2])
             target.min = c - size / 2
             target.max = c + size / 2
         } else {
@@ -136,6 +182,12 @@ export const deactivate = (node: ProjectionNode) => active.delete(node)
 
 const round = (v: number, precision: number) =>
     Math.round(v * precision) / precision
+
+/**
+ * A scale, unrounded (rounding moves the edges of big boxes), but 1 when
+ * it only differs from 1 by float noise.
+ */
+const unit = (s: number) => (Math.abs(s - 1) < 1e-12 ? 1 : s)
 
 const fadeIn = (p: number) => {
     p = clamp(0, 1, p * 2)
@@ -224,10 +276,10 @@ export const writeProjection = (node: ProjectionNode) => {
     node.wrote_ = true
 
     const { x, y } = node.ax_
-    const tx = round(x.t_, 1e4)
-    const ty = round(y.t_, 1e4)
-    const sx = round(x.s_, 1e6)
-    const sy = round(y.s_, 1e6)
+    const tx = round(x.t_, 1e8)
+    const ty = round(y.t_, 1e8)
+    const sx = unit(x.s_)
+    const sy = unit(y.s_)
     const scaled = sx !== 1 || sy !== 1
     let transform =
         tx || ty || scaled
@@ -284,7 +336,7 @@ export const writeProjection = (node: ProjectionNode) => {
         style.pointerEvents = own(latest, "pointerEvents")
     }
 
-    if (hidden) return
+    if (hidden === 2) return
     const { target_: target, layout_: layout } = node
     const width = length(target.x)
     const height = length(target.y)
