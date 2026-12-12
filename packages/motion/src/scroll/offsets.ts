@@ -4,13 +4,17 @@ export const defaultOffset: ScrollOffset = ["start start", "end end"]
 
 const namedEdges: Record<string, number> = { start: 0, center: 0.5, end: 1 }
 
+const isAbsolute = (edge: ScrollEdge) => /px|v[wh]$/.test(edge + "")
+
 /**
- * An intersection as its target and container edges.
+ * An intersection as its target and container edges. A single edge is a
+ * point on both, so a fraction (0.5, "50%", "center") is that much of the
+ * way through the scroll, while a length ("1000px") is that far in.
  */
 export const parseIntersection = (
     intersection: ScrollIntersection
 ): ScrollEdge[] => {
-    const [target, container = target] =
+    const [target, container = isAbsolute(target) ? 0 : target] =
         typeof intersection === "string"
             ? intersection.trim().split(/\s+/)
             : ([] as ScrollEdge[]).concat(intersection)
@@ -40,7 +44,7 @@ export const resolveEdge = (edge: ScrollEdge, length: number): number => {
  * An edge as a fraction of its box, or NaN for absolute lengths.
  */
 export const edgeFraction = (edge: ScrollEdge): number =>
-    /px|v[wh]$/.test(edge + "") ? NaN : resolveEdge(edge, 1)
+    isAbsolute(edge) ? NaN : resolveEdge(edge, 1)
 
 /**
  * The element whose scroll metrics describe the page.
