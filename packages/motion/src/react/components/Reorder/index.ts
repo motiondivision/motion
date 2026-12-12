@@ -123,11 +123,12 @@ export const createReorder = (factory: any): ReorderComponents => {
 
     const Group = forwardRef<any, any>(
         ({ as = "ul", axis, values, onReorder, ...props }, ref) => {
-            invariant(
-                Boolean(values),
-                "Reorder.Group must be provided a values prop",
-                "reorder-values"
-            )
+            process.env.NODE_ENV !== "production" &&
+                invariant(
+                    Boolean(values),
+                    "Reorder.Group must be provided a values prop",
+                    "reorder-values"
+                )
             const board = useContext(BoardContext)
             const [detected, setDetected] = useState<Axis>("y")
             const g = useConstant<GroupState>(
@@ -199,11 +200,12 @@ export const createReorder = (factory: any): ReorderComponents => {
             ref
         ) => {
             const { g } = useContext(GroupContext) || ({} as any)
-            invariant(
-                Boolean(g),
-                "Reorder.Item must be a child of Reorder.Group",
-                "reorder-item-child"
-            )
+            process.env.NODE_ENV !== "production" &&
+                invariant(
+                    Boolean(g),
+                    "Reorder.Item must be a child of Reorder.Group",
+                    "reorder-item-child"
+                )
             const item = useConstant<ItemState>(
                 () => ({ x: motionValue(0), y: motionValue(0) } as any)
             )

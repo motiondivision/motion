@@ -9,6 +9,7 @@ import {
     isEmpty,
     isInside,
     measure,
+    measureVisual,
     moveShown,
     Point,
 } from "./utils"
@@ -100,11 +101,6 @@ const clientPoint = (event: any): Point => ({
 })
 
 const visualCentre = (item: ItemState) => centreOf(measureVisual(item.el!))
-
-const measureVisual = (element: HTMLElement): Box => {
-    const { left, right, top, bottom } = element.getBoundingClientRect()
-    return { x: { min: left, max: right }, y: { min: top, max: bottom } }
-}
 
 const on = (
     type: string,
@@ -426,20 +422,17 @@ const autoScroll = (d: Drag, g: GroupState) => {
                 : 0
         if (!v) return
         const amount = v * frameData.delta
-        if (isWindow) {
-            const scroll = isX ? scrollX : scrollY
-            const range = isX
-                ? root.scrollWidth - innerWidth
-                : root.scrollHeight - innerHeight
-            ;(amount > 0 ? scroll < range : scroll > 0) &&
-                scrollBy(isX ? amount : 0, isX ? 0 : amount)
-        } else {
-            const key = isX ? "scrollLeft" : "scrollTop"
-            const range = isX
-                ? element.scrollWidth - element.clientWidth
-                : element.scrollHeight - element.clientHeight
-            ;(amount > 0 ? element[key] < range : element[key] > 0) &&
-                (element[key] += amount)
+        const [scroll, range] = isWindow
+            ? isX
+                ? [scrollX, root.scrollWidth - innerWidth]
+                : [scrollY, root.scrollHeight - innerHeight]
+            : isX
+            ? [element.scrollLeft, element.scrollWidth - element.clientWidth]
+            : [element.scrollTop, element.scrollHeight - element.clientHeight]
+        if (amount > 0 ? scroll < range : scroll > 0) {
+            isWindow
+                ? scrollBy(isX ? amount : 0, isX ? 0 : amount)
+                : (element[isX ? "scrollLeft" : "scrollTop"] = scroll + amount)
         }
     })
 }

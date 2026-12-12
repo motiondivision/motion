@@ -17,6 +17,19 @@ export const isInside = ({ x, y }: Box, p: Point) =>
 export const isEmpty = ({ x, y }: Box) => x.max === x.min && y.max === y.min
 
 /**
+ * An element's box in the viewport, as drawn.
+ */
+export const measureVisual = (element?: Element | null): Box => {
+    const {
+        left = 0,
+        right = 0,
+        top = 0,
+        bottom = 0,
+    } = element?.getBoundingClientRect() || {}
+    return { x: { min: left, max: right }, y: { min: top, max: bottom } }
+}
+
+/**
  * The layout boxes of elements in the viewport: measured without their own
  * transforms (drag offsets, layout animations), through their visual
  * element when they have one. Writes all, reads all, then restores all, so
@@ -31,14 +44,9 @@ export const measure = (elements: (HTMLElement | null | undefined)[]) => {
     })
     const boxes = elements.map((element): Box => {
         const ve: any = element && visualElementStore.get(element)
-        if (ve?.measureViewportBox) return ve.measureViewportBox()
-        const {
-            left = 0,
-            right = 0,
-            top = 0,
-            bottom = 0,
-        } = element?.getBoundingClientRect() || {}
-        return { x: { min: left, max: right }, y: { min: top, max: bottom } }
+        return ve?.measureViewportBox
+            ? ve.measureViewportBox()
+            : measureVisual(element)
     })
     elements.forEach(
         (element, i) => element && (element.style.transform = transforms[i]!)
