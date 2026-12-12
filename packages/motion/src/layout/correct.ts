@@ -1,15 +1,18 @@
 import { mixNumber } from "../utils/mix-number"
 import { analyseComplexValue, createTransformer } from "../value-types/complex"
 
-export const radiusKeys = [
+/**
+ * The values corrected for the scale of a projection: five radii (the
+ * first five), then `boxShadow`.
+ */
+export const correctedKeys = [
     "borderRadius",
     "borderTopLeftRadius",
     "borderTopRightRadius",
     "borderBottomLeftRadius",
     "borderBottomRightRadius",
+    "boxShadow",
 ]
-
-export const correctedKeys = [...radiusKeys, "boxShadow"]
 
 const percent = (v: number) => v + "%"
 
