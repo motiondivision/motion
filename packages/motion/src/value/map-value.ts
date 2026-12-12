@@ -1,6 +1,17 @@
-/**
- * Scaffold stub (WP06). Replace with the implementation; keep the export names.
- */
-import { stub } from "../utils/not-implemented"
+import { transform, type InterpolateOptions } from "../mix/interpolate"
+import type { MotionValue } from "./index"
+import { transformValue } from "./transform-value"
 
-export const mapValue: any = /* @__PURE__ */ stub("mapValue")
+/**
+ * A read-only motion value that maps `input` from `inputRange` to
+ * `outputRange` (as `transform()` does), updated when `input` changes.
+ */
+export const mapValue = <O>(
+    input: MotionValue<number>,
+    inputRange: number[],
+    outputRange: O[],
+    options?: InterpolateOptions<O>
+): MotionValue<O> => {
+    const map = transform(inputRange, outputRange, options)
+    return transformValue(() => map(input.get()))
+}

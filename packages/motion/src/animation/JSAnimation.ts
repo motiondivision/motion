@@ -1,11 +1,398 @@
-/**
- * Scaffold stub (WP06). Replace with the implementation; keep the export names.
- */
-import { notImplemented } from "../utils/not-implemented"
+import { frame } from "../frame/index"
+import { time } from "../frame/time"
+import type { FrameData } from "../frame/types"
+import { inertia } from "../generators/inertia"
+import { keyframes as tween } from "../generators/keyframes"
+import { spring } from "../generators/spring"
+import { calcGeneratorDuration } from "../generators/utils"
+import { interpolate } from "../mix/interpolate"
+import { clamp } from "../utils/clamp"
+import { invariant } from "../utils/errors"
+import {
+    millisecondsToSeconds,
+    secondsToMilliseconds,
+} from "../utils/time-conversion"
+import {
+    getFinished,
+    renew,
+    settle,
+    type Finishable,
+} from "./controls/finished"
+import { reportStart } from "./controls/inspect"
+import type {
+    AnimationGeneratorType,
+    AnimationPlaybackControlsWithThen,
+    AnimationPlayState,
+    AnimationState,
+    Driver,
+    GeneratorFactory,
+    KeyframeGenerator,
+    ValueAnimationOptions,
+} from "./types"
 
-export class JSAnimation<_T = any> {
-    [key: string]: any
-    constructor(..._args: any[]) {
-        notImplemented("JSAnimation")
+const generators: { [type: string]: GeneratorFactory } = {
+    decay: inertia,
+    inertia,
+    tween,
+    keyframes: tween,
+    spring,
+}
+
+/**
+ * The generator factory for a `type`: a name, a factory, or the default
+ * tween.
+ */
+export const getGenerator = (type?: AnimationGeneratorType): GeneratorFactory =>
+    typeof type === "function" ? type : generators[type as string] || tween
+
+/**
+ * Runs an animation on the frame loop's update step.
+ */
+const frameloopDriver: Driver = (update) => {
+    const run = ({ timestamp }: FrameData) => update(timestamp)
+    return {
+        start: (keepAlive = true) => frame.update(run, keepAlive),
+        stop: () => frame.update.cancel(run),
+        now: time.now,
+    }
+}
+
+/**
+ * When an animation's first frame comes later than this (ms) after it was
+ * started, it starts from that frame instead of jumping ahead.
+ */
+const maxStartDelay = 40
+
+/**
+ * Animates one value on the main thread. Options are in milliseconds.
+ * `time` counts from the start of the animation, delay included.
+ */
+export class JSAnimation<T = any>
+    implements AnimationPlaybackControlsWithThen, Finishable
+{
+    state: AnimationPlayState = "idle"
+    startTime: number | null = null
+
+    options_: ValueAnimationOptions<T>
+    finished_?: Promise<void>
+    resolve_?: VoidFunction
+    settled_?: boolean
+
+    generator_!: KeyframeGenerator<any>
+    mirrored_?: KeyframeGenerator<any>
+    /** Maps generator output (0-100) to non-numeric keyframes */
+    mapOutput_?: (v: number) => any
+    /** The value shown at the end, if the generator doesn't decide it */
+    final_: any
+    /** One iteration, in ms (Infinity if it can't be calculated) */
+    duration_!: number
+    /** Every iteration and repeat delay, in ms, without the delay */
+    total_!: number
+    delay_!: number
+
+    driver_?: ReturnType<Driver>
+    /** Time held while paused or before playing, in ms */
+    hold_: number | null = null
+    current_ = 0
+    speed_ = 1
+    /** Whether `startTime` may move to the first frame */
+    snap_?: boolean
+    stopped_?: boolean
+
+    constructor(options: ValueAnimationOptions<T>) {
+        this.options_ = options
+        this.init_()
+        reportStart(this, options)
+        options.autoplay === false ? this.pause() : this.play()
+    }
+
+    init_() {
+        const {
+            type,
+            keyframes,
+            repeat = 0,
+            repeatDelay = 0,
+            repeatType,
+            velocity = 0,
+            finalKeyframe,
+            delay,
+        } = this.options_ as ValueAnimationOptions<any>
+        this.delay_ = (delay as number) || 0
+        const factory = getGenerator(type)
+        let values: any[] = keyframes
+        this.mapOutput_ = undefined
+
+        if (factory !== tween && typeof values[0] !== "number") {
+            if (process.env.NODE_ENV !== "production") {
+                invariant(
+                    values.length < 3,
+                    `Only two keyframes currently supported with spring and inertia animations. Trying to animate ${values}.`,
+                    "spring-two-frames"
+                )
+            }
+            this.mapOutput_ = interpolate([0, 100], values, {
+                clamp: false,
+                mixer: this.options_.mixer as any,
+            })
+            values = [0, 100]
+        }
+
+        const generator = (this.generator_ = factory({
+            ...this.options_,
+            keyframes: values,
+        }))
+        this.mirrored_ =
+            repeatType === "mirror"
+                ? factory({
+                      ...this.options_,
+                      keyframes: [...values].reverse(),
+                      velocity: -velocity,
+                  })
+                : undefined
+
+        const duration = (this.duration_ =
+            generator.calculatedDuration ?? calcGeneratorDuration(generator))
+        this.total_ = (duration + repeatDelay) * (repeat + 1) - repeatDelay
+        this.final_ =
+            factory === inertia
+                ? undefined
+                : finalKeyframe ??
+                  keyframes[
+                      repeat & 1 && repeatType && repeatType !== "loop"
+                          ? 0
+                          : keyframes.length - 1
+                  ]
+    }
+
+    /**
+     * Renders the animation at `timestamp` (from the driver), or at the
+     * animation time `timestamp` when sampling.
+     */
+    tick_(timestamp: number, sample?: boolean): AnimationState<any> {
+        const {
+            delay_: delay,
+            duration_: duration,
+            total_: total,
+            speed_: speed,
+        } = this
+        const { repeat, repeatType, repeatDelay = 0, onUpdate } = this.options_
+        let t: number
+
+        if (sample) {
+            t = timestamp
+        } else if (this.hold_ !== null) {
+            t = this.hold_
+        } else {
+            if (this.snap_) {
+                this.snap_ = false
+                if (timestamp - this.startTime! > maxStartDelay) {
+                    this.startTime = timestamp
+                }
+            }
+            // Played backwards from beyond its end, it starts at the end.
+            if (speed < 0) {
+                this.startTime = Math.min(
+                    this.startTime!,
+                    timestamp - (delay + total) / speed
+                )
+            }
+            t = (timestamp - this.startTime!) * speed
+        }
+        this.current_ = t
+
+        const active = t - delay
+        let elapsed = clamp(0, total, active)
+        let generator = this.generator_
+
+        if (repeat) {
+            const span = duration + repeatDelay
+            let iteration = Math.floor(elapsed / span)
+            let local = elapsed - iteration * span
+            // The end of an iteration belongs to it, not to the next one.
+            if (!local && iteration) {
+                iteration--
+                local = span
+            }
+            local = Math.min(local, duration)
+            if (iteration & 1) {
+                if (repeatType === "reverse") local = duration - local
+                else if (repeatType === "mirror") generator = this.mirrored_!
+            }
+            elapsed = local
+        }
+
+        const state = generator.next(elapsed)
+        const done =
+            speed < 0
+                ? active <= 0
+                : total < Infinity
+                ? active >= total
+                : state.done
+        let value = this.mapOutput_ ? this.mapOutput_(state.value) : state.value
+        if (done && speed >= 0 && this.final_ !== undefined) value = this.final_
+        state.value = value
+        state.done = done
+
+        onUpdate?.(value)
+        if (done && !sample) this.finish_()
+        return state
+    }
+
+    /**
+     * The current time in ms, read from the driver while running.
+     */
+    time_(): number {
+        const { driver_: driver, startTime } = this
+        return (
+            this.hold_ ??
+            (driver && startTime !== null
+                ? (driver.now() - startTime) * this.speed_
+                : this.current_)
+        )
+    }
+
+    teardown_() {
+        this.driver_?.stop()
+        this.driver_ = undefined
+    }
+
+    finish_() {
+        this.state = "finished"
+        this.teardown_()
+        settle(this)
+        this.options_.onComplete?.()
+    }
+
+    get time() {
+        return millisecondsToSeconds(this.current_)
+    }
+
+    set time(seconds: number) {
+        const t = (this.current_ = secondsToMilliseconds(seconds))
+        const { driver_: driver, speed_: speed } = this
+        this.snap_ = false
+        if (this.hold_ !== null || !driver || !speed) this.hold_ = t
+        else this.startTime = driver.now() - t / speed
+    }
+
+    get speed() {
+        return this.speed_
+    }
+
+    set speed(speed: number) {
+        const t = this.time_()
+        this.speed_ = speed
+        this.time = millisecondsToSeconds(t)
+    }
+
+    get duration() {
+        return millisecondsToSeconds(this.duration_)
+    }
+
+    get iterationDuration() {
+        return this.duration
+    }
+
+    get finished() {
+        return getFinished(this)
+    }
+
+    then(onResolve: VoidFunction, onReject?: VoidFunction) {
+        return this.finished.then(onResolve, onReject)
+    }
+
+    play() {
+        if (this.stopped_) return
+        const { options_: options } = this
+        options.onPlay?.()
+
+        let driver = this.driver_
+        const isNew = !driver
+        if (isNew) {
+            driver = this.driver_ = (options.driver || frameloopDriver)(
+                (timestamp) => this.tick_(timestamp)
+            )
+        }
+        const now = driver!.now()
+
+        if (this.state === "finished" && this.hold_ === null) {
+            this.hold_ = this.speed_ < 0 ? this.delay_ + this.total_ : 0
+        }
+        if (this.hold_ !== null) {
+            this.startTime = now - this.hold_ / (this.speed_ || 1)
+        } else if (this.startTime === null) {
+            this.snap_ = options.startTime === undefined
+            this.startTime = options.startTime ?? now
+        }
+        this.hold_ = null
+        this.state = "running"
+        renew(this)
+        isNew && driver!.start()
+    }
+
+    pause() {
+        this.hold_ = this.time_()
+        this.state = "paused"
+    }
+
+    /**
+     * Ends the animation where it is now, without `onComplete`.
+     */
+    stop() {
+        if (this.stopped_) return
+        this.stopped_ = true
+        const t = this.time_()
+        if (this.state !== "finished" && t !== this.current_) {
+            this.tick_(t, true)
+        }
+        this.teardown_()
+        this.state = "finished"
+        this.options_.onStop?.()
+        settle(this)
+    }
+
+    /**
+     * Stops and shows the first keyframe again.
+     */
+    cancel() {
+        this.tick_(0, true)
+        this.teardown_()
+        this.state = "idle"
+        this.startTime = this.hold_ = null
+        this.options_.onCancel?.()
+        settle(this)
+    }
+
+    /**
+     * Jumps to the end and finishes.
+     */
+    complete() {
+        this.teardown_()
+        this.tick_(this.speed_ < 0 ? 0 : this.delay_ + this.total_, true)
+        this.finish_()
+    }
+
+    /**
+     * The state at animation time `t` (ms), which is also rendered.
+     */
+    sample(t: number) {
+        return this.tick_(t, true)
+    }
+
+    /**
+     * Hands the playhead to a timeline, which observes the animation (and
+     * sets its time). Animations that may be flattened become linear
+     * tweens first, so they map onto the timeline's progress.
+     */
+    attachTimeline(timeline: any) {
+        if (this.options_.allowFlatten) {
+            this.options_ = {
+                ...this.options_,
+                type: "keyframes",
+                ease: "linear",
+            }
+            this.init_()
+        }
+        return timeline.observe(this)
     }
 }
