@@ -57,7 +57,7 @@ export const useInView = (
                     setInView(true)
                     return once ? undefined : () => setInView(false)
                 },
-                { root: observed[1] || undefined, margin, amount }
+                { root: root?.current || undefined, margin, amount }
             )
         }
     })
