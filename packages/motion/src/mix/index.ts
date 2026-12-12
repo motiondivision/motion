@@ -47,8 +47,8 @@ const typeMixers: { [type: string]: MixerFactory } = {
 
 /**
  * Blend two complex strings (numbers, colours and CSS variables in any
- * text). Colours and variables must come in the same order; the origin
- * needs at least as many numbers (extra ones are ignored). Values line up
+ * text). Colours and variables must come in the same order; extra origin
+ * numbers are ignored. Values line up
  * by type, so "#fff 0px" blends into "10px #000".
  */
 export const mixComplex = (origin: string, target: string): Mixer<string> => {
@@ -56,9 +56,15 @@ export const mixComplex = (origin: string, target: string): Mixer<string> => {
     const t = analyseComplexValue(target)
 
     if (t.values.length) {
+        /**
+         * An origin with fewer numbers, and no functions, can still blend:
+         * its numbers repeat for the missing ones, so "0px" blends into
+         * "0px 100px 0px 100px".
+         */
+        const fewer = o.values.length < t.values.length
         if (
             complexSignature(o) === complexSignature(t) &&
-            o.values.length >= t.values.length
+            (!fewer || (o.values.length && !origin.includes("(")))
         ) {
             /**
              * Origin values by type, taken in order as each target value
@@ -67,8 +73,15 @@ export const mixComplex = (origin: string, target: string): Mixer<string> => {
             const pools: { [type: string]: any[] } = {}
             for (const v of o.values) (pools[typeof v] ||= []).push(v)
             const { split } = t
+            const numbers = pools.number || []
+            let n = 0
             const mixers = t.values.map((v) =>
-                typeMixers[typeof v](pools[typeof v].shift(), v)
+                typeMixers[typeof v](
+                    typeof v === "number"
+                        ? numbers[n++ % numbers.length]
+                        : pools[typeof v].shift(),
+                    v
+                )
             )
             return (p) => {
                 let output = split[0]
