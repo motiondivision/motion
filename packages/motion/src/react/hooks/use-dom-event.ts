@@ -1,6 +1,21 @@
-/**
- * Scaffold stub (WP15). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../utils/not-implemented"
+import { type RefObject, useEffect } from "react"
 
-export const useDomEvent: any = /* @__PURE__ */ stub("useDomEvent")
+/**
+ * Listens to `eventName` on the element in `ref` while the component is
+ * mounted.
+ */
+export const useDomEvent = (
+    ref: RefObject<EventTarget | null>,
+    eventName: string,
+    handler?: EventListener,
+    options?: AddEventListenerOptions
+) => {
+    useEffect(() => {
+        const element = ref.current
+        if (handler && element) {
+            element.addEventListener(eventName, handler, options)
+            return () =>
+                element.removeEventListener(eventName, handler, options)
+        }
+    }, [ref, eventName, handler, options])
+}
