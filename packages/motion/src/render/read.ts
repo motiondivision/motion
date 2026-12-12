@@ -42,7 +42,8 @@ const readTransform = (transform: string, key: string): number => {
 /**
  * Reads the computed value of `key` from an element: CSS variables and
  * styles as the browser reports them, independent transforms from the
- * computed transform matrix. Values the browser can't report read as 0.
+ * computed transform matrix. Values the browser can't report read as 0
+ * (`transform` as "none").
  */
 export const readStyle = (element: Element, key: string): any => {
     const style = getComputedStyle(element)
@@ -50,7 +51,7 @@ export const readStyle = (element: Element, key: string): any => {
         ? readTransform(style.transform, key)
         : (key.startsWith("--")
               ? style.getPropertyValue(key)
-              : (style as any)[key]) || 0
+              : (style as any)[key]) || (key === "transform" ? "none" : 0)
 }
 
 /**

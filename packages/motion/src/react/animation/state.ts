@@ -226,7 +226,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
                 const last = prev[key]
                 const changed =
                     isKeyframes(next) && isKeyframes(last)
-                        ? !shallowEqual(next, last)
+                        ? !shallowEqual(next, last) || variantDidChange
                         : next !== last
                 if (changed) {
                     next != null ? markToAnimate(key) : removed.add(key)
