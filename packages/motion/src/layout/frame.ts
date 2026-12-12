@@ -1,0 +1,317 @@
+import { cancelFrame, frame } from "../frame"
+import { formatValue } from "../render/build/units"
+import { isTransformKey } from "../render/node"
+import { buildNodeTransform } from "../render/write-style"
+import { clamp } from "../utils/clamp"
+import { mixNumber as mix } from "../utils/mix-number"
+import {
+    correctedKeys,
+    correctRadius,
+    correctShadow,
+    mixRadius,
+} from "./correct"
+import { Axis, axes, LayoutTrack, length, ProjectionNode } from "./node"
+
+/**
+ * Nodes updated every frame: those with a running track, until one more
+ * frame after it ends. Their children and followers update with them.
+ */
+const active = /* @__PURE__ */ new Set<ProjectionNode>()
+const updated: ProjectionNode[] = []
+let stamp = 0
+
+export const progressOf = (track?: LayoutTrack) =>
+    track ? (track.stopped_ ? track.frozen_ : track.parent.value_.get()) : 1
+
+const centre = (axis: Axis) => (axis.min + axis.max) / 2
+
+/**
+ * Computes where `node` is shown this frame (`target_`) and the transform
+ * that shows it there, given its ancestors' projections. A node moving on
+ * its own goes from `from_` to `layout_`; one projected relative to its
+ * parent goes from `relFrom_` to `relTo_`, offset by its anchor point in
+ * the parent's box; a follower is shown at its lead's box.
+ */
+const update = (node: ProjectionNode) => {
+    if (node.stamp_ === stamp) return
+    node.stamp_ = stamp
+    const { parent_: parent, lead_: lead, track_: track, rel_: rel } = node
+    parent && update(parent)
+    lead && update(lead)
+    const fromParent = parent?.projecting_
+    const p = progressOf(track)
+    node.projecting_ = !!(track || fromParent || lead)
+    const point =
+        track && !lead && node.path_ ? node.path_(p, node.point_) : undefined
+
+    for (let i = 0; i < 2; i++) {
+        const key = axes[i]
+        const target = node.target_[key]
+        const layout = node.layout_[key]
+        const a = node.ax_[key]
+
+        if (lead) {
+            target.min = lead.target_[key].min
+            target.max = lead.target_[key].max
+        } else if (rel || track) {
+            const from = rel ? node.relFrom_[key] : node.from_[key]
+            const to = rel ? node.relTo_[key] : layout
+            const pt = rel && parent!.target_[key]
+            const base = pt
+                ? mix(pt.min, pt.max, (node.anchor_ as any)[key])
+                : 0
+            const size = mix(length(from), length(to), p)
+            const c =
+                base + (point ? point[key] : mix(centre(from), centre(to), p))
+            target.min = c - size / 2
+            target.max = c + size / 2
+        } else {
+            target.min = layout.min
+            target.max = layout.max
+        }
+
+        // The layout box as the ancestors' projections show it
+        const pa = fromParent ? parent!.ax_[key] : undefined
+        const S = pa ? pa.S_ : 1
+        const T = pa ? pa.T_ : 0
+        const min = S * layout.min + T
+        const max = S * layout.max + T
+        const size = max - min
+        const s = size > 1e-6 ? length(target) / size : 1
+        const origin = (min + max) / 2
+        const translate = centre(target) - origin
+        a.s_ = s
+        a.t_ = translate / (S || 1)
+        a.S_ = s * S
+        a.T_ = s * T + origin * (1 - s) + translate
+    }
+
+    ;(node.projecting_ || node.wrote_) && updated.push(node)
+}
+
+const updateTree = (node: ProjectionNode) => {
+    if (node.tree_ === stamp) return
+    node.tree_ = stamp
+    update(node)
+    node.children_.forEach(updateTree)
+    node.follows_.forEach(updateTree)
+}
+
+const tick = () => {
+    stamp++
+    active.forEach((node) => {
+        updateTree(node)
+        if (!node.track_ || node.track_.stopped_) active.delete(node)
+    })
+    for (let i = 0; i < updated.length; i++) updated[i].ve_.scheduleRender()
+    updated.length = 0
+    active.size || cancelFrame(tick)
+}
+
+/**
+ * Brings the boxes that `nodes` are shown at up to date now, outside the
+ * frame loop: a clock paused and moved (`time` set) since the last frame
+ * is sampled at its time first.
+ */
+export const refresh = (nodes: ProjectionNode[]) => {
+    stamp++
+    for (let i = 0; i < nodes.length; i++) {
+        const clock = nodes[i].track_?.parent
+        clock?.state === "paused" && clock.sample?.(clock.time * 1000)
+    }
+    for (let i = 0; i < nodes.length; i++) update(nodes[i])
+    updated.length = 0
+}
+
+/**
+ * Updates `node` (and its subtree) in the next frame, and every frame while
+ * its track runs.
+ */
+export const activate = (node: ProjectionNode) => {
+    active.add(node)
+    frame.preRender(tick, true)
+}
+
+export const deactivate = (node: ProjectionNode) => active.delete(node)
+
+const round = (v: number, precision: number) =>
+    Math.round(v * precision) / precision
+
+const fadeIn = (p: number) => {
+    p = clamp(0, 1, p * 2)
+    return Math.sqrt(1 - (1 - p) * (1 - p))
+}
+
+const fadeOut = (p: number) => 1 - clamp(0, 1, (p - 0.5) / 0.45)
+
+/**
+ * The element's own transform, from its visual element's values, without
+ * its `transformTemplate` ("" if none).
+ */
+const ownTransform = (node: ProjectionNode) => {
+    const { node_: renderNode, latestValues } = node.ve_
+    for (const key in latestValues) {
+        if (isTransformKey(key)) {
+            const owner = renderNode.owner_
+            renderNode.owner_ = undefined
+            const own = buildNodeTransform(renderNode)
+            renderNode.owner_ = owner
+            return !own || own === "none" ? "" : own
+        }
+    }
+    return ""
+}
+
+/**
+ * The transform written while `node` is measured: "none", or what its
+ * `transformTemplate` makes of no transform.
+ */
+export const resetTransform = (node: ProjectionNode) =>
+    node.ve_.transform_("none", "") || "none"
+
+const setIfChanged = (style: any, key: string, value: string) => {
+    style[key] !== value && (style[key] = value)
+}
+
+const own = (latest: any, key: string) =>
+    latest[key] === undefined ? "" : formatValue(key, latest[key])
+
+/**
+ * Writes the projection styles of a node: its transform (the projection,
+ * then the element's own transform, through its `transformTemplate`),
+ * `will-change` while it holds a layer, crossfade opacity, `visibility`
+ * and `pointer-events` for followers, and the scale correction of
+ * `borderRadius` and `boxShadow` values (blended from the node a shared
+ * animation starts from). Unchanged styles aren't written again. Once it
+ * stops projecting, the element's own values are written back.
+ */
+export const writeProjection = (node: ProjectionNode) => {
+    const { element_: element, ve_: ve } = node
+    const style = element.style as any
+    const latest = ve.latestValues as any
+
+    if (!node.projecting_) {
+        if (node.wrote_) {
+            node.wrote_ = false
+            const t = ownTransform(node)
+            style.transform = ve.transform_(t || "none", t) || "none"
+            if (node.willChange_) {
+                node.willChange_ = false
+                style.willChange = ""
+            }
+            if (node.hid_ || latest.visibility !== undefined) {
+                node.hid_ = false
+                setIfChanged(style, "visibility", own(latest, "visibility"))
+            }
+            if (node.pe_) {
+                node.pe_ = false
+                style.pointerEvents = own(latest, "pointerEvents")
+            }
+            if (node.opacity_) {
+                node.opacity_ = false
+                style.opacity = own(latest, "opacity")
+            }
+            for (let i = 0; i < correctedKeys.length; i++) {
+                const key = correctedKeys[i]
+                if (latest[key] !== undefined || node.radii_ & (1 << i)) {
+                    style[key] = own(latest, key)
+                }
+            }
+            node.radii_ = 0
+        }
+        return
+    }
+    node.wrote_ = true
+
+    const { x, y } = node.ax_
+    const tx = round(x.t_, 1e4)
+    const ty = round(y.t_, 1e4)
+    const sx = round(x.s_, 1e6)
+    const sy = round(y.s_, 1e6)
+    const scaled = sx !== 1 || sy !== 1
+    let transform =
+        tx || ty || scaled
+            ? "translate(" +
+              tx +
+              "px, " +
+              ty +
+              "px)" +
+              (scaled ? " scale(" + sx + ", " + sy + ")" : "")
+            : ""
+    const t = ownTransform(node)
+    if (t) transform = transform ? transform + " " + t : t
+    style.transform = ve.transform_(transform || "none", transform) || "none"
+
+    const layer = !!node.layer_
+    if (layer !== !!node.willChange_) {
+        node.willChange_ = layer
+        style.willChange = layer ? "transform" : ""
+    }
+
+    const { fade_: fade, hidden_: hidden, lead_: follows } = node
+    const lead = follows || node
+    const from = lead.mixFrom_
+    const p = progressOf(lead.track_)
+    const base = +(latest.opacity ?? 1)
+    let opacity: number | undefined
+    if (hidden === 1) opacity = 0
+    else if (fade) {
+        opacity =
+            fade === 1
+                ? base * fadeIn(progressOf(node.fadeTrack_))
+                : base * fadeOut(progressOf(lead.fadeTrack_))
+    } else if (node.blend_ && from && lead.track_) {
+        opacity = mix(+(from.ve_.latestValues.opacity ?? 1), base, p)
+    }
+    if (opacity !== undefined) {
+        setIfChanged(style, "opacity", String(opacity))
+        node.opacity_ = true
+    } else if (node.opacity_) {
+        node.opacity_ = false
+        style.opacity = own(latest, "opacity")
+    }
+
+    if (hidden === 2 || node.hid_ || latest.visibility !== undefined) {
+        node.hid_ = hidden === 2
+        setIfChanged(style, "visibility", hidden === 2 ? "hidden" : "")
+    }
+
+    if (follows) {
+        node.pe_ = true
+        setIfChanged(style, "pointerEvents", "none")
+    } else if (node.pe_) {
+        node.pe_ = false
+        style.pointerEvents = own(latest, "pointerEvents")
+    }
+
+    if (hidden) return
+    const { target_: target, layout_: layout } = node
+    const width = length(target.x)
+    const height = length(target.y)
+    const values = lead.ve_.latestValues as any
+    const fromValues =
+        from && from !== lead && p < 1
+            ? (from.ve_.latestValues as any)
+            : undefined
+    for (let i = 0; i < correctedKeys.length; i++) {
+        const key = correctedKeys[i]
+        let value = values[key]
+        const start = fromValues?.[key]
+        if (i < 5 && start !== undefined) {
+            value = mixRadius(start, value ?? 0, p)
+        }
+        if (value === undefined) continue
+        const corrected =
+            i < 5
+                ? correctRadius(key, value, width, height)
+                : correctShadow(
+                      value,
+                      width / (length(layout.x) || 1),
+                      height / (length(layout.y) || 1)
+                  )
+        if (corrected !== undefined) {
+            style[key] = corrected
+            node.radii_ |= 1 << i
+        }
+    }
+}
