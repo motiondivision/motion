@@ -253,7 +253,8 @@ class Measure extends Component<MeasureProps> {
         ve.group_ = group
         const node = ve.projection as Node | undefined
         const dep = props.layoutDependency
-        if (this.present_ === undefined) {
+        const first = this.present_ === undefined
+        if (first) {
             const stack = props.layoutId && stacks.get(props.layoutId)
             const lead = stack && (stack[stack.length - 1] as Node)
             if (lead && lead !== node && lead.element_.isConnected) {
@@ -261,16 +262,28 @@ class Measure extends Component<MeasureProps> {
                 flushSnapshots()
                 ve.takeover_ = true
             }
-        } else if (
+        }
+        /**
+         * A node measured before this first render has a feature that
+         * arrived after its component mounted: this render may change it.
+         */
+        if (
             node &&
             !node.gone_ &&
-            (dep === undefined ||
-                dep !== this.dep_ ||
-                isPresent !== this.present_)
+            (first
+                ? node.measuredAt_
+                : dep === undefined ||
+                  dep !== this.dep_ ||
+                  isPresent !== this.present_)
         ) {
             setOptions(node, props)
             willUpdate(node)
             group?.dirty()
+            /**
+             * A mount has no getSnapshotBeforeUpdate: the DOM is unchanged
+             * until this render commits.
+             */
+            first && flushSnapshots()
         }
         this.dep_ = dep
         this.present_ = isPresent
@@ -288,7 +301,10 @@ class Measure extends Component<MeasureProps> {
 
     componentDidMount() {
         const node = this.props.visualElement.projection
-        node && this.props.group?.add(node)
+        if (node) {
+            this.props.group?.add(node)
+            scheduleCommit()
+        }
     }
 
     /**
