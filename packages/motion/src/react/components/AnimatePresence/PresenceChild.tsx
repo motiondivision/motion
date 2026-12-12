@@ -1,6 +1,117 @@
-/**
- * Scaffold stub (WP03). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../../utils/not-implemented"
+import {
+    ReactElement,
+    useCallback,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+} from "react"
+import { PresenceContext } from "../../context/PresenceContext"
+import type { PresenceContextProps, VariantLabels } from "../../types"
+import { useConstant } from "../../utils/use-constant"
+import { PopChild } from "./PopChild"
 
-export const PresenceChild: any = /* @__PURE__ */ stub("PresenceChild")
+export interface PresenceChildProps {
+    children: ReactElement
+    isPresent: boolean
+    onExitComplete?: () => void
+    initial?: false | VariantLabels
+    custom?: any
+    presenceAffectsLayout?: boolean
+    mode?: "sync" | "wait" | "popLayout"
+    anchorX?: "left" | "right"
+    anchorY?: "top" | "bottom"
+    root?: HTMLElement | ShadowRoot
+}
+
+/**
+ * Provides `PresenceContext` to one child. While `isPresent` is false, the
+ * descendants that registered (motion components with exit animations,
+ * `usePresence` users) run their exits; once all have reported back (at
+ * once if none registered), `onExitComplete` is called, once per exit.
+ * In `popLayout` mode the child is taken out of the layout while it exits.
+ */
+export const PresenceChild = ({
+    children,
+    isPresent,
+    onExitComplete,
+    initial,
+    custom,
+    mode,
+    anchorX,
+    anchorY,
+    root,
+}: PresenceChildProps) => {
+    const id = useId()
+    /**
+     * Registered descendants: id -> whether its exit is complete.
+     */
+    const children_ = useConstant(() => new Map<string | number, boolean>())
+    const state = useRef({ isPresent, isDone: false, onExitComplete })
+    const latest = state.current
+    latest.onExitComplete = onExitComplete
+
+    if (latest.isPresent !== isPresent) {
+        latest.isPresent = isPresent
+        latest.isDone = false
+        for (const key of children_.keys()) children_.set(key, false)
+    }
+
+    const checkComplete = useCallback(() => {
+        if (latest.isPresent || latest.isDone) return
+        for (const isComplete of children_.values()) if (!isComplete) return
+        latest.isDone = true
+        latest.onExitComplete?.()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    const childExitComplete = useCallback((childId: string | number) => {
+        if (latest.isPresent || !children_.has(childId)) return
+        children_.set(childId, true)
+        checkComplete()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    const register = useCallback((childId: string | number) => {
+        children_.set(childId, false)
+        return () => {
+            children_.delete(childId)
+            checkComplete()
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    const context = useMemo<PresenceContextProps>(
+        () => ({
+            id,
+            isPresent,
+            initial,
+            custom,
+            onExitComplete: childExitComplete,
+            register,
+        }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [isPresent, custom]
+    )
+
+    useEffect(() => {
+        if (!isPresent) checkComplete()
+    }, [isPresent])
+
+    return (
+        <PresenceContext.Provider value={context}>
+            {mode === "popLayout" ? (
+                <PopChild
+                    isPresent={isPresent}
+                    anchorX={anchorX}
+                    anchorY={anchorY}
+                    root={root}
+                >
+                    {children}
+                </PopChild>
+            ) : (
+                children
+            )}
+        </PresenceContext.Provider>
+    )
+}

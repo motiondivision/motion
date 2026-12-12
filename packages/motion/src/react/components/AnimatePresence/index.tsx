@@ -1,6 +1,176 @@
-/**
- * Scaffold stub (WP03). Replace with the implementation; keep the export names.
- */
-import { stub } from "../../../utils/not-implemented"
+import {
+    Children,
+    isValidElement,
+    Key,
+    ReactElement,
+    ReactNode,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
+import { invariant } from "../../../utils/errors"
+import { LayoutGroupContext } from "../../context/LayoutGroupContext"
+import { usePresence } from "../../hooks/use-presence"
+import type { AnimatePresenceProps } from "../../types"
+import { useConstant } from "../../utils/use-constant"
+import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
+import { PresenceChild } from "./PresenceChild"
 
-export const AnimatePresence: any = /* @__PURE__ */ stub("AnimatePresence")
+const getKey = (child: ReactElement): Key => child.key ?? ""
+
+const onlyElements = (children: ReactNode) =>
+    Children.toArray(children).filter(isValidElement) as ReactElement[]
+
+/**
+ * Keeps removed children rendered until their exit animations finish.
+ * Direct children are tracked by `key`.
+ *
+ * - `initial={false}`: children present on the first render skip their
+ *   enter animation.
+ * - `custom`: given to the exit variants of removed children.
+ * - `mode`: `"sync"` (default) enters and exits at the same time, `"wait"`
+ *   renders new children only once the exiting ones are gone,
+ *   `"popLayout"` takes exiting children out of the layout.
+ * - `propagate`: run exits when this is inside a child that an outer
+ *   `AnimatePresence` removes.
+ * - `onExitComplete`: once all exiting children are removed.
+ */
+export const AnimatePresence = ({
+    children,
+    custom,
+    initial = true,
+    onExitComplete,
+    presenceAffectsLayout = true,
+    mode = "sync",
+    propagate = false,
+    anchorX,
+    anchorY,
+    root,
+    ...rest
+}: AnimatePresenceProps & { exitBeforeEnter?: boolean }) => {
+    invariant(!rest.exitBeforeEnter, 'Replace exitBeforeEnter with mode="wait"')
+
+    const [parentPresent, safeToRemove] = usePresence(propagate)
+    const isParentPresent = !propagate || parentPresent
+    const { forceRender } = useContext(LayoutGroupContext)
+
+    const present = useMemo(() => onlyElements(children), [children])
+    const presentKeys = present.map(getKey)
+
+    const isInitialRender = useRef(true)
+    /**
+     * Keys of exiting children -> whether their exit is complete.
+     */
+    const exiting = useConstant(() => new Map<Key, boolean>())
+    const latest = useRef({
+        present,
+        onExitComplete,
+        exitDone: false,
+    }).current
+    latest.onExitComplete = onExitComplete
+
+    const [diffed, setDiffed] = useState(present)
+    const [rendered, setRendered] = useState(present)
+
+    useIsomorphicLayoutEffect(() => {
+        isInitialRender.current = false
+        latest.present = present
+
+        const renderedKeys = rendered.map(getKey)
+        for (const key of exiting.keys()) {
+            if (!renderedKeys.includes(key)) exiting.delete(key)
+        }
+        for (const key of renderedKeys) {
+            if (isParentPresent && presentKeys.includes(key)) {
+                exiting.delete(key)
+            } else if (!exiting.get(key)) {
+                exiting.set(key, false)
+            }
+        }
+    }, [rendered, presentKeys.join(" "), isParentPresent])
+
+    /**
+     * Fires `onExitComplete` after the commit that removed the exiting
+     * children, once their effects have been cleaned up and before new
+     * children's effects run.
+     */
+    useEffect(
+        () => () => {
+            if (latest.exitDone) {
+                latest.exitDone = false
+                latest.onExitComplete?.()
+            }
+        },
+        [rendered]
+    )
+
+    if (present !== diffed) {
+        let next = present.slice()
+
+        for (let i = 0; i < rendered.length; i++) {
+            const child = rendered[i]
+            if (presentKeys.includes(getKey(child))) continue
+            /**
+             * Keep an exiting child next to the child it followed.
+             */
+            const at = i
+                ? next.findIndex((c) => getKey(c) === getKey(rendered[i - 1])) +
+                  1
+                : 0
+            next.splice(at, 0, child)
+        }
+
+        if (mode === "wait" && next.length > present.length) {
+            next = next.filter((child) => !presentKeys.includes(getKey(child)))
+        }
+
+        setRendered(next)
+        setDiffed(present)
+        return null
+    }
+
+    const onChildExit = (key: Key) => {
+        if (!exiting.has(key)) return
+        exiting.set(key, true)
+        for (const isDone of exiting.values()) if (!isDone) return
+
+        latest.exitDone = true
+        forceRender?.()
+        setRendered(latest.present.slice())
+        propagate && safeToRemove?.()
+    }
+
+    return (
+        <>
+            {rendered.map((child) => {
+                const key = getKey(child)
+                const isPresent = isParentPresent && presentKeys.includes(key)
+
+                return (
+                    <PresenceChild
+                        key={key}
+                        isPresent={isPresent}
+                        initial={
+                            isInitialRender.current && !initial
+                                ? false
+                                : undefined
+                        }
+                        custom={custom}
+                        presenceAffectsLayout={presenceAffectsLayout}
+                        mode={mode}
+                        anchorX={anchorX}
+                        anchorY={anchorY}
+                        root={root}
+                        onExitComplete={
+                            isPresent ? undefined : () => onChildExit(key)
+                        }
+                    >
+                        {child}
+                    </PresenceChild>
+                )
+            })}
+        </>
+    )
+}
