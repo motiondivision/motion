@@ -1,5 +1,5 @@
 /**
- * Scaffold stub (WP13). Replace with the implementation; keep the export names.
+ * Data attribute that marks an element whose appear animation was started
+ * before hydration.
  */
-
 export const optimizedAppearDataAttribute = "data-motion-appear-id" as const
