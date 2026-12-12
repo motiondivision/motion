@@ -109,7 +109,11 @@ export const scrapeValues = (
             const value = props[key]
             if (key.startsWith("attr") && value !== undefined) {
                 values[key] = isMotionValue(value) ? value.get() : value
-            } else if (key !== "style" && isMotionValue(value)) {
+            } else if (
+                key !== "style" &&
+                key !== "children" &&
+                isMotionValue(value)
+            ) {
                 values[
                     transformProps.has(key)
                         ? "attr" + key[0].toUpperCase() + key.slice(1)
