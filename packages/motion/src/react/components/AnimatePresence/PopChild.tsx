@@ -22,6 +22,8 @@ interface Size {
     right: number
     bottom: number
     rect?: DOMRect
+    /** The ancestors scrolled when measured, and their scroll offsets. */
+    scrolls?: [Element, number, number][]
 }
 
 interface PopChildProps {
@@ -61,6 +63,12 @@ class PopChildMeasure extends Component<MeasureProps> {
             const { width, height } = getComputedStyle(element)
             const top = element.offsetTop
             const left = element.offsetLeft
+            const scrolls: [Element, number, number][] = []
+            for (let e = element.parentElement; e; e = e.parentElement) {
+                const { scrollLeft, scrollTop } = e
+                ;(scrollLeft || scrollTop) &&
+                    scrolls.push([e, scrollLeft, scrollTop])
+            }
             this.props.sizeRef.current = {
                 width,
                 height,
@@ -75,6 +83,7 @@ class PopChildMeasure extends Component<MeasureProps> {
                     (element.offsetHeight || parseFloat(height) || 0) -
                     top,
                 rect: element.getBoundingClientRect(),
+                scrolls,
             }
         }
         return null
@@ -96,6 +105,38 @@ const pending: VoidFunction[] = []
 const flush = () => {
     const writes = pending.splice(0)
     for (let i = 0; i < writes.length; i++) writes[i]()
+}
+
+/**
+ * The scale an element is shown at (its own and its ancestors'
+ * transforms), on each axis.
+ */
+const scaleOf = (element: Element | null) => {
+    if (
+        !isHTMLElement(element) ||
+        element === element.ownerDocument.documentElement
+    )
+        return [1, 1]
+    const { width, height } = element.getBoundingClientRect()
+    return [
+        width / element.offsetWidth || 1,
+        height / element.offsetHeight || 1,
+    ]
+}
+
+/**
+ * Whether scrolling `ancestor` moves `element`: not if a fixed element is
+ * between them.
+ */
+const scrollsWith = (element: Element, ancestor: Element) => {
+    for (
+        let e = element.parentElement;
+        e && e !== ancestor;
+        e = e.parentElement
+    ) {
+        if (getComputedStyle(e).position === "fixed") return false
+    }
+    return true
 }
 
 const rule = (id: string, size: Size, x: string, y: string) =>
@@ -164,9 +205,29 @@ export const PopChild = ({
         if (isPresent || !element || !size?.rect || !style) return
 
         const { left, top } = element.getBoundingClientRect()
-        const dx = left - size.rect.left
-        const dy = top - size.rect.top
-        if (!dx && !dy) return
+        let dx = left - size.rect.left
+        let dy = top - size.rect.top
+        /**
+         * A scroll position clamped as the content shrank moved the content
+         * with the element in it: that isn't a move to correct. Scroll
+         * offsets are in the scrolled element's own (maybe scaled) space.
+         */
+        for (const [e, scrollLeft, scrollTop] of size.scrolls!) {
+            const sx = e.scrollLeft - scrollLeft
+            const sy = e.scrollTop - scrollTop
+            if ((sx || sy) && scrollsWith(element, e)) {
+                const [x, y] = scaleOf(e)
+                dx += sx * x
+                dy += sy * y
+            }
+        }
+        /**
+         * The offsets are in the offset parent's (maybe scaled) space.
+         */
+        const [x, y] = scaleOf((element as HTMLElement).offsetParent)
+        dx /= x
+        dy /= y
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return
 
         size.left -= dx
         size.right += dx
