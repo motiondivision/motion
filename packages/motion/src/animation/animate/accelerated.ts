@@ -50,8 +50,6 @@ class AcceleratedAnimation extends WaapiAnimation {
             ...options_,
             autoplay: false,
             onComplete: undefined,
-            onPlay: undefined,
-            onStop: undefined,
         }))
         const follow = () => {
             const waapi = this.first_
