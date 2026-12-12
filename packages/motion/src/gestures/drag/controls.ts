@@ -410,7 +410,7 @@ export const createDragControls = (
                 const { drag, dragListener } = getProps()
                 drag &&
                     dragListener !== false &&
-                    event.isPrimary &&
+                    event.isPrimary !== false &&
                     !event.button &&
                     !isTextInput(event.target, element) &&
                     controls.start_(event)

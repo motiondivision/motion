@@ -23,7 +23,8 @@ export const PanGesture = (ve: VisualElement) => {
     }
 
     const onPointerDown = (event: PointerEvent) => {
-        if (!event.isPrimary || event.button) return
+        // Synthetic events may not say whether they are primary
+        if (event.isPrimary === false || event.button) return
         session?.end_()
         session = createPanSession(event, handlers, {
             element: ve.current as Element,
