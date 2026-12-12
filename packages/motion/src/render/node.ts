@@ -1,0 +1,140 @@
+import { cancelFrame, frame } from "../frame"
+import type { MotionValue } from "../value"
+import { transformProps } from "./transform-props"
+
+/**
+ * Writes the dirty keys of a node to its element (or object).
+ */
+export type Writer = (node: RenderNode) => void
+
+/**
+ * The renderer of one element: it tracks the motion values bound to it and
+ * writes those that changed once per frame, in the render step.
+ *
+ * A node either stands alone (the "light node" that `styleEffect()` and
+ * `animate()` keep for an element with no visual element) or belongs to a
+ * visual element (`owner_`), which renders it and holds its latest values.
+ * A light node has no `scheduleRender` and no `latestValues`.
+ */
+export interface RenderNode {
+    /** The motion values bound to the node, by key. */
+    values: Map<string, MotionValue>
+
+    /**
+     * Binds `value` to `key`: the node renders when it changes (and the
+     * owner sees it in `latestValues`), but doesn't write it to the
+     * element. Replaces an earlier binding of `key`. Returns a function
+     * that unbinds it (a no-op once `key` is bound again).
+     */
+    set(key: string, value: MotionValue): VoidFunction
+
+    /** The element or object written to. */
+    element_: any
+    write_: Writer
+    /** The visual element that owns this node. */
+    owner_?: any
+    /** Bound keys that are written to the element. */
+    writable_: Set<string>
+    /** Keys changed since the last write. */
+    dirty_: Set<string>
+    /** Last values of keys that are no longer bound (light nodes). */
+    statics_: Record<string, any>
+    /** Marks `key` changed and schedules a render. */
+    mark_(key: string): void
+    /** The current value of `key`, read at render time. */
+    get_(key: string): any
+    /** Writes the node (through its owner if it has one). */
+    render_(): void
+    /** Whether an SVG element got its transform box and origin. */
+    box_?: boolean
+    /** The unbind function of each bound key. */
+    unbinds_: Map<string, VoidFunction>
+}
+
+export const isTransformKey = (key: string) =>
+    transformProps.has(key) || key === "pathRotation" || key === "transform"
+
+export const createNode = (
+    element: any,
+    write: Writer,
+    owner?: any
+): RenderNode => {
+    const values = new Map<string, MotionValue>()
+    const unbinds = new Map<string, VoidFunction>()
+    const writable = new Set<string>()
+    const dirty = new Set<string>()
+    const statics: Record<string, any> = {}
+
+    const node: RenderNode = {
+        values,
+        element_: element,
+        write_: write,
+        owner_: owner,
+        writable_: writable,
+        dirty_: dirty,
+        statics_: statics,
+        mark_: (key) => {
+            dirty.add(key)
+            frame.render(node.render_)
+        },
+        get_: (key) => {
+            if (owner) return owner.latestValues[key]
+            const value = values.get(key)
+            return value ? value.get() : statics[key]
+        },
+        unbinds_: unbinds,
+        render_: () => (owner ? owner.renderFrame_() : write(node)),
+        set: (key, value) => {
+            unbinds.get(key)?.()
+            values.set(key, value)
+            const mark = () => node.mark_(key)
+            const offChange = value.on("change", mark)
+            /**
+             * An identity transform is written as "none" only once no
+             * transform value animates, so render again when one ends.
+             */
+            const offComplete =
+                isTransformKey(key) && value.on("animationComplete", mark)
+            const unbind = () => {
+                if (unbinds.get(key) === unbind) {
+                    offChange()
+                    offComplete && offComplete()
+                    unbinds.delete(key)
+                    values.delete(key)
+                    writable.delete(key)
+                    dirty.delete(key)
+                    statics[key] = value.get()
+                }
+            }
+            unbinds.set(key, unbind)
+            writable.delete(key)
+            return unbind
+        },
+    }
+
+    return node
+}
+
+/**
+ * Whether the node writes `key`: every key except those bound with
+ * `node.set` alone.
+ */
+export const isWritable = (node: RenderNode, key: string) =>
+    !node.values.has(key) || node.writable_.has(key)
+
+/**
+ * The value of `key` if the node writes it.
+ */
+export const readWritable = (node: RenderNode, key: string) =>
+    isWritable(node, key) ? node.get_(key) : undefined
+
+/**
+ * Unbinds every value of a node and forgets every key, so it writes
+ * nothing more.
+ */
+export const releaseNode = (node: RenderNode) => {
+    node.unbinds_.forEach((unbind) => unbind())
+    node.dirty_.clear()
+    for (const key in node.statics_) delete node.statics_[key]
+    cancelFrame(node.render_)
+}

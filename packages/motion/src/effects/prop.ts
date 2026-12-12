@@ -1,6 +1,13 @@
-/**
- * Scaffold stub (WP04). Replace with the implementation; keep the export names.
- */
-import { stub } from "../utils/not-implemented"
+import { writeProp } from "../render/write-attr"
+import { createEffect } from "./create"
 
-export const propEffect: any = /* @__PURE__ */ stub("propEffect")
+/**
+ * Renders motion values to properties of an object.
+ */
+export const propEffect = /* @__PURE__ */ createEffect<object>(
+    writeProp,
+    (target) => [target],
+    false,
+    (subject) => typeof subject === "object" && !!subject,
+    (target: any, key) => target[key]
+)

@@ -1,0 +1,139 @@
+import { isSVGElement } from "../utils/is-html-element"
+import { formatValue } from "./build/units"
+import {
+    isTransformKey,
+    isWritable,
+    readWritable,
+    RenderNode,
+    Writer,
+} from "./node"
+import { transformPropOrder } from "./transform-props"
+
+const fnNames: Record<string, string> = {
+    x: "translateX",
+    y: "translateY",
+    z: "translateZ",
+    transformPerspective: "perspective",
+    pathRotation: "rotate",
+}
+
+const transformCount = transformPropOrder.length
+
+/**
+ * Composes the node's independent transforms into one `transform` string
+ * in `transformPropOrder` (then `pathRotation`), whatever the order they
+ * were bound in. Values at their default are left out, and an identity
+ * transform is `"none"`, unless one of its values is animating (so the
+ * element keeps its transform until the animation ends).
+ *
+ * Without independent transforms, it is the `transform` value itself, or
+ * undefined when there is nothing to write. A visual element owner can
+ * replace the result (`transformTemplate`).
+ */
+export const buildNodeTransform = (node: RenderNode): string | undefined => {
+    let generated = ""
+    let all = ""
+    let found: unknown
+    let animating: unknown
+
+    for (let i = 0; i <= transformCount; i++) {
+        const key = i < transformCount ? transformPropOrder[i] : "pathRotation"
+        const value = readWritable(node, key)
+        if (value === undefined) continue
+        found = true
+        const name = fnNames[key] || key
+        const part =
+            name +
+            "(" +
+            formatValue(name === "rotate" ? name : key, value) +
+            ") "
+        all += part
+        if (parseFloat(value) !== (key.startsWith("scale") ? 1 : 0)) {
+            generated += part
+        }
+        animating ||= node.values.get(key)?.isAnimating()
+    }
+
+    generated = generated.trim()
+    const transform = found
+        ? generated || (animating ? all.trim() : "none")
+        : readWritable(node, "transform")
+    return node.owner_
+        ? node.owner_.transform_(transform, generated)
+        : transform
+}
+
+export const setStyle = (style: any, key: string, value: any) => {
+    if (value !== undefined) {
+        key.includes("-") ? style.setProperty(key, value) : (style[key] = value)
+    }
+}
+
+const isOriginKey = (key: string) => key.startsWith("origin")
+
+/**
+ * 1 for keys of the transform group (`transform`, independent transforms),
+ * 2 for the origin group, 0 for other keys.
+ */
+export const groupOf = (key: string) =>
+    isTransformKey(key) ? 1 : isOriginKey(key) ? 2 : 0
+
+/**
+ * Writes the transform (group 1) and transform origin (group 2) of a node.
+ * SVG elements other than `<svg>` also get `transform-box: fill-box` and a
+ * centred origin with their first transform, so they transform like HTML
+ * elements, unless those values are set.
+ */
+export const writeGroups = (node: RenderNode, groups: number) => {
+    const element = node.element_
+    const { style } = element
+    const get = (key: string) => readWritable(node, key)
+
+    if (groups & 1) {
+        const transform = buildNodeTransform(node)
+        if (transform !== undefined) {
+            style.transform = transform
+            if (
+                isSVGElement(element) &&
+                element.tagName !== "svg" &&
+                !node.box_
+            ) {
+                node.box_ = true
+                get("transformBox") ?? (style.transformBox = "fill-box")
+                get("originX") ??
+                    get("originY") ??
+                    get("originZ") ??
+                    (style.transformOrigin = "50% 50%")
+            }
+        }
+    }
+
+    if (groups & 2) {
+        style.transformOrigin =
+            formatValue("originX", get("originX") ?? "50%") +
+            " " +
+            formatValue("originY", get("originY") ?? "50%") +
+            " " +
+            formatValue("originZ", get("originZ") ?? "0")
+    }
+}
+
+/**
+ * Writes the dirty keys of a node to its element's style: transforms
+ * composed into `transform`, origins into `transform-origin`, CSS variables
+ * (and other dashed names) with `setProperty`, other values with their
+ * default unit.
+ */
+export const writeStyle: Writer = (node) => {
+    const { style } = node.element_
+    let groups = 0
+    for (const key of node.dirty_) {
+        if (!isWritable(node, key)) continue
+        const group = groupOf(key)
+        group
+            ? (groups |= group)
+            : setStyle(style, key, formatValue(key, node.get_(key)))
+    }
+    node.dirty_.clear()
+    groups && writeGroups(node, groups)
+}
