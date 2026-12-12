@@ -24,7 +24,8 @@ import {
 } from "../render/visual-state"
 import { svgTags } from "../tags"
 import { motionComponentSymbol } from "../utils/is-motion-component"
-import { useVisualElement } from "./use-visual-element"
+import type { VisualElement } from "../../render/VisualElement"
+import { MotionInstance, useVisualElement } from "./use-visual-element"
 
 export interface MotionComponentOptions {
     /** Pass motion props on to the wrapped component too. */
@@ -89,54 +90,40 @@ export const createMotionComponent = (
             )
         }
 
+        const rendered = scrapeValues(props, isSVG)
         let ref = externalRef
-        let visualElement: any
-        let instance: any
+        let visualElement: VisualElement | undefined
+        let instance: MotionInstance | undefined
         let featureElements: ReactElement[] | undefined
 
         if (!config.isStatic && typeof window !== "undefined") {
-            const { layoutId, transition } = props
-
-            /**
-             * What features and the visual element see as props: the
-             * `MotionConfig` options overridden by the props, the
-             * transition resolved against `MotionConfig`'s, and `layoutId`
-             * scoped to its `LayoutGroup`.
-             */
-            const motionProps = {
-                ...config,
-                ...props,
-                transition: transition?.inherit
-                    ? { ...config.transition, ...transition }
-                    : transition ?? config.transition,
-                layoutId:
-                    layoutGroupId && layoutId !== undefined
-                        ? layoutGroupId + "-" + layoutId
-                        : layoutId,
-            }
-
-            let definitions: FeatureBundle
-            ;[visualElement, ref, definitions, instance] = useVisualElement(
-                motionProps,
+            ;[visualElement, ref, instance] = useVisualElement(
+                props,
+                config,
+                layoutGroupId,
                 initialValues.current,
+                rendered,
                 externalRef,
                 isSVG,
                 features,
                 onDemand
             )
 
-            for (const key in definitions) {
-                const { Component: Feature, isEnabled } = definitions[key]
-                Feature &&
-                    visualElement &&
-                    isEnabled(motionProps) &&
-                    (featureElements ||= []).push(
-                        createElement(Feature, {
-                            key,
-                            visualElement,
-                            props: motionProps,
-                        })
-                    )
+            if (visualElement) {
+                const definitions = instance.definitions_()
+                const motionProps = instance.r_!.props_(instance)
+                for (const key in definitions) {
+                    const { Component: Feature, isEnabled } = definitions[key]!
+                    Feature &&
+                        isEnabled(motionProps) &&
+                        (featureElements ||= []).push(
+                            createElement(Feature, {
+                                key,
+                                visualElement,
+                                props: motionProps,
+                            })
+                        )
+                }
             }
         }
 
@@ -162,10 +149,7 @@ export const createMotionComponent = (
                       ...buildElementProps(
                           Component,
                           props,
-                          {
-                              ...scrapeValues(props, isSVG),
-                              ...initialValues.current,
-                          },
+                          { ...rendered, ...initialValues.current },
                           presenceContext,
                           forwardMotionProps,
                           config.isValidProp,

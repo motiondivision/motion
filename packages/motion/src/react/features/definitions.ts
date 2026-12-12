@@ -2,8 +2,8 @@ import type { ComponentType } from "react"
 import type {
     FeatureDefinition,
     VisualElement,
-    VisualElementOptions,
 } from "../../render/VisualElement"
+import type { MotionInstance } from "../motion/use-visual-element"
 
 /**
  * A feature of motion components: `isEnabled(props)` says whether a
@@ -15,11 +15,29 @@ import type {
  */
 export interface MotionFeatureDefinition extends FeatureDefinition {
     Component?: ComponentType<{ visualElement: VisualElement; props: any }>
-    /** The renderer's: makes a visual element. */
-    create_?: (isSVG: boolean, options: VisualElementOptions) => VisualElement
 }
 
-export type FeatureBundle = Record<string, MotionFeatureDefinition>
+/**
+ * The renderer of a feature bundle: makes and drives the visual element
+ * of a motion component (see `MotionInstance`).
+ */
+export interface Renderer extends MotionFeatureDefinition {
+    /** Makes the visual element. */
+    create_(instance: MotionInstance): VisualElement
+    /** Gives the visual element new props and presence context. */
+    update_(instance: MotionInstance): void
+    /** Starts and updates the available features (`arrived`: newly arrived ones). */
+    refresh_(instance: MotionInstance, arrived?: boolean): void
+    /** Mounts the visual element on the rendered element. */
+    mount_(instance: MotionInstance): void
+    /** The props features and the visual element see. */
+    props_(instance: MotionInstance): any
+}
+
+export interface FeatureBundle {
+    [key: string]: MotionFeatureDefinition | undefined
+    renderer?: Renderer
+}
 
 /**
  * True for props that set any of the space-separated `keys`.

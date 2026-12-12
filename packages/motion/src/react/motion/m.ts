@@ -1,4 +1,7 @@
-import { createMotionProxy, mComponent } from "./create"
+import { createFactory, createMotionProxy } from "./factory"
+
+/** `m.create()`: components with no features of their own. */
+export const mComponent = /* @__PURE__ */ createFactory()
 
 /**
  * `m.<tag>` components (no features of their own; `LazyMotion` provides

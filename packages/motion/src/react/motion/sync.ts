@@ -1,5 +1,5 @@
 import { domMax } from "../features/bundles"
-import { createFactory, createMotionProxy } from "./create"
+import { createFactory, createMotionProxy } from "./factory"
 
 /**
  * `motion` of motion/react-sync: components with every feature but pinch
