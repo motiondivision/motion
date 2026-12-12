@@ -9,6 +9,12 @@ export { frameData }
 let requested: unknown
 
 /**
+ * True while this loop runs a frame. `frameData.isProcessing` may also be
+ * set by a user's own loop or driver, which then owns the timing.
+ */
+let running: unknown
+
+/**
  * True when the loop went idle: its next frame's delta is one 60 Hz frame.
  */
 let idle: unknown = true
@@ -16,8 +22,7 @@ let idle: unknown = true
 const wake = () => {
     // requestAnimationFrame is looked up at each wake, never at import
     // (SSR, fake timers installed after import).
-    frameData.isProcessing ||
-        (requested ||= globalThis.requestAnimationFrame?.(onFrame))
+    running || (requested ||= globalThis.requestAnimationFrame?.(onFrame))
 }
 
 /**
@@ -55,11 +60,14 @@ export const processFrame = (timestamp?: number, fromLoop?: boolean) => {
             : clamp(1, 40, timestamp - frameData.timestamp)
     frameData.timestamp = timestamp
     clock.now_ = undefined
+    running = true
     idle = !processSteps(frame, frameData)
+    running = false
     idle || wake()
 }
 
 const onFrame = () => {
     requested = 0
-    processFrame(undefined, true)
+    // Another loop is mid-frame: try again on the next one.
+    frameData.isProcessing ? wake() : processFrame(undefined, true)
 }
