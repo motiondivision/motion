@@ -125,4 +125,24 @@ describe("layout projection", () => {
         expect(b.style.borderRadius).toBe("6.666666666666667% / 10%")
         animation.stop()
     })
+
+    test("a paused animation moved to its end doesn't finish", async () => {
+        const element = track("data-layout")
+        setRect(element, 0, 100)
+        const animation: any = await animateLayout(
+            () => setRect(element, 100, 100),
+            linear
+        )
+        animation.pause()
+        animation.time = 1
+        step(16)
+        step(16)
+
+        const [clock] = animation.animations
+        expect(clock.state).toBe("paused")
+        expect(element.style.transform).toBe("none")
+        animation.play()
+        step(16)
+        expect(clock.state).toBe("finished")
+    })
 })

@@ -242,12 +242,10 @@ export const writeProjection = (node: ProjectionNode) => {
     if (t) transform = transform ? transform + " " + t : t
     style.transform = ve.transform_(transform || "none", transform) || "none"
 
-    if (node.layer_) {
-        setIfChanged(style, "willChange", "transform")
-        node.willChange_ = true
-    } else if (node.willChange_) {
-        node.willChange_ = false
-        style.willChange = ""
+    const layer = !!node.layer_
+    if (layer !== !!node.willChange_) {
+        node.willChange_ = layer
+        style.willChange = layer ? "transform" : ""
     }
 
     const { fade_: fade, hidden_: hidden, lead_: follows } = node

@@ -1,5 +1,7 @@
 import { animateMotionValue } from "../animation/animate-motion-value"
 import { getValueTransition } from "../animation/transition"
+import { frame } from "../frame"
+import { time } from "../frame/time"
 import { noop } from "../utils/noop"
 import { motionValue } from "../value"
 import { releaseLayer } from "./budget"
@@ -46,7 +48,23 @@ export const createClock = (transition: any): LayoutClock => {
     const value = motionValue(0)
     const tracks: LayoutTrack[] = []
     const valueTransition: any = getValueTransition(transition, "layout") || {}
-    const clock = animateMotionValue("layout", value, [0, 1], {
+    /**
+     * Runs on the frame loop like any animation, but while paused it
+     * renders the time it holds without finishing, even at its end.
+     */
+    const driver = (update: (t: number) => void) => {
+        const run = ({ timestamp }: { timestamp: number }) =>
+            clock?.state === "paused"
+                ? clock.sample(clock.time * 1000)
+                : update(timestamp)
+        return {
+            start: (keepAlive = true) => frame.update(run, keepAlive),
+            stop: () => frame.update.cancel(run),
+            now: time.now,
+        }
+    }
+    const clock: LayoutClock = animateMotionValue("layout", value, [0, 1], {
+        driver,
         ...valueTransition,
         onComplete: () => {
             tracks.forEach(endTrack)
