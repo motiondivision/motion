@@ -5,7 +5,7 @@ import {
 import type { KeyframeGenerator } from "../../animation/types"
 import { spring } from "../../generators/spring"
 import { frame, frameData } from "../../frame"
-import { elementDragControls } from "../../gestures/drag/controls"
+import { activeDrags, elementDragControls } from "../../gestures/drag/controls"
 import { grantLayers, releaseLayer } from "../../layout/budget"
 import { addTrack, createClock, endFade } from "../../layout/clock"
 import { measureNodes, nextFlush } from "../../layout/flush"
@@ -803,6 +803,15 @@ const commit = () => {
         box && fitFrom(node.from_, node.layout_, node.type_)
         node.ve_.notify("LayoutMeasure", node.layout_, node.from_)
     }
+
+    /**
+     * Dragged elements stay under the pointer: those measured now moved
+     * with their layout change above, the others (React may move them
+     * without rendering them) move by their layout's shift.
+     */
+    activeDrags.forEach((controls, ve) =>
+        controls.relayout_(ve.projection?.measuredAt_ === flush)
+    )
 
     for (const node of kids) {
         const parent = node.parent_

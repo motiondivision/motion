@@ -29,6 +29,12 @@ export interface DragControlsState {
     addListeners_(): VoidFunction
     /** The motion value drag moves on `axis`. */
     getAxisMotionValue_(axis: DragAxis): MotionValue<any>
+    /**
+     * Measures the element's layout again during a drag and, unless
+     * `keep`, moves it by how much its layout moved since the last
+     * measure, so it stays under the pointer.
+     */
+    relayout_(keep?: boolean): void
 }
 
 /**
@@ -43,6 +49,15 @@ interface Range {
     min?: number
     max?: number
 }
+
+/**
+ * The drags in progress, by visual element: a layout update measures them
+ * again (React may move them without rendering them).
+ */
+export const activeDrags = /* @__PURE__ */ new Map<
+    VisualElement,
+    DragControlsState
+>()
 
 const axes: DragAxis[] = ["x", "y"]
 
@@ -252,7 +267,40 @@ export const createDragControls = (
         )
     }
 
+    /**
+     * The element's layout box: without its transform, and with the
+     * scroll offsets of its ancestors added, so scrolling doesn't move it.
+     */
+    let layout: Box | undefined
+    const measureLayout = (): Box => {
+        const element = visualElement.current as HTMLElement
+        const { style } = element
+        const transform = style.transform
+        style.transform = "none"
+        const { x, y } = visualElement.measureViewportBox()
+        style.transform = transform
+        let sx = 0
+        let sy = 0
+        for (let e = element.parentElement; e; e = e.parentElement) {
+            sx += e.scrollLeft
+            sy += e.scrollTop
+        }
+        return {
+            x: { min: x.min + sx, max: x.max + sx },
+            y: { min: y.min + sy, max: y.max + sy },
+        }
+    }
+
+    const shiftBy = (shift: number, axis: DragAxis) => {
+        if (shift && shouldDrag(axis)) {
+            const value = getAxisMotionValue(axis)
+            origin[axis] -= shift
+            value.set(toPixels(value.get(), axis) - shift)
+        }
+    }
+
     const stopDragging = () => {
+        activeDrags.delete(visualElement)
         controls.isDragging = false
         unlock?.()
         unlock = undefined
@@ -285,6 +333,8 @@ export const createDragControls = (
             state = 1
             dragging = props.drag
             controls.isDragging = true
+            activeDrags.set(visualElement, controls)
+            layout = measureLayout()
             resolveConstraints()
             readOrigin()
             const { dragConstraints } = props
@@ -476,14 +526,9 @@ export const createDragControls = (
                 (layout: Box, prev?: Box) =>
                     controls.isDragging &&
                     prev &&
-                    axes.forEach((axis) => {
-                        const shift = layout[axis].min - prev[axis].min
-                        if (shift && shouldDrag(axis)) {
-                            const value = getAxisMotionValue(axis)
-                            origin[axis] -= shift
-                            value.set(toPixels(value.get(), axis) - shift)
-                        }
-                    })
+                    axes.forEach((axis) =>
+                        shiftBy(layout[axis].min - prev[axis].min, axis)
+                    )
             )
 
             return () => {
@@ -495,6 +540,16 @@ export const createDragControls = (
             }
         },
         getAxisMotionValue_: getAxisMotionValue,
+        relayout_: (keep) => {
+            if (!controls.isDragging || !visualElement.current) return
+            const prev = layout
+            layout = measureLayout()
+            !keep &&
+                prev &&
+                axes.forEach((axis) =>
+                    shiftBy(layout![axis].min - prev[axis].min, axis)
+                )
+        },
     }
 
     return controls
