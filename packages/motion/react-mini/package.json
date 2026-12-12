@@ -1,0 +1,6 @@
+{
+    "private": true,
+    "types": "../dist/types/react-mini.d.ts",
+    "main": "../dist/cjs/react-mini.js",
+    "module": "../dist/es/react-mini.mjs"
+}

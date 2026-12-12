@@ -1,6 +1,6 @@
 {
     "private": true,
-    "types": "../dist/react-client.d.ts",
+    "types": "../dist/types/react-client.d.ts",
     "main": "../dist/cjs/react-client.js",
     "module": "../dist/es/react-client.mjs"
 }

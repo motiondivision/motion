@@ -1,0 +1,6 @@
+/**
+ * Scaffold stub (WP15). Replace with the implementation; keep the export names.
+ */
+import { stub } from "../../utils/not-implemented"
+
+export const useVelocity: any = /* @__PURE__ */ stub("useVelocity")

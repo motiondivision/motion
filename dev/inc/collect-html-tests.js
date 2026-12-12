@@ -9,7 +9,7 @@ function collect(sourceDir, outputFile) {
     fs.writeFile(
         path.join(
             __dirname,
-            `../../packages/framer-motion/cypress/fixtures/${outputFile}.json`
+            `../../packages/motion/cypress/fixtures/${outputFile}.json`
         ),
         JSON.stringify(files),
         "utf8",

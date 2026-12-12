@@ -1,10 +1,22 @@
-import { StrictMode } from "react"
+import { lazy, StrictMode, Suspense } from "react"
 
+/**
+ * Examples load on demand: some use names the package doesn't export, and
+ * an eager import would stop every test page from loading.
+ */
 const examples = import.meta.glob("./examples/*.tsx", {
-    eager: true,
     import: "App",
 })
 const tests = import.meta.glob("./tests/*.tsx", { eager: true, import: "App" })
+
+const lazyExamples: Record<string, any> = {}
+const lazyExample = (path: string) =>
+    examples[path] &&
+    (lazyExamples[path] ??= lazy(() =>
+        (examples[path] as () => Promise<any>)().then((App) => ({
+            default: App,
+        }))
+    ))
 
 function App() {
     const url = new URL(window.location.href)
@@ -12,7 +24,7 @@ function App() {
     const testId = url.searchParams.get("test")
 
     const Module = exampleId
-        ? examples[`./examples/${exampleId}.tsx`]
+        ? lazyExample(`./examples/${exampleId}.tsx`)
         : testId
         ? tests[`./tests/${testId}.tsx`]
         : null
@@ -20,7 +32,13 @@ function App() {
     if (Module) {
         return (
             <StrictMode>
-                <Module />
+                {exampleId ? (
+                    <Suspense fallback={null}>
+                        <Module />
+                    </Suspense>
+                ) : (
+                    <Module />
+                )}
             </StrictMode>
         )
     } else {

@@ -28,7 +28,7 @@ WORKTREE_NODE_MODULES := $(BASE_DIR)/node_modules/.yarn-state.yml
 WORKSPACE_NODE_MODULES := node_modules
 
 # Update node modules if package.json is newer than node_modules or yarn lockfile
-$(WORKTREE_NODE_MODULES) $(WORKSPACE_NODE_MODULES): $(BASE_DIR)/yarn.lock package.json packages/framer-motion/package.json
+$(WORKTREE_NODE_MODULES) $(WORKSPACE_NODE_MODULES): $(BASE_DIR)/yarn.lock package.json packages/motion/package.json
 	yarn install
 	touch $@
 
@@ -47,7 +47,7 @@ build: bootstrap
 	yarn build
 
 watch: bootstrap
-	cd packages/framer-motion && yarn watch
+	cd packages/motion && yarn build:js
 
 # Temporary bypass while CircleCI is blocking releases. Set to 0 to check CI.
 SKIP_CI_CHECK ?= 1
@@ -80,29 +80,29 @@ test: bootstrap
 test-mkdir:
 	mkdir -p $(TEST_REPORT_PATH)
 
-test-jest: export JEST_JUNIT_OUTPUT ?= test_reports/framer-motion.xml
+test-jest: export JEST_JUNIT_OUTPUT ?= test_reports/motion.xml
 test-jest: bootstrap test-mkdir
 	echo $(JEST_JUNIT_OUTPUT)
 	yarn test
 
 test-react: build test-mkdir
-	yarn start-server-and-test "yarn workspace react-env dev" http://localhost:9990 "cd packages/framer-motion && cypress run --headless $(if $(CI), --config video=false --spec $(shell cd packages/framer-motion && circleci tests glob "cypress/integration/*.ts" | circleci tests split | paste -sd "," -), --reporter spec)"
+	yarn start-server-and-test "yarn workspace react-env dev" http://localhost:9990 "cd packages/motion && cypress run --headless $(if $(CI), --config video=false --spec $(shell cd packages/motion && circleci tests glob "cypress/integration/*.ts" | circleci tests split | paste -sd "," -), --reporter spec)"
 
 test-react-19: build test-mkdir
-	yarn start-server-and-test "yarn workspace react-19-env dev" http://localhost:9991 "cd packages/framer-motion && cypress run --config-file=cypress.react-19.json --headless $(if $(CI), --config video=false --spec $(shell cd packages/framer-motion && circleci tests glob "cypress/integration/*.ts" | circleci tests split | paste -sd "," -), --reporter spec)"
+	yarn start-server-and-test "yarn workspace react-19-env dev" http://localhost:9991 "cd packages/motion && cypress run --config-file=cypress.react-19.json --headless $(if $(CI), --config video=false --spec $(shell cd packages/motion && circleci tests glob "cypress/integration/*.ts" | circleci tests split | paste -sd "," -), --reporter spec)"
 
 test-html: build test-mkdir
 	node dev/inc/collect-html-tests.js
-	yarn start-server-and-test "yarn workspace html-env dev" http://localhost:8000 "cd packages/framer-motion && cypress run --config-file=cypress.html.json $(if $(CI), --config video=false, --reporter spec)"
+	yarn start-server-and-test "yarn workspace html-env dev" http://localhost:8000 "cd packages/motion && cypress run --config-file=cypress.html.json $(if $(CI), --config video=false, --reporter spec)"
 
 test-nextjs: build test-mkdir
-	yarn start-server-and-test "yarn workspace next-env dev" http://localhost:3000 "cd packages/framer-motion && cypress run --headless --config-file=cypress.rsc.json $(if $(CI), --config video=false, --reporter spec)"
+	yarn start-server-and-test "yarn workspace next-env dev" http://localhost:3000 "cd packages/motion && cypress run --headless --config-file=cypress.rsc.json $(if $(CI), --config video=false, --reporter spec)"
 
 test-e2e: test-nextjs test-html test-react test-react-19
 	yarn test-playwright
 
 test-single: build test-mkdir
-	yarn start-server-and-test "yarn workspace react-env dev" http://localhost:9990 "cd packages/framer-motion && cypress run --config-file=cypress.json --headed --spec cypress/integration/scroll-accelerate.ts"
+	yarn start-server-and-test "yarn workspace react-env dev" http://localhost:9990 "cd packages/motion && cypress run --config-file=cypress.json --headed --spec cypress/integration/scroll-accelerate.ts"
 
 pretty: bootstrap
 	prettier --write */**/*.tsx */**/*.ts

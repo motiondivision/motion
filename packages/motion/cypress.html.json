@@ -6,6 +6,6 @@
     "retries": 2,
     "reporter": "junit",
     "reporterOptions": {
-        "mochaFile": "../../test_reports/framer-motion-html.xml"
+        "mochaFile": "../../test_reports/motion-html.xml"
     }
 }

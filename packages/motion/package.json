@@ -4,82 +4,71 @@
     "description": "An animation library for JavaScript and React.",
     "main": "dist/cjs/index.js",
     "module": "dist/es/index.mjs",
+    "types": "dist/types/index.d.ts",
+    "unpkg": "dist/motion.js",
+    "jsdelivr": "dist/motion.js",
     "exports": {
         ".": {
-            "types": "./dist/index.d.ts",
-            "require": "./dist/cjs/index.js",
+            "types": "./dist/types/index.d.ts",
             "import": "./dist/es/index.mjs",
+            "require": "./dist/cjs/index.js",
             "default": "./dist/cjs/index.js"
         },
-        "./debug": {
-            "types": "./dist/debug.d.ts",
-            "require": "./dist/cjs/debug.js",
-            "import": "./dist/es/debug.mjs",
-            "default": "./dist/cjs/debug.js"
-        },
         "./mini": {
-            "types": "./dist/mini.d.ts",
-            "require": "./dist/cjs/mini.js",
+            "types": "./dist/types/mini.d.ts",
             "import": "./dist/es/mini.mjs",
+            "require": "./dist/cjs/mini.js",
             "default": "./dist/cjs/mini.js"
         },
-        "./three": {
-            "types": "./dist/three.d.ts",
-            "require": "./dist/cjs/three.js",
-            "import": "./dist/es/three.mjs",
-            "default": "./dist/cjs/three.js"
-        },
-        "./vgpu": {
-            "types": "./dist/vgpu.d.ts",
-            "require": "./dist/cjs/vgpu.js",
-            "import": "./dist/es/vgpu.mjs",
-            "default": "./dist/cjs/vgpu.js"
-        },
-        "./remix": {
-            "types": "./dist/remix.d.ts",
-            "require": "./dist/cjs/remix.js",
-            "import": "./dist/es/remix.mjs",
-            "default": "./dist/cjs/remix.js"
-        },
         "./react": {
-            "types": "./dist/react.d.ts",
-            "require": "./dist/cjs/react.js",
+            "types": "./dist/types/react.d.ts",
             "import": "./dist/es/react.mjs",
+            "require": "./dist/cjs/react.js",
             "default": "./dist/cjs/react.js"
         },
         "./react-client": {
-            "types": "./dist/react-client.d.ts",
-            "require": "./dist/cjs/react-client.js",
+            "types": "./dist/types/react-client.d.ts",
             "import": "./dist/es/react-client.mjs",
+            "require": "./dist/cjs/react-client.js",
             "default": "./dist/cjs/react-client.js"
         },
         "./react-m": {
-            "types": "./dist/react-m.d.ts",
-            "require": "./dist/cjs/react-m.js",
+            "types": "./dist/types/react-m.d.ts",
             "import": "./dist/es/react-m.mjs",
+            "require": "./dist/cjs/react-m.js",
             "default": "./dist/cjs/react-m.js"
         },
-        "./react-sync": {
-            "types": "./dist/react-sync.d.ts",
-            "require": "./dist/cjs/react-sync.js",
-            "import": "./dist/es/react-sync.mjs",
-            "default": "./dist/cjs/react-sync.js"
-        },
         "./react-mini": {
-            "types": "./dist/react-mini.d.ts",
-            "require": "./dist/cjs/react-mini.js",
+            "types": "./dist/types/react-mini.d.ts",
             "import": "./dist/es/react-mini.mjs",
+            "require": "./dist/cjs/react-mini.js",
             "default": "./dist/cjs/react-mini.js"
         },
+        "./react-sync": {
+            "types": "./dist/types/react-sync.d.ts",
+            "import": "./dist/es/react-sync.mjs",
+            "require": "./dist/cjs/react-sync.js",
+            "default": "./dist/cjs/react-sync.js"
+        },
         "./react-animate-view": {
-            "types": "./dist/react-animate-view.d.ts",
-            "require": "./dist/cjs/react-animate-view.js",
+            "types": "./dist/types/react-animate-view.d.ts",
             "import": "./dist/es/react-animate-view.mjs",
+            "require": "./dist/cjs/react-animate-view.js",
             "default": "./dist/cjs/react-animate-view.js"
         },
+        "./dist/motion.js": "./dist/motion.js",
         "./package.json": "./package.json"
     },
-    "types": "dist/index.d.ts",
+    "files": [
+        "dist",
+        "mini",
+        "react",
+        "react-client",
+        "react-m",
+        "react-mini",
+        "react-sync",
+        "react-animate-view"
+    ],
     "author": "Matt Perry",
     "license": "MIT",
     "repository": "https://github.com/motiondivision/motion",
@@ -88,32 +77,25 @@
         "javascript animation",
         "react animation",
         "react",
-        "three",
-        "3d",
         "animation",
         "gestures",
         "drag",
         "spring",
-        "popmotion",
-        "framer",
         "waapi"
     ],
     "scripts": {
-        "build": "yarn clean && tsc -p . && rollup -c",
-        "dev": "concurrently -c blue,red -n tsc,rollup --kill-others \"tsc --watch -p . --preserveWatchOutput\" \"rollup --config --watch --no-watch.clearScreen\"",
-        "clean": "rm -rf types dist lib",
-        "test": "jest --config jest.config.json --max-workers=2",
-        "typecheck": "tsc -p tsconfig.test.json",
-        "prepack": "yarn build",
-        "postpublish": "git push --tags"
-    },
-    "dependencies": {
-        "framer-motion": "15.0.2"
+        "build": "node scripts/build.mjs",
+        "build:js": "node scripts/build.mjs --no-types",
+        "clean": "rm -rf dist",
+        "typecheck": "tsc -p tsconfig.json",
+        "test": "vitest run --config test/ported/vitest.config.ts",
+        "test:dist": "MOTION_TEST_TARGET=dist vitest run --config test/ported/vitest.config.ts",
+        "test:watch": "vitest --config test/ported/vitest.config.ts",
+        "prepack": "yarn build"
     },
     "peerDependencies": {
         "react": "^18.0.0 || ^19.0.0",
-        "react-dom": "^18.0.0 || ^19.0.0",
-        "remix": "^3.1.0"
+        "react-dom": "^18.0.0 || ^19.0.0"
     },
     "peerDependenciesMeta": {
         "react": {
@@ -121,17 +103,20 @@
         },
         "react-dom": {
             "optional": true
-        },
-        "remix": {
-            "optional": true
         }
     },
-    "gitHead": "78f3ff51b5508f7e8c1c283d8e80bcd26fec37d7",
     "devDependencies": {
-        "@remix-run/component": "1.1.0",
-        "concurrently": "^7.3.0",
-        "jest": "^29.7.0",
-        "rollup": "4.59.0",
-        "typescript": "5.4.3"
+        "@testing-library/dom": "^10.4.0",
+        "@testing-library/jest-dom": "6.6.3",
+        "@testing-library/react": "16.0.1",
+        "@types/react": "^18.3.1",
+        "@types/react-dom": "^18.3.1",
+        "esbuild": "^0.25.0",
+        "jsdom": "20.0.3",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1",
+        "three": "^0.185.1",
+        "typescript": "5.4.3",
+        "vitest": "^3.2.4"
     }
 }
