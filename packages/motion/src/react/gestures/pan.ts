@@ -1,5 +1,6 @@
 import { createPanSession, PanSession } from "../../gestures/pan/session"
 import type { VisualElement } from "../../render/VisualElement"
+import { listen } from "./utils"
 
 /**
  * `onPanSessionStart`, `onPanStart`, `onPan` and `onPanEnd`: a primary
@@ -8,7 +9,7 @@ import type { VisualElement } from "../../render/VisualElement"
  */
 export const PanGesture = (ve: VisualElement) => {
     let session: PanSession | undefined
-    let element: Element | undefined
+    let stopListening: VoidFunction | undefined
 
     const handler = (name: string) => (event: PointerEvent, info: any) =>
         ve.getProps()[name]?.(event, info)
@@ -25,19 +26,22 @@ export const PanGesture = (ve: VisualElement) => {
         if (!event.isPrimary || event.button) return
         session?.end_()
         session = createPanSession(event, handlers, {
-            element,
+            element: ve.current as Element,
             transformPagePoint: ve.getProps().transformPagePoint,
         })
     }
 
     return {
         mount: () => {
-            element = ve.current as Element
-            element.addEventListener("pointerdown", onPointerDown as any)
+            stopListening = listen(
+                ve.current as Element,
+                "pointerdown",
+                onPointerDown
+            )
         },
         unmount: () => {
             session?.end_()
-            element?.removeEventListener("pointerdown", onPointerDown as any)
+            stopListening?.()
         },
     }
 }

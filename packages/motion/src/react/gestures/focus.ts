@@ -1,5 +1,5 @@
 import type { VisualElement } from "../../render/VisualElement"
-import { gesture, setActive } from "./utils"
+import { gesture, listen, setActive } from "./utils"
 
 /**
  * `whileFocus`: active while the element has focus that matches
@@ -7,22 +7,19 @@ import { gesture, setActive } from "./utils"
  */
 export const FocusGesture = /* @__PURE__ */ gesture(
     (ve: VisualElement, element: Element) => {
-        const controller = new AbortController()
-        const on = (type: string, isActive: () => boolean) =>
-            element.addEventListener(
-                type,
-                () =>
-                    isActive() && setActive(ve, "whileFocus", type === "focus"),
-                { signal: controller.signal }
-            )
-        on("focus", () => {
+        const stopFocus = listen(element, "focus", () => {
+            let isVisible = true
             try {
-                return element.matches(":focus-visible")
-            } catch {
-                return true
-            }
+                isVisible = element.matches(":focus-visible")
+            } catch {}
+            isVisible && setActive(ve, "whileFocus", true)
         })
-        on("blur", () => true)
-        return () => controller.abort()
+        const stopBlur = listen(element, "blur", () =>
+            setActive(ve, "whileFocus", false)
+        )
+        return () => {
+            stopFocus()
+            stopBlur()
+        }
     }
 )

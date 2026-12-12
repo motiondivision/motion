@@ -1,6 +1,6 @@
 import { hover } from "../../gestures/hover"
 import type { VisualElement } from "../../render/VisualElement"
-import { gesture, setActive } from "./utils"
+import { gesture, listen, setActive } from "./utils"
 
 /**
  * `whileHover`, `onHoverStart` and `onHoverEnd`. A pointer that leaves
@@ -8,7 +8,7 @@ import { gesture, setActive } from "./utils"
  */
 export const HoverGesture = /* @__PURE__ */ gesture(
     (ve: VisualElement, element: Element) => {
-        let isPressed = false
+        let stopPress: VoidFunction | undefined
         let pendingEnd: PointerEvent | undefined
 
         const end = (event: PointerEvent) => {
@@ -16,21 +16,23 @@ export const HoverGesture = /* @__PURE__ */ gesture(
             ve.getProps().onHoverEnd?.(event)
         }
 
-        const onUp = () => {
-            isPressed = false
-            removeEventListener("pointerup", onUp)
-            removeEventListener("pointercancel", onUp)
+        const release = () => {
+            stopPress?.()
+            stopPress = undefined
             pendingEnd && end(pendingEnd)
             pendingEnd = undefined
         }
 
-        const onDown = () => {
-            isPressed = true
-            addEventListener("pointerup", onUp)
-            addEventListener("pointercancel", onUp)
-        }
+        const stopDown = listen(element, "pointerdown", () => {
+            if (stopPress) return
+            const stopUp = listen(window, "pointerup", release)
+            const stopCancel = listen(window, "pointercancel", release)
+            stopPress = () => {
+                stopUp()
+                stopCancel()
+            }
+        })
 
-        element.addEventListener("pointerdown", onDown)
         const cancel = hover(element, (_, event) => {
             // Back over the element before the press ended
             if (pendingEnd) {
@@ -40,14 +42,14 @@ export const HoverGesture = /* @__PURE__ */ gesture(
                 ve.getProps().onHoverStart?.(event)
             }
             return (endEvent) =>
-                isPressed ? (pendingEnd = endEvent) : end(endEvent)
+                stopPress ? (pendingEnd = endEvent) : end(endEvent)
         })
 
         return () => {
             cancel()
-            element.removeEventListener("pointerdown", onDown)
+            stopDown()
             pendingEnd = undefined
-            onUp()
+            release()
         }
     }
 )

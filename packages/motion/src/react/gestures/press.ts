@@ -17,14 +17,7 @@ export const TapGesture = (ve: VisualElement) => {
         const { tap = {}, propagate, globalTapTarget } = ve.getProps()
         const { count, countTimeout, hold, repeat } = tap
         const stopPropagation = propagate?.tap === false
-        const next = [
-            count,
-            countTimeout,
-            hold,
-            repeat,
-            stopPropagation,
-            globalTapTarget,
-        ].join()
+        const next = JSON.stringify([tap, stopPropagation, globalTapTarget])
         if (next === key || !ve.current) return
         key = next
         cancel?.()
