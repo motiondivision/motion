@@ -41,7 +41,13 @@ export const getOwner = (subject: any): any => {
                 getValue: (key: string) => {
                     let value = effect.get(subject, key)
                     if (!value) {
-                        value = motionValue(undefined, { owner })
+                        // Elements are read in the read step, objects now.
+                        value = motionValue(
+                            effect === styleEffect || effect === svgEffect
+                                ? undefined
+                                : owner.readValue(key),
+                            { owner }
+                        )
                         effect(subject, { [key]: value })
                     }
                     return value
