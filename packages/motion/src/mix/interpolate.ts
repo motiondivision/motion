@@ -1,7 +1,82 @@
-/**
- * Scaffold stub (WP02). Replace with the implementation; keep the export names.
- */
-import { stub } from "../utils/not-implemented"
+import { MotionGlobalConfig } from "../config"
+import type { EasingFunction } from "../animation/types"
+import { clamp } from "../utils/clamp"
+import { invariant } from "../utils/errors"
+import { getMixer, type Mixer } from "./index"
 
-export const interpolate: any = /* @__PURE__ */ stub("interpolate")
-export const transform: any = /* @__PURE__ */ stub("transform")
+export interface InterpolateOptions<T> {
+    /** Clamp inputs to the input range. Default true. */
+    clamp?: boolean
+    /** One easing for every segment, or one per segment. */
+    ease?: EasingFunction | EasingFunction[]
+    /** Custom mixer; returning nothing falls back to the default one. */
+    mixer?: (from: T, to: T) => Mixer<T> | undefined | void
+}
+
+/**
+ * Map a number from an input range to an output range of numbers, colours,
+ * complex strings, arrays or objects.
+ */
+export function interpolate<T>(
+    input: number[],
+    output: T[],
+    { clamp: isClamped = true, ease, mixer }: InterpolateOptions<T> = {}
+): (v: number) => T {
+    const length = input.length
+    if (process.env.NODE_ENV !== "production") {
+        invariant(
+            length === output.length,
+            "Both input and output ranges must be the same length",
+            "range-length"
+        )
+    }
+    if (length === 1) return () => output[0]
+    if (input[0] > input[length - 1]) {
+        input = [...input].reverse()
+        output = [...output].reverse()
+    }
+
+    const custom = mixer || MotionGlobalConfig.mix
+    const mixers: Mixer<T>[] = []
+    for (let i = 0; i < length - 1; i++) {
+        const from = output[i]
+        const to = output[i + 1]
+        const blend: Mixer<T> =
+            (custom && (custom as any)(from, to)) || getMixer(from)(from, to)
+        const easing = Array.isArray(ease) ? ease[i] : ease
+        mixers.push(easing ? (p) => blend(easing(p)) : blend)
+    }
+
+    return (v) => {
+        if (isClamped) v = clamp(input[0], input[length - 1], v)
+        let i = 0
+        while (i < length - 2 && v >= input[i + 1]) i++
+        const from = input[i]
+        const range = input[i + 1] - from
+        /**
+         * A zero-width segment is a step at its input value.
+         */
+        return mixers[i](range ? (v - from) / range : v >= from ? 1 : 0)
+    }
+}
+
+/**
+ * `transform(input, output, options)` returns a mapping function;
+ * `transform(value, input, output, options)` maps `value` at once.
+ */
+export function transform<T>(
+    input: number[],
+    output: T[],
+    options?: InterpolateOptions<T>
+): (v: number) => T
+export function transform<T>(
+    value: number,
+    input: number[],
+    output: T[],
+    options?: InterpolateOptions<T>
+): T
+export function transform(a: any, b: any, c?: any, d?: any): any {
+    return typeof a === "number"
+        ? interpolate(b, c, d)(a)
+        : interpolate(a, b, c)
+}

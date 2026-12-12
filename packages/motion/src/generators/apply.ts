@@ -1,8 +1,25 @@
-/**
- * Scaffold stub (WP02). Replace with the implementation; keep the export names.
- */
-import { stub } from "../utils/not-implemented"
+import type { ValueAnimationOptions } from "../animation/types"
+import { supportsLinearEasing } from "../easing/native"
+import { getGeneratorDuration } from "./utils"
 
-export const applyGeneratorOptions: any = /* @__PURE__ */ stub(
-    "applyGeneratorOptions"
-)
+/**
+ * Turn options whose `type` is a generator function (such as `spring`) into
+ * WAAPI-ready `duration` (ms) and `ease` (an easing function, sampled from
+ * the generator). Without linear() support, or for other types, fill in the
+ * default duration and easing.
+ */
+export const applyGeneratorOptions = ({
+    type,
+    ...options
+}: Partial<ValueAnimationOptions>): Partial<ValueAnimationOptions> => {
+    if (typeof type === "function" && supportsLinearEasing()) {
+        const generator = type({ ...options, keyframes: [0, 100] })
+        const duration = getGeneratorDuration(generator)
+        options.duration = duration
+        options.ease = (p: number) => generator.next(duration * p).value / 100
+    } else {
+        options.duration ??= 300
+        options.ease ??= "easeOut"
+    }
+    return options
+}
