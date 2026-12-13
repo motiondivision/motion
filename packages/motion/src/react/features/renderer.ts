@@ -15,13 +15,15 @@ const isForced = (key: string) =>
  * options overridden by the props, the transition resolved against
  * `MotionConfig`'s, and `layoutId` scoped to its `LayoutGroup`.
  */
-const getProps = ({
-    props_: props,
-    config_: config,
-    group_: group,
-}: MotionInstance) => {
+const getProps = (instance: MotionInstance) => {
+    const { props_: props, config_: config, group_: group } = instance
+    const from = instance.madeFrom_
+    if (from && from[0] === props && from[1] === config && from[2] === group) {
+        return instance.motionProps_
+    }
     const { layoutId, transition } = props
-    return {
+    instance.madeFrom_ = [props, config, group]
+    return (instance.motionProps_ = {
         ...config,
         ...props,
         transition: transition?.inherit
@@ -29,7 +31,29 @@ const getProps = ({
             : transition ?? config.transition,
         layoutId:
             group && layoutId !== undefined ? group + "-" + layoutId : layoutId,
+    })
+}
+
+/**
+ * Whether a commit may have written over the visual element's values:
+ * React writes a style only when it renders a different value, so not
+ * when the element and its rendered style are those of the last write.
+ */
+const mayHaveWritten = (instance: MotionInstance) => {
+    const { style_: style, wroteStyle_: wrote, element_: element } = instance
+    instance.wroteStyle_ = style
+    if (instance.wroteElement_ !== element || !wrote || !style) {
+        instance.wroteElement_ = element
+        return true
     }
+    if (instance.isSVG_) return true
+    let count = 0
+    for (const key in style) {
+        if (style[key] !== wrote[key]) return true
+        count++
+    }
+    for (const _ in wrote) count--
+    return count !== 0
 }
 
 /**
@@ -160,16 +184,21 @@ export const renderer: Renderer = {
         ve.featureDefinitions = instance.definitions_() as any
         ve.updateFeatures()
         /**
-         * Every known value is written again after React's commit, which
-         * may have written over them.
+         * Every known value is written again after a commit that may have
+         * written over them, and values the new props changed are written
+         * at once.
          */
-        queueMicrotask(() => {
-            const { latestValues } = ve
-            for (const key in latestValues) {
-                latestValues[key] !== undefined && ve.node_.mark_(key)
-            }
-            ve.render()
-        })
+        const rewrite = arrived || mayHaveWritten(instance)
+        ;(rewrite || ve.node_.dirty_.size) &&
+            queueMicrotask(() => {
+                const { latestValues } = ve
+                for (const key in latestValues) {
+                    rewrite &&
+                        latestValues[key] !== undefined &&
+                        ve.node_.mark_(key)
+                }
+                ve.render()
+            })
         arrived && ve.animationState?.animateChanges()
     },
 }
