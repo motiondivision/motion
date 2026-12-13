@@ -88,11 +88,12 @@ export function spring(
     const stiffness = physics("stiffness")
     const damping = physics("damping", true)
     const mass = physics("mass")
-    warning(
-        !invalid,
-        "Spring stiffness and mass must be positive numbers and damping must be zero or more. Using the default for invalid values.",
-        "spring-invalid-physics"
-    )
+    process.env.NODE_ENV !== "production" &&
+        warning(
+            !invalid,
+            "Spring stiffness and mass must be positive numbers and damping must be zero or more. Using the default for invalid values.",
+            "spring-invalid-physics"
+        )
 
     const positive = (v: any) => ((v = +v) > 0 && v < Infinity ? v : undefined)
     const visualDuration = positive(options.visualDuration)
@@ -123,11 +124,12 @@ export function spring(
                     : visualPhase) / visualDuration
         } else {
             let ms = positive(options.duration) || 800
-            warning(
-                ms <= 10000,
-                "Spring duration must be 10 seconds or less",
-                "spring-duration-limit"
-            )
+            process.env.NODE_ENV !== "production" &&
+                warning(
+                    ms <= 10000,
+                    "Spring duration must be 10 seconds or less",
+                    "spring-duration-limit"
+                )
             duration = ms = clamp(10, 10000, ms)
             omega =
                 (zeta < 1

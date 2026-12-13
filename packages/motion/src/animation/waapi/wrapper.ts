@@ -58,7 +58,7 @@ export class NativeAnimationWrapper<_T = any>
         if (animation) {
             this.items_.push({ animation_: animation })
             this.listen_()
-            inspectAnimation(this, {})
+            process.env.NODE_ENV !== "production" && inspectAnimation(this, {})
         }
     }
 

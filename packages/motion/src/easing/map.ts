@@ -41,11 +41,13 @@ export const easingDefinitionToFunction = (
     definition: Easing
 ): EasingFunction => {
     if (isBezierDefinition(definition)) {
-        invariant(
-            definition.length === 4,
-            "Cubic bezier arrays must contain four numerical values.",
-            "cubic-bezier-length"
-        )
+        if (process.env.NODE_ENV !== "production") {
+            invariant(
+                definition.length === 4,
+                "Cubic bezier arrays must contain four numerical values.",
+                "cubic-bezier-length"
+            )
+        }
         return cubicBezier(...(definition as [number, number, number, number]))
     }
     if (typeof definition === "string") {

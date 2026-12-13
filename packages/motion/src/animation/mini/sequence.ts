@@ -64,7 +64,13 @@ export const animateSequence = (
 
         const elements = resolveElements(target, scope)
         const total = elements.length
-        invariant(!!total, "No valid elements provided", "no-valid-elements")
+        if (process.env.NODE_ENV !== "production") {
+            invariant(
+                !!total,
+                "No valid elements provided",
+                "no-valid-elements"
+            )
+        }
 
         for (let i = 0; i < total; i++) {
             const element = elements[i]

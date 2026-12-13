@@ -45,7 +45,7 @@ export class WaapiAnimation<T = any> extends NativeAnimationWrapper<T> {
             this.items_.push({ animation_, options_: valueOptions, keyframes_ })
         }
         this.listen_()
-        inspectAnimation(this, options)
+        process.env.NODE_ENV !== "production" && inspectAnimation(this, options)
     }
 
     commit_({ animation_, options_, keyframes_ }: WaapiItem) {

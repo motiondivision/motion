@@ -50,7 +50,11 @@ export const AnimatePresence = ({
     root,
     ...rest
 }: AnimatePresenceProps & { exitBeforeEnter?: boolean }) => {
-    invariant(!rest.exitBeforeEnter, 'Replace exitBeforeEnter with mode="wait"')
+    process.env.NODE_ENV !== "production" &&
+        invariant(
+            !rest.exitBeforeEnter,
+            'Replace exitBeforeEnter with mode="wait"'
+        )
 
     const [parentPresent, safeToRemove] = usePresence(propagate)
     const isParentPresent = !propagate || parentPresent

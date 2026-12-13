@@ -163,7 +163,7 @@ export class JSAnimation<T = any>
     constructor(options: ValueAnimationOptions<T>) {
         this.options_ = options
         this.init_()
-        reportStart(this, options)
+        process.env.NODE_ENV !== "production" && reportStart(this, options)
         options.autoplay === false ? this.pause() : this.play()
     }
 
