@@ -452,6 +452,25 @@ const reducesMotion = (props: any) =>
         !!window.matchMedia?.("(prefers-reduced-motion)").matches)
 
 /**
+ * Nodes with equal transitions share a clock, also when each component
+ * passes its own object. One with a function (a callback, an easing
+ * function) only shares with the same object.
+ */
+const clockKey = (t: any) => {
+    let plain = true
+    let key: any
+    try {
+        key = JSON.stringify(t, (_, v) => {
+            if (typeof v === "function") plain = false
+            return v
+        })
+    } catch (e) {
+        plain = false
+    }
+    return plain ? key : t
+}
+
+/**
  * The transition of a node's layout animation: `transition.layout`, or
  * `transition`. Instant with reduced motion or after
  * `useInstantLayoutTransition()`. `mass: "auto"` gives the node a mass
@@ -461,7 +480,7 @@ const transitionOf = (node: Node, isInstant: boolean): [any, any] => {
     if (isInstant || reducesMotion(node.ve_.getProps()))
         return [0, { type: false }]
     const t = node.transition_
-    let key: any = t || 1
+    let key: any = t ? clockKey(t) : 1
     let transition: any =
         (t && getValueTransition(t, "layout")) || defaultTransition
     if (transition.mass === "auto") {
