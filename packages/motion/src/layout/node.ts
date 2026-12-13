@@ -88,6 +88,7 @@ const defaultAnchor: LayoutAnchor = { x: 0, y: 0 }
  */
 export class ProjectionNode {
     element_: HTMLElement
+    style_: any
     ve_: VisualElement
     ownsVe_?: boolean
     off_: VoidFunction
@@ -186,6 +187,7 @@ export class ProjectionNode {
 
     constructor(element: HTMLElement, ve: VisualElement, off: VoidFunction) {
         this.element_ = element
+        this.style_ = element.style
         this.ve_ = ve
         this.off_ = off
     }

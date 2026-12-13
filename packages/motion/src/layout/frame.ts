@@ -151,8 +151,8 @@ const updateTree = (node: ProjectionNode) => {
     if (node.tree_ === stamp) return
     node.tree_ = stamp
     update(node)
-    node.children_.forEach(updateTree)
-    node.follows_.forEach(updateTree)
+    node.children_.size && node.children_.forEach(updateTree)
+    node.follows_.size && node.follows_.forEach(updateTree)
 }
 
 /**
@@ -277,9 +277,9 @@ const own = (latest: any, key: string) =>
  * stops projecting, the element's own values are written back.
  */
 export const writeProjection = (node: ProjectionNode) => {
-    const { element_: element, ve_: ve } = node
+    const { ve_: ve } = node
     node.written_ = stamp
-    const style = element.style as any
+    const style = node.style_
     const latest = ve.latestValues as any
 
     if (!node.projecting_) {
