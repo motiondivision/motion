@@ -44,13 +44,14 @@ export const parseColor = (v: string): RGBA | undefined => {
     return rgba
 }
 
+const channel = (v: number) => Math.round(clamp(0, 255, v)) + ", "
+
 export const rgbaToString = (rgba: RGBA): string =>
     "rgba(" +
-    rgba
-        .map((v, i) =>
-            i < 3 ? Math.round(clamp(0, 255, v)) : sanitize(clamp(0, 1, v))
-        )
-        .join(", ") +
+    channel(rgba[0]) +
+    channel(rgba[1]) +
+    channel(rgba[2]) +
+    sanitize(clamp(0, 1, rgba[3])) +
     ")"
 
 export const color: ValueType<RGBA | undefined> = {
