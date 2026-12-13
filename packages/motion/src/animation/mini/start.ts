@@ -14,10 +14,12 @@ const running = /* @__PURE__ */ new WeakMap<
 >()
 
 /**
- * Properties whose numbers need no unit: CSS variables, opacity, order,
- * z-index, zoom, font weight, line height, flex grow/shrink and scale.
+ * Properties whose numbers need no unit: CSS variables, opacities, order,
+ * orphans, widows, z-index, zoom, font weight, line height, flex and its
+ * grow/shrink, scale, aspect ratio, column count and grid lines.
  */
-const unitless = /^(--|op|or|z|fontW|lin|flexG|flexS|scale)/
+const unitless =
+    /^(--|op|or|z|fontW|lin|flex($|G|S)|scale|fillO|strokeO|stopO|floodO|asp|columnC|grid[RC]|wido)/
 
 /**
  * WAAPI-ready keyframes for one value: numbers get `px` where the property
