@@ -44,7 +44,7 @@ export interface MotionInstance {
     /** The rendered element. */
     element_?: any
     /**
-     * The `style` of the latest render, and the style (as JSON) the
+     * The `style` of the latest render, and the style the
      * visual element last wrote its values after.
      */
     style_?: any
@@ -55,6 +55,8 @@ export interface MotionInstance {
     definitions_: () => FeatureBundle
     /** The visual element, made if a renderer is available. */
     get_: () => VisualElement | undefined
+    /** Takes up features fetched on demand. */
+    load_?: VoidFunction
 }
 
 /**
@@ -149,7 +151,7 @@ export const useVisualElement = (
     }, [])
 
     useIsomorphicLayoutEffect(() => {
-        onDemand?.request_(props, () => refresh(true))
+        onDemand?.request_(props, (instance.load_ ||= () => refresh(true)))
         refresh()
     })
 

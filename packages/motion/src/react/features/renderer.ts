@@ -182,8 +182,13 @@ export const renderer: Renderer = {
          * are those of the last write (SVG attributes aren't compared).
          * Values the new props changed are written at once.
          */
-        const style = !instance.isSVG_ && JSON.stringify(instance.style_)
-        const rewrite = arrived || !style || style !== instance.wroteStyle_
+        const style = !instance.isSVG_ && instance.style_
+        const prev = instance.wroteStyle_
+        let rewrite = arrived || !style || !prev
+        if (!rewrite) {
+            for (const key in style) rewrite ||= style[key] !== prev[key]
+            for (const key in prev) rewrite ||= !(key in style)
+        }
         instance.wroteStyle_ = style
         ;(rewrite || ve.node_.dirty_.length) &&
             queueMicrotask(() => {

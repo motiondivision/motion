@@ -30,13 +30,20 @@ const request = (key: string) =>
         })
     ))
 
+const waiting: Record<string, Set<VoidFunction>> = {}
+
 /**
  * Loads the features `props` need that aren't loaded yet, and calls
- * `onLoad` when they arrive.
+ * `onLoad` (once, however often it is requested) when they arrive.
  */
 export const requestFeatures = (props: any, onLoad: VoidFunction) => {
     for (const key in triggers) {
-        !registry[key] && triggers[key](props) && request(key).then(onLoad)
+        if (!registry[key] && triggers[key](props)) {
+            const callbacks = (waiting[key] ||= new Set())
+            callbacks.size ||
+                request(key).then(() => callbacks.forEach((load) => load()))
+            callbacks.add(onLoad)
+        }
     }
 }
 
