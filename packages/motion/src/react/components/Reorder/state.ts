@@ -91,7 +91,7 @@ const ve = (item?: ItemState): VisualElement | undefined =>
     undefined
 
 const setWhileDrag = (item: ItemState | undefined, isActive: boolean) =>
-    ve(item)?.animationState?.setActive("whileDrag", isActive)
+    ve(item)?.animationState_?.setActive("whileDrag", isActive)
 
 const subtract = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y })
 

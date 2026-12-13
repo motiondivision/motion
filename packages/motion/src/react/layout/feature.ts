@@ -96,7 +96,7 @@ const setOptions = (node: Node, props: any) => {
 const skipInitial = (ve: VisualElement, animate?: any) => {
     const props = ve.getProps()
     if (isVariantLabel(props.animate)) animate = props.animate
-    ve.blockInitialAnimation = true
+    ve.blockInitialAnimation_ = true
     const values = makeLatestValues(
         { ...props, initial: false },
         { animate },

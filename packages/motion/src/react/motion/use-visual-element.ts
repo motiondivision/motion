@@ -159,7 +159,7 @@ export const useVisualElement = (
     )
 
     useEffect(() => {
-        instance.ve_?.animationState?.animateChanges()
+        instance.ve_?.animationState_?.animateChanges()
     })
 
     return [

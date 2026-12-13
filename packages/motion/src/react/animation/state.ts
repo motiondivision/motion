@@ -1,6 +1,7 @@
 import type { Transition } from "../../animation/types"
 import { transformDefault } from "../../render/read"
 import { transformProps } from "../../render/transform-props"
+import { variantPropNames } from "../render/visual-state"
 import {
     isAnimationControls,
     isControllingVariants,
@@ -24,16 +25,7 @@ import {
 /**
  * Animation states, lowest priority first.
  */
-export const stateTypes = [
-    "animate",
-    "whileInView",
-    "whileFocus",
-    "whileHover",
-    "whileTap",
-    "whileDrag",
-    "whilePinch",
-    "exit",
-]
+export const stateTypes: string[] = /* @__PURE__ */ variantPropNames.slice(1)
 
 /**
  * The variant labels an element inherits: those of its closest ancestor
@@ -50,7 +42,7 @@ const getContext = (ve?: AnimatedElement): Record<string, any> => {
         return context
     }
     const context: Record<string, any> = {}
-    for (const name of ["initial", ...stateTypes]) {
+    for (const name of variantPropNames) {
         const prop = props[name]
         if (isVariantLabel(prop) || prop === false) context[name] = prop
     }
@@ -158,7 +150,8 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
          * A child mounted after its variant parent animated runs its own
          * mount animation, staggered with the children mounting with it.
          */
-        const isLate = isInitial && parent?.animationState?.isInitial_ === false
+        const isLate =
+            isInitial && parent?.animationState_?.isInitial_ === false
         const animations: [any, AnimateOptions][] = []
         const removed = new Set<string>()
         let encountered: Record<string, any> = {}
@@ -255,7 +248,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
             typeState.prevValues_ = resolved
             if (typeState.isActive_)
                 encountered = { ...encountered, ...resolved }
-            if (isInitial && ve.blockInitialAnimation) shouldAnimate = false
+            if (isInitial && ve.blockInitialAnimation_) shouldAnimate = false
 
             if (
                 shouldAnimate &&
@@ -322,7 +315,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
 
         if (inheritedLabel) {
             return new Promise<any>((resolve) =>
-                parent!.animationState!.enter_(ve, (delay) =>
+                parent!.animationState_!.enter_(ve, (delay) =>
                     animate(animations, delay).then(resolve)
                 )
             )
@@ -337,7 +330,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
         setActive: (type, isActive) => {
             if (states[type].isActive_ === isActive) return Promise.resolve()
             ve.variantChildren_?.forEach((child) =>
-                child.animationState?.setActive(type, isActive)
+                child.animationState_?.setActive(type, isActive)
             )
             states[type].isActive_ = isActive
             type === "exit" && !isActive && (state.exit_ = undefined)

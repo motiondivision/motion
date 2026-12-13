@@ -6,7 +6,10 @@ import { formatValue } from "../../../render/build/units"
 import { isTransformKey, readWritable, RenderNode } from "../../../render/node"
 import { transformDefault } from "../../../render/read"
 import { visualElementStore } from "../../../render/store"
-import { transformPropOrder } from "../../../render/transform-props"
+import {
+    transformFnNames as fnNames,
+    transformPropOrder,
+} from "../../../render/transform-props"
 import {
     generateLinearEasing,
     mapEasingToNativeEasing,
@@ -40,13 +43,6 @@ const compositors = /* @__PURE__ */ new WeakMap<Element, Compositor>()
  * them when they play on the main thread.
  */
 const idleDriver: Driver = () => ({ start: noop, stop: noop, now: time.now })
-
-const fnNames: Record<string, string> = {
-    x: "translateX",
-    y: "translateY",
-    z: "translateZ",
-    transformPerspective: "perspective",
-}
 
 /**
  * Compositors waiting to rebuild, all at once in one microtask (or in

@@ -22,7 +22,7 @@ export interface VisualElementOptions {
     presenceContext?: any
     visualState: VisualState
     reducedMotionConfig?: string
-    blockInitialAnimation?: boolean
+    blockInitialAnimation_?: boolean
 }
 
 export interface Box {
@@ -66,16 +66,16 @@ export class VisualElement<Instance = any> {
     presenceContext: any
     latestValues: ResolvedValues
     renderState: any
-    baseTarget: ResolvedValues
+    baseTarget_: ResolvedValues
     values = new Map<string, MotionValue>()
     options: any
-    blockInitialAnimation: boolean
+    blockInitialAnimation_: boolean
     reducedMotionConfig?: string
     type?: string
 
     /** Set by layout and animation features. */
     projection?: any
-    animationState?: any
+    animationState_?: any
 
     /** Feature definitions available to this element, by key. */
     featureDefinitions?: Record<string, FeatureDefinition>
@@ -98,7 +98,7 @@ export class VisualElement<Instance = any> {
             props,
             presenceContext,
             reducedMotionConfig,
-            blockInitialAnimation,
+            blockInitialAnimation_,
             visualState,
         }: VisualElementOptions,
         options: any = {}
@@ -108,10 +108,10 @@ export class VisualElement<Instance = any> {
         this.props = props
         this.presenceContext = presenceContext
         this.reducedMotionConfig = reducedMotionConfig
-        this.blockInitialAnimation = !!blockInitialAnimation
+        this.blockInitialAnimation_ = !!blockInitialAnimation_
         this.latestValues = visualState.latestValues
         this.renderState = visualState.renderState
-        this.baseTarget = { ...this.latestValues }
+        this.baseTarget_ = { ...this.latestValues }
         this.options = options
         this.node_ = createNode(undefined, this.writer_(), this)
     }
@@ -322,7 +322,7 @@ export class VisualElement<Instance = any> {
     }
 
     setBaseTarget(key: string, value: any) {
-        this.baseTarget[key] = value
+        this.baseTarget_[key] = value
     }
 
     /**
@@ -339,7 +339,7 @@ export class VisualElement<Instance = any> {
             ? fromInitial
             : fromStyle !== undefined && !isMotionValue(fromStyle)
             ? fromStyle
-            : this.baseTarget[key]
+            : this.baseTarget_[key]
     }
 
     getStaticValue(key: string) {

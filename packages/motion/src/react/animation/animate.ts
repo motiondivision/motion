@@ -29,7 +29,7 @@ export interface AnimateOptions {
  * feature adds.
  */
 export interface AnimatedElement extends VisualElement {
-    animationState?: AnimationState
+    animationState_?: AnimationState
     variantChildren_?: Set<AnimatedElement>
 }
 
@@ -146,7 +146,7 @@ export const getBaseTarget = (ve: VisualElement, key: string) => {
     }
     const target = ve.getBaseTarget(key)
     return (ve as any).initialKeys_?.has(key) &&
-        target === (ve as any).baseTarget[key]
+        target === (ve as any).baseTarget_[key]
         ? undefined
         : target
 }
@@ -209,7 +209,7 @@ export const animateValues = (
         (mount_ && getInitialOut(ve)) ||
         withoutOut(own) ||
         props.transition
-    const typeState = type && ve.animationState?.getState()[type]
+    const typeState = type && ve.animationState_?.getState()[type]
     const reduce = shouldReduceMotion(ve)
     const transitions: Record<string, any> = { path: transition?.path }
     const values: Record<string, any> = {}
@@ -244,7 +244,7 @@ export const animateValues = (
          * read it before an instant change (which reads nothing) hides it.
          */
         value.get() === undefined &&
-            (ve as any).baseTarget[key] === undefined &&
+            (ve as any).baseTarget_[key] === undefined &&
             ve.readValue(key)
         let valueTransition: any = {
             delay,

@@ -11,10 +11,10 @@ let id = 0
  * variant parent, so the parent's variant changes reach it.
  */
 export const AnimationFeature = (ve: AnimatedElement) => {
-    const state = (ve.animationState ||= createAnimationState(ve))
+    const state = (ve.animationState_ ||= createAnimationState(ve))
     const { initial } = ve.getProps()
     ;(ve as any).initialKeys_ =
-        initial && new Set(Object.keys((ve as any).baseTarget))
+        initial && new Set(Object.keys((ve as any).baseTarget_))
     let parent: AnimatedElement | undefined
     let controls: any
     let unsubscribe: VoidFunction | undefined
@@ -64,7 +64,7 @@ export const AnimationFeature = (ve: AnimatedElement) => {
             unsubscribe?.()
             parent?.variantChildren_?.delete(ve)
             state.reset()
-            ve.animationState = undefined
+            ve.animationState_ = undefined
             element.remount_ = true
         },
     }
@@ -87,7 +87,7 @@ export const ExitFeature = (ve: AnimatedElement) => {
         },
         update: () => {
             const presence = ve.presenceContext
-            const state = ve.animationState
+            const state = ve.animationState_
             if (!presence || !state) return
             const present = presence.isPresent
             if (present === isPresent) return

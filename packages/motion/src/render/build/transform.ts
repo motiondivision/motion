@@ -1,17 +1,13 @@
-import { transformPropOrder } from "../transform-props"
+import {
+    transformFnNames as fnNames,
+    transformPropOrder,
+} from "../transform-props"
 import { formatValue } from "./units"
 
 export type TransformTemplate = (
     transform: Record<string, any>,
     generatedTransform: string
 ) => string
-
-const fnNames: Record<string, string> = {
-    x: "translateX",
-    y: "translateY",
-    z: "translateZ",
-    transformPerspective: "perspective",
-}
 
 /**
  * Composes the independent transform values in `latest` into one

@@ -9,15 +9,10 @@ import {
     styleOf,
     Writer,
 } from "./node"
-import { transformPropOrder } from "./transform-props"
-
-const fnNames: Record<string, string> = {
-    x: "translateX",
-    y: "translateY",
-    z: "translateZ",
-    transformPerspective: "perspective",
-    pathRotation: "rotate",
-}
+import {
+    transformFnNames as fnNames,
+    transformPropOrder,
+} from "./transform-props"
 
 // Literal: a property read at module scope stops tree-shaking
 const transformCount = 18

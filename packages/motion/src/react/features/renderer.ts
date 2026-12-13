@@ -128,7 +128,7 @@ export const renderer: Renderer = {
             presenceContext: presence_,
             visualState: { latestValues: { ...latest_ } },
             reducedMotionConfig: props.reducedMotion,
-            blockInitialAnimation: presence_?.initial === false,
+            blockInitialAnimation_: presence_?.initial === false,
         }))
         instance.r_ = renderer
 
@@ -181,6 +181,6 @@ export const renderer: Renderer = {
                 }
                 ve.render()
             })
-        arrived && ve.animationState?.animateChanges()
+        arrived && ve.animationState_?.animateChanges()
     },
 }

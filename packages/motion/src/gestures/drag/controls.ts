@@ -306,7 +306,7 @@ export const createDragControls = (
         controls.isDragging = false
         unlock?.()
         unlock = undefined
-        visualElement.animationState?.setActive("whileDrag", false)
+        visualElement.animationState_?.setActive("whileDrag", false)
     }
 
     const onMove = (event: PointerEvent, info: PanInfo) => {
@@ -355,7 +355,7 @@ export const createDragControls = (
                       })
             }
             props.dragDirectionLock && lockDirection(offset)
-            visualElement.animationState?.setActive("whileDrag", true)
+            visualElement.animationState_?.setActive("whileDrag", true)
             props.onDragStart?.(event, info)
         }
 

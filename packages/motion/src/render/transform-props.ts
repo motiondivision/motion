@@ -22,4 +22,15 @@ export const transformPropOrder = [
     "skewY",
 ]
 
+/**
+ * CSS transform function names of the keys that differ from them.
+ */
+export const transformFnNames: Record<string, string> = {
+    x: "translateX",
+    y: "translateY",
+    z: "translateZ",
+    transformPerspective: "perspective",
+    pathRotation: "rotate",
+}
+
 export const transformProps = /* @__PURE__ */ new Set(transformPropOrder)

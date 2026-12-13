@@ -3,7 +3,7 @@ import { transformProps } from "../../render/transform-props"
 import type { MotionContextProps } from "../context/MotionContext"
 import type { MotionProps, PresenceContextProps } from "../types"
 
-const variantPropNames = [
+export const variantPropNames = [
     "initial",
     "animate",
     "whileInView",

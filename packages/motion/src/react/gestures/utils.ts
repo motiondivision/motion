@@ -6,7 +6,7 @@ import type { VisualElement } from "../../render/VisualElement"
  * on or off.
  */
 export const setActive = (ve: VisualElement, type: string, isActive: boolean) =>
-    ve.animationState?.setActive(type, isActive)
+    ve.animationState_?.setActive(type, isActive)
 
 /**
  * Calls the `name` handler prop with `event` after the event, in the
