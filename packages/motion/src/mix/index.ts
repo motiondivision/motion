@@ -45,13 +45,29 @@ const typeMixers: { [type: string]: MixerFactory } = {
     string: mixImmediate,
 }
 
+let lastOrigin: string | undefined
+let lastTarget: string | undefined
+let lastMixer: Mixer<string>
+
+/**
+ * Mixers hold no state, so many values animating between the same two
+ * strings (a stagger, a selector) share one.
+ */
+export const mixComplex = (origin: string, target: string): Mixer<string> =>
+    origin === lastOrigin && target === lastTarget
+        ? lastMixer
+        : (lastMixer = createComplexMixer(
+              (lastOrigin = origin),
+              (lastTarget = target)
+          ))
+
 /**
  * Blend two complex strings (numbers, colours and CSS variables in any
  * text). Colours and variables must come in the same order; extra origin
  * numbers are ignored. Values line up
  * by type, so "#fff 0px" blends into "10px #000".
  */
-export const mixComplex = (origin: string, target: string): Mixer<string> => {
+const createComplexMixer = (origin: string, target: string): Mixer<string> => {
     const o = analyseComplexValue(origin)
     const t = analyseComplexValue(target)
 
