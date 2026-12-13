@@ -163,7 +163,7 @@ export class JSAnimation<T = any>
     snap_?: boolean
     stopped_?: boolean
     /** The timestamp of the last frame the driver rendered */
-    tickAt_ = 0
+    tickAt_ = NaN
 
     constructor(options: ValueAnimationOptions<T>) {
         this.options_ = options

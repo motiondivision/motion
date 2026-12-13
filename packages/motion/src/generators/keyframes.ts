@@ -74,7 +74,8 @@ export function keyframes<T extends AnyResolvedKeyframe>({
         duration > 0 &&
         !(custom || MotionGlobalConfig.mix)
     ) {
-        const [from, to] = values as any[]
+        const from: any = values[0]
+        const to: any = values[1]
         generator.ease_ = easings[0]
         generator.from_ = from
         generator.to_ = to

@@ -44,13 +44,19 @@ export const parseColor = (v: string): RGBA | undefined => {
     return rgba
 }
 
-const channel = (v: number) => Math.round(clamp(0, 255, v)) + ", "
+const channel = (v: number) => Math.round(clamp(0, 255, v))
 
+/**
+ * One concatenation, so no string is made for each channel.
+ */
 export const rgbaToString = (rgba: RGBA): string =>
     "rgba(" +
     channel(rgba[0]) +
+    ", " +
     channel(rgba[1]) +
+    ", " +
     channel(rgba[2]) +
+    ", " +
     sanitize(clamp(0, 1, rgba[3])) +
     ")"
 

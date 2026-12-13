@@ -58,6 +58,8 @@ export const max = Math.max
 
 const linear = "linear"
 
+const segmentOptions = /^(delay|duration|ease|times|type|repeat|at)$/
+
 export const resolveAt = (
     at: At | undefined,
     pos: Position,
@@ -121,7 +123,10 @@ export const compile = (
                   )
                 : compile(item.entries_(), item.d_(), out, inner, start)
         } else {
-            let [subject, keyframes, options] = item
+            // Indexes, not destructuring, which runs slowly in cold code.
+            let subject = item[0]
+            let keyframes = item[1]
+            let options = item[2]
             if (typeof subject === "function") {
                 if (!Array.isArray(keyframes)) {
                     options = keyframes
@@ -162,7 +167,6 @@ export const compile = (
                         times,
                         type,
                         repeat = 0,
-                        ...rest
                     } = valueTransition
                     const v = target[key]
                     const k: any[] = Array.isArray(v) ? [...v] : [null, v]
@@ -243,11 +247,12 @@ export const compile = (
                                 t_: {},
                             })
                         )
-                    for (const option in rest) {
-                        // Leaves out other values' transitions and `at`.
-                        typeof rest[option] !== "object" &&
-                            option !== "at" &&
-                            (track.t_[option] = rest[option])
+                    for (const option in valueTransition) {
+                        // Leaves out other values' transitions, the
+                        // segment's own timing and `at`.
+                        typeof valueTransition[option] !== "object" &&
+                            !segmentOptions.test(option) &&
+                            (track.t_[option] = valueTransition[option])
                     }
 
                     /**
@@ -256,13 +261,24 @@ export const compile = (
                      */
                     const first = pts[0][0]
                     const lastTime = pts[pts.length - 1][0]
+                    const points = track.pts_
+                    let n = points.length
                     let prev = null
-                    for (const p of track.pts_) p[0] <= first && (prev = p[1])
-                    pts[0][1] ??= prev
-                    track.pts_ = track.pts_
-                        .filter((p) => p[0] < first || p[0] > lastTime)
-                        .concat(pts)
-                        .sort((a, b) => a[0] - b[0])
+                    if (!n || points[n - 1][0] <= first) {
+                        // After every earlier point (the usual case).
+                        if (n) prev = points[n - 1][1]
+                        while (n && points[n - 1][0] >= first) n--
+                        points.length = n
+                        pts[0][1] ??= prev
+                        points.push(...pts)
+                    } else {
+                        for (const p of points) p[0] <= first && (prev = p[1])
+                        pts[0][1] ??= prev
+                        track.pts_ = points
+                            .filter((p) => p[0] < first || p[0] > lastTime)
+                            .concat(pts)
+                            .sort((a, b) => a[0] - b[0])
+                    }
                 }
             }
         }

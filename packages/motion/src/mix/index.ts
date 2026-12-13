@@ -83,8 +83,9 @@ export const mixComplex = (origin: string, target: string): Mixer<string> => {
                     v
                 )
             )
-            const [first] = mixers
-            const [before, after] = split
+            const first = mixers[0]
+            const before = split[0]
+            const after = split[1]
             return mixers.length > 1
                 ? (p) => {
                       let output = before
@@ -93,7 +94,10 @@ export const mixComplex = (origin: string, target: string): Mixer<string> => {
                       }
                       return output
                   }
-                : (p) => before + first(p) + after
+                : // A lone colour needs no text around it.
+                before || after || typeof t.values[0] !== "object"
+                ? (p) => before + first(p) + after
+                : first
         }
     } else if (
         !o.values.length &&
