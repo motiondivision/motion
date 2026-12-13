@@ -490,9 +490,12 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         })
 
         if (isSync) {
+            const isNew = !animation && !isTicking
             handOver(now)
             if (!isTicking) frame.update(tick, true)
             isTicking = true
+            // Rebuilt after this frame's update step: shown in this frame.
+            isNew && frameData.isProcessing && (tick(frameData), node.render_())
             return
         }
 

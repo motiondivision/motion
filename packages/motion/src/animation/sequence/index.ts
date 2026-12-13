@@ -1,3 +1,4 @@
+import { frame } from "../../frame/index"
 import { addToScope, getActiveScope, runInScope } from "../../scope/current"
 import { noop } from "../../utils/noop"
 import { motionValue, type MotionValue } from "../../value/index"
@@ -62,6 +63,8 @@ export class Timeline extends AnimateGroup {
     target_?: number
     att_?: any
     detach_?: any[]
+    /** The time a seek set while values wait to start. */
+    seekTo_?: number
     /** Values that start shortly before their first segment: [clock ms, start] */
     wait_: [number, (startTime?: number) => any][] = []
 
@@ -321,11 +324,12 @@ export class Timeline extends AnimateGroup {
      */
     wake_(at = Infinity) {
         const clock = this.clock_
-        this.wait_ = this.wait_.filter(([from, go]) => {
-            if (!(from <= at) || this.stopped_) return true
-            const controls = go(clock!.startTime!)
-            clock!.state === "running" || controls.pause()
-        })
+        if (this.wait_.length)
+            this.wait_ = this.wait_.filter(([from, go]) => {
+                if (!(from <= at) || this.stopped_) return true
+                const controls = go(clock!.startTime!)
+                clock!.state === "running" || controls.pause()
+            })
     }
 
     /** Seconds for a time, label or label offset. */
@@ -345,9 +349,34 @@ export class Timeline extends AnimateGroup {
 
     set_(key: string, value: any) {
         this.flush_()
-        this.wake_()
+        if (key === "time" && this.wait_.length) {
+            // The seek shows in the next frame: waiting values start there.
+            this.seekTo_ ?? frame.setup(this.seeked_)
+            this.seekTo_ = value
+        } else {
+            this.seeked_()
+            this.wake_()
+        }
         super.set_(key, value)
         this.prev_ = this.clock_?.current_
+    }
+
+    /**
+     * Starts the values a seek left waiting, at the time it set.
+     */
+    seeked_ = () => {
+        const time = this.seekTo_
+        if (time === undefined) return
+        this.seekTo_ = undefined
+        const { animations } = this
+        const n = animations.length
+        this.wake_()
+        // Paused, they start at the clock's old start time.
+        if (this.clock_!.state !== "running") {
+            for (let i = n; i < animations.length; i++) {
+                animations[i].time = time
+            }
+        }
     }
 
     max_(key: string) {
@@ -357,6 +386,7 @@ export class Timeline extends AnimateGroup {
 
     run_(method: string) {
         this.flush_()
+        this.seeked_()
         method === "complete" && this.wake_()
         this.quiet_ = true
         super.run_(method)
@@ -387,6 +417,7 @@ export class Timeline extends AnimateGroup {
      */
     attachTimeline(attachment: any) {
         this.flush_()
+        this.seeked_()
         this.att_ = attachment
         this.detach_ =
             attachment &&
