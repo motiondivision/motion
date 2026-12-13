@@ -113,6 +113,8 @@ export const createNode = (
         writable_: writable,
         dirty_: dirty,
         statics_: statics,
+        queued_: false,
+        queuedIn_: 0,
         mark_: (key) => {
             dirty.includes(key) || dirty.push(key)
             if (!node.queued_) {

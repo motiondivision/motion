@@ -77,8 +77,10 @@ const isOriginKey = (key: string) => key.startsWith("origin")
  * 1 for keys of the transform group (`transform`, independent transforms),
  * 2 for the origin group, 0 for other keys.
  */
+const groups: Record<string, number> = {}
+
 export const groupOf = (key: string) =>
-    isTransformKey(key) ? 1 : isOriginKey(key) ? 2 : 0
+    (groups[key] ??= isTransformKey(key) ? 1 : isOriginKey(key) ? 2 : 0)
 
 /**
  * Writes the transform (group 1) and transform origin (group 2) of a node.

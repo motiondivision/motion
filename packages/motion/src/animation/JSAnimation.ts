@@ -129,6 +129,11 @@ export class JSAnimation<T = any>
     /** Every iteration and repeat delay, in ms, without the delay */
     total_!: number
     delay_!: number
+    /** Options read every frame, copied from `options_` */
+    repeat_?: number
+    repeatType_?: string
+    repeatDelay_!: number
+    onUpdate_?: (v: any) => void
 
     driver_?: ReturnType<Driver>
     /** Time held while paused or before playing, in ms */
@@ -160,6 +165,10 @@ export class JSAnimation<T = any>
             delay,
         } = this.options_ as ValueAnimationOptions<any>
         this.delay_ = (delay as number) || 0
+        this.repeat_ = repeat
+        this.repeatType_ = repeatType
+        this.repeatDelay_ = repeatDelay
+        this.onUpdate_ = this.options_.onUpdate
         const factory = getGenerator(type)
         let values: any[] = keyframes
         this.mapOutput_ = undefined
@@ -217,7 +226,12 @@ export class JSAnimation<T = any>
             total_: total,
             speed_: speed,
         } = this
-        const { repeat, repeatType, repeatDelay = 0, onUpdate } = this.options_
+        const {
+            repeat_: repeat,
+            repeatType_: repeatType,
+            repeatDelay_: repeatDelay,
+            onUpdate_: onUpdate,
+        } = this
         let t: number
 
         if (sample) {
@@ -312,6 +326,14 @@ export class JSAnimation<T = any>
     }
 
     set time(seconds: number) {
+        this.seek_(seconds)
+    }
+
+    /**
+     * Sets the time (s). Subclasses call this rather than `super.time =`,
+     * which engines run slowly.
+     */
+    seek_(seconds: number) {
         const t = (this.current_ = secondsToMilliseconds(seconds))
         const { driver_: driver, speed_: speed } = this
         this.snap_ = false
@@ -324,6 +346,10 @@ export class JSAnimation<T = any>
     }
 
     set speed(speed: number) {
+        this.setSpeed_(speed)
+    }
+
+    setSpeed_(speed: number) {
         const t = this.time_()
         this.speed_ = speed
         this.time = millisecondsToSeconds(t)

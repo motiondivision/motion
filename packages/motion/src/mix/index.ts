@@ -83,13 +83,17 @@ export const mixComplex = (origin: string, target: string): Mixer<string> => {
                     v
                 )
             )
-            return (p) => {
-                let output = split[0]
-                for (let i = 0; i < mixers.length; i++) {
-                    output += mixers[i](p) + split[i + 1]
-                }
-                return output
-            }
+            const [first] = mixers
+            const [before, after] = split
+            return mixers.length > 1
+                ? (p) => {
+                      let output = before
+                      for (let i = 0; i < mixers.length; i++) {
+                          output += mixers[i](p) + split[i + 1]
+                      }
+                      return output
+                  }
+                : (p) => before + first(p) + after
         }
     } else if (
         !o.values.length &&

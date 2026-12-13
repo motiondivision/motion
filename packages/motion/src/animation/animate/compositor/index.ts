@@ -264,7 +264,7 @@ export class Track extends JSAnimation {
     }
 
     set time(seconds: number) {
-        super.time = seconds
+        this.seek_(seconds)
         this.state === "finished"
             ? this.tick_(this.hold_!, true)
             : this.comp_.change_(this, !this.speeding_)
@@ -276,7 +276,7 @@ export class Track extends JSAnimation {
 
     set speed(speed: number) {
         this.speeding_ = true
-        super.speed = speed
+        this.setSpeed_(speed)
         this.speeding_ = false
         this.comp_.change_(this)
     }

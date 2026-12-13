@@ -2,6 +2,7 @@ import { MotionGlobalConfig } from "../config"
 import type { EasingFunction } from "../animation/types"
 import { clamp } from "../utils/clamp"
 import { invariant } from "../utils/errors"
+import { noop } from "../utils/noop"
 import { getMixer, type Mixer } from "./index"
 
 export interface InterpolateOptions<T> {
@@ -44,7 +45,8 @@ export function interpolate<T>(
         const blend: Mixer<T> =
             (custom && (custom as any)(from, to)) || getMixer(from)(from, to)
         const easing = Array.isArray(ease) ? ease[i] : ease
-        mixers.push(easing ? (p) => blend(easing(p)) : blend)
+        // Linear (noop) easing needs no wrapper.
+        mixers.push(easing && easing !== noop ? (p) => blend(easing(p)) : blend)
     }
 
     return (v) => {
