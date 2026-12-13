@@ -10,7 +10,8 @@ export interface Finishable {
 }
 
 export const getFinished = (controls: Finishable): Promise<void> =>
-    (controls.finished_ ||= new Promise<void>((r) => (controls.resolve_ = r)))
+    controls.finished_ ||
+    (controls.finished_ = new Promise<void>((r) => (controls.resolve_ = r)))
 
 /**
  * Ends the run: `finished` resolves (also when nothing awaited it yet).

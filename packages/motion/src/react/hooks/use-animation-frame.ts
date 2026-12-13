@@ -19,7 +19,7 @@ export const useAnimationFrame = (callback?: FrameCallback) => {
     useEffect(() => {
         if (!isActive) return
         const tick = ({ timestamp, delta }: FrameData) => {
-            state.start_ ??= timestamp
+            state.start_ ?? (state.start_ = timestamp)
             state.callback_?.(timestamp - state.start_, delta)
         }
         frame.update(tick, true)

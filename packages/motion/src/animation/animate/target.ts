@@ -40,7 +40,7 @@ export const animateTarget = (
     const transitionEnd = options.transitionEnd ?? target.transitionEnd
     const delay = options.delay ?? 0
     let pathed: boolean | undefined
-    accelerator.start_ ||= startAccelerated
+    accelerator.start_ || (accelerator.start_ = startAccelerated)
     const isOwn = !group
     const animations = group || (group = new AnimateGroup())
     const getValue = (key: string) =>

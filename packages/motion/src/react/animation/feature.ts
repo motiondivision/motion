@@ -11,7 +11,8 @@ let id = 0
  * variant parent, so the parent's variant changes reach it.
  */
 export const AnimationFeature = (ve: AnimatedElement) => {
-    const state = (ve.animationState_ ||= createAnimationState(ve))
+    const state =
+        ve.animationState_ || (ve.animationState_ = createAnimationState(ve))
     const { initial } = ve.getProps()
     ;(ve as any).initialKeys_ =
         initial && new Set(Object.keys((ve as any).baseTarget_))
@@ -31,12 +32,18 @@ export const AnimationFeature = (ve: AnimatedElement) => {
     }
 
     const element = ve as any
-    const initialValues = (element.initialValues_ ||= { ...ve.latestValues })
+    const initialValues =
+        element.initialValues_ ||
+        (element.initialValues_ = { ...ve.latestValues })
 
     return {
         mount: () => {
             parent = getVariantParent(ve)
-            parent && (parent.variantChildren_ ||= new Set()).add(ve)
+            parent &&
+                (
+                    parent.variantChildren_ ||
+                    (parent.variantChildren_ = new Set())
+                ).add(ve)
             update()
             /**
              * Mounted again after an unmount (a Suspense boundary that

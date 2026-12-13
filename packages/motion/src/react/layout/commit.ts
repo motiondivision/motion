@@ -286,7 +286,7 @@ const snapVelocity = (node: Node, rates: Map<LayoutClock, number>) => {
     const dh = kicked
         ? node.kg_!.velocity!(Math.max(0, clock.current_ - clock.delay_))
         : 0
-    const v = (node.vel_ ||= [0, 0, 0, 0])
+    const v = node.vel_ || (node.vel_ = [0, 0, 0, 0])
     for (let i = 0; i < 2; i++) {
         const f = from[axes[i]]
         const t = to[axes[i]]
@@ -532,7 +532,7 @@ const takesVelocity = (t: any) => {
  */
 const kickFrom = (node: Node, source: Node, rel: boolean) => {
     const v = source.velRel_ === rel ? source.vel_ : undefined
-    const kv = (node.kv_ ||= [0, 0, 0, 0])
+    const kv = node.kv_ || (node.kv_ = [0, 0, 0, 0])
     let moving = false
     for (let i = 0; i < 4; i++) {
         kv[i] = v ? v[i] : 0
@@ -805,7 +805,8 @@ const commit = () => {
     }
     const measured = after.concat(kids)
     for (const node of measured) {
-        if (node.measuredAt_) copyBox((node.old_ ||= createBox()), node.layout_)
+        if (node.measuredAt_)
+            copyBox(node.old_ || (node.old_ = createBox()), node.layout_)
         else node.old_ = undefined
         node.measuredAt_ = flush
     }
@@ -960,7 +961,7 @@ const commit = () => {
             const path = t?.path
             if (path) {
                 node.path_ = path(centreOf(start), centreOf(end))
-                node.point_ ||= { x: 0, y: 0 }
+                node.point_ || (node.point_ = { x: 0, y: 0 })
             }
             /**
              * A spring interrupting a moving node starts with its velocity,
@@ -993,7 +994,7 @@ const commit = () => {
                 })
                 node.kt_ = track
                 node.h_ = 0
-                node.kick_ ||= kickOf(node)
+                node.kick_ || (node.kick_ = kickOf(node))
             }
             batch.push(node)
         } else {

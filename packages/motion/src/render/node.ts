@@ -199,7 +199,7 @@ export const createNode = (
  * The style of the node's element.
  */
 export const styleOf = (node: RenderNode): any =>
-    (node.style_ ||= node.element_.style)
+    node.style_ || (node.style_ = node.element_.style)
 
 /**
  * Empties a node's dirty keys. Popping keeps the array's storage, which

@@ -87,7 +87,7 @@ export class Timeline extends AnimateGroup {
     }
 
     entries_() {
-        return (this.items_ ||= [{ item_: this.src_ }])
+        return this.items_ || (this.items_ = [{ item_: this.src_ }])
     }
 
     edit_(edit: VoidFunction) {
@@ -110,7 +110,7 @@ export class Timeline extends AnimateGroup {
     build_() {
         this.dirty_ = false
         if (this.stopped_ || this.parent_) return
-        accelerator.start_ ||= startAccelerated
+        accelerator.start_ || (accelerator.start_ = startAccelerated)
         this.quiet_ = true
         flushKeyframeResolvers()
         const isFirst = !this.built_ && !this.src_

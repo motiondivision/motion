@@ -428,7 +428,7 @@ export const commitNodes = (
             const path = getValueTransition(transition, "layout")?.path
             if (path) {
                 node.path_ = path(centreOf(start), centreOf(end))
-                node.point_ ||= { x: 0, y: 0 }
+                node.point_ || (node.point_ = { x: 0, y: 0 })
             }
             let clock = clocks.get(transition)
             if (!clock)
