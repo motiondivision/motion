@@ -288,7 +288,17 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
             !isLate &&
             (props.initial === false || props.initial === props.animate)
         ) {
-            shouldAnimate = false
+            /**
+             * Made after mounting (features loaded late), it animates
+             * from what it rendered to an `animate` that changed since.
+             */
+            const target = states.animate.prevValues_
+            shouldAnimate =
+                shouldAnimate &&
+                !!(ve as any).late_ &&
+                Object.keys(target).some(
+                    (key) => target[key] !== ve.latestValues[key]
+                )
         }
         state.isInitial_ = false
         if (!shouldAnimate) return Promise.resolve()

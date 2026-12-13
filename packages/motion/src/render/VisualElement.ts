@@ -369,11 +369,15 @@ export class VisualElement<Instance = any> {
 
     renderFrame_() {
         if (this.current && this.node_.dirty_.size) this.flush()
-        // A write outside the frame loop leaves onUpdate to the next frame.
-        if (this.updated_ && frameData.isProcessing) {
-            this.updated_ = false
-            this.notify("Update", this.latestValues)
-            this.getProps().onUpdate?.(this.latestValues)
+        if (this.updated_) {
+            if (frameData.isProcessing) {
+                this.updated_ = false
+                this.notify("Update", this.latestValues)
+                this.getProps().onUpdate?.(this.latestValues)
+            } else {
+                // A write outside the frame loop leaves them to the next frame.
+                frame.render(this.node_.render_)
+            }
         }
         this.notify("Render")
     }

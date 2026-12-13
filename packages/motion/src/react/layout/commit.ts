@@ -5,6 +5,7 @@ import {
 import type { KeyframeGenerator } from "../../animation/types"
 import { spring } from "../../generators/spring"
 import { frame, frameData } from "../../frame"
+import { time } from "../../frame/time"
 import { elementDragControls } from "../../gestures/drag/controls"
 import { grantLayers, releaseLayer } from "../../layout/budget"
 import { addTrack, createClock, endFade } from "../../layout/clock"
@@ -283,6 +284,8 @@ export const keepSnapshot = (node: Node) => {
     }
 }
 
+let commitAt = 0
+
 /**
  * Measures and animates the nodes of the current flush once React's commit
  * (and every effect it runs) is over.
@@ -290,6 +293,8 @@ export const keepSnapshot = (node: Node) => {
 export const scheduleCommit = () => {
     if (!scheduled) {
         scheduled = true
+        // The clock now, held for the commit's effects (see commit()).
+        commitAt = time.now()
         /**
          * After the microtasks queued in the same commit, which may still
          * write layout (`popLayout` corrects popped elements' offsets).
@@ -920,11 +925,17 @@ const commit = () => {
     for (const node of removed) disposeLayoutNode(node)
     /**
      * The projections are written now, so the frame that shows React's
-     * changes shows them too.
+     * changes shows them too. Animations started by the commit's effects
+     * render at the time they started (the clock read when it was
+     * scheduled, which they read too).
      */
     if (!frameData.isProcessing) {
+        frameData.timestamp = commitAt
+        frameData.isProcessing = true
+        frame.update.process(frameData)
         frame.preRender.process(frameData)
         frame.render.process(frameData)
+        frameData.isProcessing = false
     }
     /**
      * An exiting node is done once it no longer shows: at once, or when
