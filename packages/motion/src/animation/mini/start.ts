@@ -19,7 +19,7 @@ const running = /* @__PURE__ */ new WeakMap<
  * grow/shrink, scale, aspect ratio, column count and grid lines.
  */
 const unitless =
-    /^(--|op|or|z|fontW|lin|flex($|G|S)|scale|fillO|strokeO|stopO|floodO|asp|columnC|grid[RC]|wido)/
+    /^(--|op|or|z|fontW|lin|flex(?!B)|scale|\w+Op|asp|columnC|grid[RC]|wido)/
 
 /**
  * WAAPI-ready keyframes for one value: numbers get `px` where the property
