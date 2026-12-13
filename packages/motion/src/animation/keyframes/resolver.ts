@@ -114,10 +114,12 @@ const measure = (element: HTMLElement, name: string, v: any): number => {
 
 /**
  * Whether positional keyframes are in different units (or in ones only the
- * browser can convert, such as calc() or "auto"). 0 fits any unit.
+ * browser can convert, such as calc() or "auto"). 0 and "none" fit any unit.
  */
 const hasMixedUnits = (k: any[]) => {
-    const units = new Set(k.filter((v) => !isZero(v)).map(unitOf))
+    const units = new Set(
+        k.filter((v) => !isZero(v) && v !== "none").map(unitOf)
+    )
     return units.size > 1 || units.has(undefined)
 }
 
@@ -172,6 +174,7 @@ const finish = (request: KeyframeRequest) => {
             if (typeof v === "number" || complex.test(v)) template = v
         }
     }
+    if (template === undefined && k.includes(0)) template = 0
 
     let finalKeyframe = request.final_
 
