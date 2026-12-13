@@ -83,8 +83,9 @@ export class MotionValue<V = any> {
     /** Subscribers per event, created on demand. */
     events?: { [K in MotionValueEvent]?: SubscriptionManager }
 
-    updatedAt_!: number
-    prevUpdatedAt_?: number
+    updatedAt_ = NaN
+    /** NaN without a previous frame (new or jumped value). */
+    prevUpdatedAt_ = NaN
     prevFrameValue_?: V
     passiveEffect_?: PassiveEffect<V>
     stopPassiveEffect_?: VoidFunction
@@ -204,7 +205,7 @@ export class MotionValue<V = any> {
     jump(v: V, endAnimation = true) {
         endAnimation ? this.stop() : this.stopPassiveEffect_?.()
         this.update_(v)
-        this.prevUpdatedAt_ = undefined
+        this.prevUpdatedAt_ = NaN
     }
 
     /**
@@ -213,7 +214,7 @@ export class MotionValue<V = any> {
      */
     getVelocity(): number {
         const delta = Math.min(
-            this.updatedAt_ - this.prevUpdatedAt_!,
+            this.updatedAt_ - this.prevUpdatedAt_,
             MAX_VELOCITY_DELTA
         )
         // No previous frame (new or jumped value): delta is NaN.

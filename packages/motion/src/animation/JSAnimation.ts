@@ -3,7 +3,7 @@ import { frame } from "../frame/index"
 import { time } from "../frame/time"
 import type { FrameData } from "../frame/types"
 import { inertia } from "../generators/inertia"
-import { keyframes as tween } from "../generators/keyframes"
+import { blend, keyframes as tween, type Blend } from "../generators/keyframes"
 import { spring } from "../generators/spring"
 import { calcGeneratorDuration } from "../generators/utils"
 import { interpolate } from "../mix/interpolate"
@@ -20,6 +20,7 @@ import {
     type Finishable,
 } from "./controls/finished"
 import { reportStart } from "./controls/inspect"
+import type { MotionValue } from "../value/index"
 import type {
     AnimationGeneratorType,
     AnimationPlaybackControlsWithThen,
@@ -46,31 +47,31 @@ const generators: { [type: string]: GeneratorFactory } = {
 export const getGenerator = (type?: AnimationGeneratorType): GeneratorFactory =>
     typeof type === "function" ? type : generators[type as string] || tween
 
-type Tick = (timestamp: number) => void
-
 /**
  * Animations on the frame loop tick from one update callback, in the
  * order they started.
  */
-const ticking = /* @__PURE__ */ new Set<Tick>()
+const ticking = /* @__PURE__ */ new Set<JSAnimation>()
 
 /**
  * Started while the update step runs: they tick from its next run, by
  * the id of the run they were started in.
  */
-const waiting = /* @__PURE__ */ new Map<Tick, number>()
+const waiting = /* @__PURE__ */ new Map<JSAnimation, number>()
 
 const tickAll = ({ timestamp }: FrameData) => {
-    const run = frame.update.run_!
-    waiting.forEach((started, tick) => {
-        if (started < run) {
-            ticking.add(tick)
-            waiting.delete(tick)
-        }
-    })
-    for (const tick of ticking) {
+    if (waiting.size) {
+        const run = frame.update.run_!
+        waiting.forEach((started, animation) => {
+            if (started < run) {
+                ticking.add(animation)
+                waiting.delete(animation)
+            }
+        })
+    }
+    for (const animation of ticking) {
         try {
-            tick(timestamp)
+            animation.tick_(timestamp)
         } catch (error) {
             // Report without stopping the other animations.
             queueMicrotask(() => {
@@ -83,19 +84,31 @@ const tickAll = ({ timestamp }: FrameData) => {
 /**
  * Runs an animation on the frame loop's update step.
  */
-const frameloopDriver: Driver = (update) => ({
+const frameloopDriver = (animation: JSAnimation): ReturnType<Driver> => ({
     start: () => {
         const run = frame.update.run_
-        run ? waiting.set(update, run) : ticking.add(update)
+        run ? waiting.set(animation, run) : ticking.add(animation)
         frame.update(tickAll, true)
     },
     stop: () => {
-        ticking.delete(update)
-        waiting.delete(update)
+        ticking.delete(animation)
+        waiting.delete(animation)
         ticking.size || waiting.size || frame.update.cancel(tickAll)
     },
     now: time.now,
 })
+
+/**
+ * Sets the value an animation drives, if it changed (a value held in a
+ * delay isn't set again every frame).
+ */
+export const setValue = (value: MotionValue | undefined, v: any) =>
+    value && v !== value.current && value.set(v)
+
+/**
+ * The state frame-loop ticks of blended tweens return (nothing reads it).
+ */
+const tickState: AnimationState<any> = { done: false, value: 0 }
 
 /**
  * When an animation's first frame comes later than this (ms) after it was
@@ -108,7 +121,7 @@ const maxStartDelay = 40
  * `time` counts from the start of the animation, delay included.
  */
 export class JSAnimation<T = any>
-    implements AnimationPlaybackControlsWithThen, Finishable
+    implements AnimationPlaybackControlsWithThen, Finishable, Blend
 {
     state: AnimationPlayState = "idle"
     startTime: number | null = null
@@ -134,6 +147,12 @@ export class JSAnimation<T = any>
     repeatType_?: string
     repeatDelay_!: number
     onUpdate_?: (v: any) => void
+    value_?: MotionValue
+    /** Copied from a two-keyframe tween, which ticks blend directly. */
+    ease_?: (p: number) => number
+    mix_?: (p: number) => any
+    from_?: any
+    to_?: any
 
     driver_?: ReturnType<Driver>
     /** Time held while paused or before playing, in ms */
@@ -144,7 +163,7 @@ export class JSAnimation<T = any>
     snap_?: boolean
     stopped_?: boolean
     /** The timestamp of the last frame the driver rendered */
-    tickAt_?: number
+    tickAt_ = 0
 
     constructor(options: ValueAnimationOptions<T>) {
         this.options_ = options
@@ -169,6 +188,7 @@ export class JSAnimation<T = any>
         this.repeatType_ = repeatType
         this.repeatDelay_ = repeatDelay
         this.onUpdate_ = this.options_.onUpdate
+        this.value_ = this.options_.value_
         const factory = getGenerator(type)
         let values: any[] = keyframes
         this.mapOutput_ = undefined
@@ -200,6 +220,12 @@ export class JSAnimation<T = any>
                       velocity: -velocity,
                   })
                 : undefined
+
+        const { ease_, mix_, from_, to_ } = generator as Blend
+        this.ease_ = ease_
+        this.mix_ = mix_
+        this.from_ = from_
+        this.to_ = to_
 
         const duration = (this.duration_ =
             generator.calculatedDuration ?? calcGeneratorDuration(generator))
@@ -279,18 +305,30 @@ export class JSAnimation<T = any>
             elapsed = local
         }
 
-        const state = generator.next(elapsed)
+        let state: AnimationState<any>
+        let value: any
+        if (this.ease_ && generator === this.generator_) {
+            // The animation's own copy: no generator to look up.
+            value = blend(this, elapsed / duration)
+            state = sample ? generator.next(elapsed) : tickState
+        } else {
+            state = generator.next(elapsed)
+            value = this.mapOutput_ ? this.mapOutput_(state.value) : state.value
+        }
         const done =
             speed < 0
                 ? active <= 0
                 : total < Infinity
                 ? active >= total
                 : state.done
-        let value = this.mapOutput_ ? this.mapOutput_(state.value) : state.value
         if (done && speed >= 0 && this.final_ !== undefined) value = this.final_
-        state.value = value
-        state.done = done
+        // tickState is never read: writing it would only cost.
+        if (state !== tickState) {
+            state.value = value
+            state.done = done
+        }
 
+        setValue(this.value_, value)
         onUpdate?.(value)
         if (done && !sample) this.finish_()
         return state
@@ -379,9 +417,9 @@ export class JSAnimation<T = any>
         let driver = this.driver_
         const isNew = !driver
         if (isNew) {
-            driver = this.driver_ = (options.driver || frameloopDriver)(
-                (timestamp) => this.tick_(timestamp)
-            )
+            driver = this.driver_ = options.driver
+                ? options.driver((timestamp) => this.tick_(timestamp))
+                : frameloopDriver(this)
         }
         const now = driver!.now()
 

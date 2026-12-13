@@ -30,6 +30,8 @@ export interface RenderNode {
 
     /** The element or object written to. */
     element_: any
+    /** The element's style, kept to skip the DOM getter each frame. */
+    style_?: CSSStyleDeclaration
     write_: Writer
     /** The visual element that owns this node. */
     owner_?: any
@@ -37,8 +39,13 @@ export interface RenderNode {
     writable_: Set<string>
     /** Keys changed since the last write, each once. */
     dirty_: string[]
-    /** Last values of keys that are no longer bound (light nodes). */
+    /**
+     * The latest values of a light node: of bound keys, and the last
+     * values of keys no longer bound.
+     */
     statics_: Record<string, any>
+    /** Whether some bound keys aren't written. */
+    hidden_?: boolean
     /** Marks `key` changed and schedules a render. */
     mark_(key: string): void
     /** The current value of `key`, read at render time. */
@@ -94,6 +101,27 @@ const renderNodes = () => {
     while (list.length) list.pop()
 }
 
+/**
+ * Marks `key` of `node` changed and queues the node for the render step.
+ */
+const markKey = (node: RenderNode, key: string) => {
+    const dirty = node.dirty_
+    dirty.includes(key) || dirty.push(key)
+    if (!node.queued_) {
+        node.queued_ = true
+        node.queuedIn_ = frame.render.run_
+        queue.push(node)
+        frame.render(renderNodes)
+    }
+}
+
+/**
+ * Whether some bound keys aren't written (bound with `node.set` alone).
+ */
+export const syncHidden = (node: RenderNode) => {
+    node.hidden_ = node.values.size !== node.writable_.size
+}
+
 export const createNode = (
     element: any,
     write: Writer,
@@ -102,8 +130,11 @@ export const createNode = (
     const values = new Map<string, MotionValue>()
     const unbinds = new Map<string, VoidFunction>()
     const writable = new Set<string>()
-    const dirty: string[] = []
-    const statics: Record<string, any> = {}
+    /**
+     * The latest value of every key a light node knows: bound values as
+     * they change, and the last values of keys no longer bound.
+     */
+    const latest: Record<string, any> = {}
 
     const node: RenderNode = {
         values,
@@ -111,41 +142,36 @@ export const createNode = (
         write_: write,
         owner_: owner,
         writable_: writable,
-        dirty_: dirty,
-        statics_: statics,
+        dirty_: [],
+        statics_: latest,
+        hidden_: false,
         queued_: false,
         queuedIn_: 0,
-        mark_: (key) => {
-            dirty.includes(key) || dirty.push(key)
-            if (!node.queued_) {
-                node.queued_ = true
-                node.queuedIn_ = frame.render.run_
-                queue.push(node)
-                frame.render(renderNodes)
-            }
-        },
-        get_: (key) => {
-            if (owner) return owner.latestValues[key]
-            const value = values.get(key)
-            return value ? value.get() : statics[key]
-        },
+        mark_: (key) => markKey(node, key),
+        get_: (key) => (owner ? owner.latestValues[key] : latest[key]),
         unbinds_: unbinds,
         render_: () => (owner ? owner.renderFrame_() : write(node)),
         set: (key, value) => {
             unbinds.get(key)?.()
             values.set(key, value)
-            const mark = () => node.mark_(key)
+            latest[key] = value.get()
             /**
              * A visual element marks its values itself, from the one
              * listener that also keeps its latest values.
              */
-            const offChange = owner ? undefined : value.on("change", mark)
+            const offChange = owner
+                ? undefined
+                : value.on("change", (v) => {
+                      latest[key] = v
+                      markKey(node, key)
+                  })
             /**
              * An identity transform is written as "none" only once no
              * transform value animates, so render again when one ends.
              */
             const offComplete =
-                isTransformKey(key) && value.on("animationComplete", mark)
+                isTransformKey(key) &&
+                value.on("animationComplete", () => markKey(node, key))
             const unbind = () => {
                 if (unbinds.get(key) === unbind) {
                     offChange?.()
@@ -153,19 +179,27 @@ export const createNode = (
                     unbinds.delete(key)
                     values.delete(key)
                     writable.delete(key)
-                    const i = dirty.indexOf(key)
-                    i < 0 || dirty.splice(i, 1)
-                    statics[key] = value.get()
+                    syncHidden(node)
+                    const i = node.dirty_.indexOf(key)
+                    i < 0 || node.dirty_.splice(i, 1)
+                    latest[key] = value.get()
                 }
             }
             unbinds.set(key, unbind)
             writable.delete(key)
+            syncHidden(node)
             return unbind
         },
     }
 
     return node
 }
+
+/**
+ * The style of the node's element.
+ */
+export const styleOf = (node: RenderNode): any =>
+    (node.style_ ||= node.element_.style)
 
 /**
  * Empties a node's dirty keys. Popping keeps the array's storage, which
@@ -181,7 +215,7 @@ export const clearDirty = (node: RenderNode) => {
  * `node.set` alone.
  */
 export const isWritable = (node: RenderNode, key: string) =>
-    node.writable_.has(key) || !node.values.has(key)
+    !node.hidden_ || node.writable_.has(key) || !node.values.has(key)
 
 /**
  * The value of `key` if the node writes it.

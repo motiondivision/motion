@@ -15,7 +15,7 @@ import {
 import { keyframes as tween } from "../../../generators/keyframes"
 import { spring } from "../../../generators/spring"
 import { noop } from "../../../utils/noop"
-import { getGenerator, JSAnimation } from "../../JSAnimation"
+import { getGenerator, JSAnimation, setValue } from "../../JSAnimation"
 import type { Driver, ValueAnimationOptions } from "../../types"
 
 /**
@@ -175,14 +175,16 @@ export class Track extends JSAnimation {
         comp: Compositor,
         sync?: unknown
     ) {
-        const { onUpdate } = options
+        const { onUpdate, value_ } = options
         let self: Track
         super({
             ...options,
             driver: idleDriver,
+            value_: undefined,
             onUpdate: (v: any) => {
                 if (!self.sampling_) {
                     self.comp_.own_.add(self.key_)
+                    setValue(value_, v)
                     onUpdate?.(v)
                 }
             },

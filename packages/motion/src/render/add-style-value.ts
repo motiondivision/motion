@@ -1,5 +1,5 @@
 import type { MotionValue } from "../value"
-import type { RenderNode } from "./node"
+import { syncHidden, type RenderNode } from "./node"
 
 /**
  * Binds `value` to the element's `key` through its render node: the node
@@ -15,5 +15,6 @@ export const addStyleValue = (
 ): VoidFunction => {
     const unbind = node.set(key, value)
     node.writable_.add(key)
+    syncHidden(node)
     return unbind
 }

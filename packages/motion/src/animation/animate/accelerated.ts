@@ -93,6 +93,7 @@ class AcceleratedAnimation extends WaapiAnimation {
                     ...options_,
                     autoplay: false,
                     onUpdate: undefined,
+                    value_: undefined,
                     onComplete: undefined,
                 }).sample(Math.max(0, t - 10)).value
                 typeof v === "number" && typeof prev === "number"

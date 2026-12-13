@@ -1,4 +1,5 @@
 import { frame } from "../../frame/index"
+import { getDefaultUnit } from "../../render/build/units"
 import { transformProps } from "../../render/transform-props"
 import { invariant } from "../../utils/errors"
 import { isHTMLElement } from "../../utils/is-html-element"
@@ -191,9 +192,20 @@ const finish = (request: KeyframeRequest) => {
         const type = findDimensionValueType(
             k.find((v) => typeof v === "string" && findDimensionValueType(v))
         )
+        /**
+         * px keyframes of a value that is px by default animate as numbers
+         * when another keyframe is a number: `width: 200` from "8px".
+         */
+        const toNumbers =
+            type === px &&
+            getDefaultUnit(name_) === "px" &&
+            k.some((v) => typeof v === "number") &&
+            k.every((v) => typeof v === "number" || px.test(v))
         for (let i = 0; i < k.length; i++) {
             const v = k[i]
-            if (
+            if (toNumbers) {
+                k[i] = parseFloat(v)
+            } else if (
                 v == null ||
                 v === "" ||
                 v === "none" ||

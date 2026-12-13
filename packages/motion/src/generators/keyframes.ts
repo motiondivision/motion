@@ -7,7 +7,30 @@ import type {
 import { easingDefinitionToFunction } from "../easing/map"
 import { easeInOut } from "../easing/named"
 import { isEasingArray } from "../easing/utils"
+import { MotionGlobalConfig } from "../config"
+import { getMixer } from "../mix/index"
 import { interpolate } from "../mix/interpolate"
+import { clamp } from "../utils/clamp"
+import { mixNumber } from "../utils/mix-number"
+
+/**
+ * What a tween between two keyframes needs to blend them: their easing,
+ * and their mixer (or, for numbers, the numbers).
+ */
+export interface Blend {
+    ease_?: (p: number) => number
+    mix_?: (p: number) => any
+    from_?: any
+    to_?: any
+}
+
+/**
+ * The value of a two-keyframe tween at progress `p` (0-1).
+ */
+export const blend = (b: Blend, p: number) => {
+    p = b.ease_!(p)
+    return b.mix_ ? b.mix_(p) : mixNumber(b.from_, b.to_, p)
+}
 
 /**
  * A tween through any number of keyframes over `duration` ms, with one
@@ -28,21 +51,9 @@ export function keyframes<T extends AnyResolvedKeyframe>({
         isEasingArray(ease) ? ease : values.slice(1).map(() => ease)
     ).map((e) => easingDefinitionToFunction(e as Easing))
 
-    const offsets = times || values.map((_, i) => i / last)
     const state = { done: false, value: values[0] }
-    const sample = interpolate(
-        offsets.map((offset) => offset * duration),
-        values,
-        {
-            ease: easings,
-            /**
-             * Numbers always blend numerically.
-             */
-            mixer: typeof values[0] === "number" ? undefined : (mixer as any),
-        }
-    )
-
-    return {
+    const custom = typeof values[0] === "number" ? undefined : mixer
+    const generator: KeyframeGenerator<T> & Blend = {
         calculatedDuration: duration,
         next: (t) => {
             state.value = sample(t)
@@ -51,4 +62,35 @@ export function keyframes<T extends AnyResolvedKeyframe>({
         },
         toString: () => "",
     }
+    let sample: (t: number) => any
+
+    /**
+     * Two keyframes with the default mixer blend without a lookup, and
+     * animations ticking them copy what `blend()` needs.
+     */
+    if (
+        last === 1 &&
+        !times &&
+        duration > 0 &&
+        !(custom || MotionGlobalConfig.mix)
+    ) {
+        const [from, to] = values as any[]
+        generator.ease_ = easings[0]
+        generator.from_ = from
+        generator.to_ = to
+        if (typeof from !== "number") generator.mix_ = getMixer(from)(from, to)
+        sample = (t) => blend(generator, clamp(0, 1, t / duration))
+    } else {
+        const offsets = times || values.map((_, i) => i / last)
+        sample = interpolate(
+            offsets.map((offset) => offset * duration),
+            values,
+            /**
+             * Numbers always blend numerically.
+             */
+            { ease: easings, mixer: custom as any }
+        )
+    }
+
+    return generator
 }

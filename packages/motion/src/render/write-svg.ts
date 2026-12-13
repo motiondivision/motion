@@ -1,6 +1,6 @@
 import { formatValue } from "./build/units"
 import { toAttributeName } from "./build/svg"
-import { clearDirty, isWritable, readWritable, Writer } from "./node"
+import { clearDirty, isWritable, readWritable, styleOf, Writer } from "./node"
 import { setAttr } from "./write-attr"
 import { groupOf, setStyle, writeGroups } from "./write-style"
 
@@ -29,7 +29,7 @@ const isGeometryKey = (key: string) => /^(c[xy]|r[xy]?)$/.test(key)
  */
 export const writeSVG: Writer = (node) => {
     const element = node.element_
-    const { style } = element
+    const style = styleOf(node)
     let groups = 0
     let draw: unknown
 

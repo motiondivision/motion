@@ -49,16 +49,27 @@ export function interpolate<T>(
         mixers.push(easing && easing !== noop ? (p) => blend(easing(p)) : blend)
     }
 
+    const min = input[0]
+    const max = input[length - 1]
+    const first = mixers[0]
+
     return (v) => {
-        if (isClamped) v = clamp(input[0], input[length - 1], v)
+        if (isClamped) v = clamp(min, max, v)
         let i = 0
-        while (i < length - 2 && v >= input[i + 1]) i++
-        const from = input[i]
-        const range = input[i + 1] - from
+        let from = min
+        let range = max - min
+        let mix = first
+        // One segment needs no lookup (nor reads of the arrays).
+        if (length > 2) {
+            while (i < length - 2 && v >= input[i + 1]) i++
+            from = input[i]
+            range = input[i + 1] - from
+            mix = mixers[i]
+        }
         /**
          * A zero-width segment is a step at its input value.
          */
-        return mixers[i](range ? (v - from) / range : v >= from ? 1 : 0)
+        return mix(range ? (v - from) / range : v >= from ? 1 : 0)
     }
 }
 

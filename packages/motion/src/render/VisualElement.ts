@@ -124,6 +124,7 @@ export class VisualElement<Instance = any> {
     mount(instance: Instance) {
         const node = this.node_
         this.current = node.element_ = instance
+        node.style_ = undefined
         visualElementStore.set(instance, this)
         this.values.forEach((value, key) => this.bindValue_(key, value))
         this.parent?.children.add(this)

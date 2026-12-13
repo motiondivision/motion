@@ -197,6 +197,8 @@ export interface ValueAnimationOptions<V = any> extends ValueTransition {
     isHandoff?: boolean
     allowFlatten?: boolean
     onUpdate?: (latest: V) => void
+    /** The motion value each frame sets, before `onUpdate`. */
+    value_?: any
 }
 
 export interface AnimationOptions extends Transition {

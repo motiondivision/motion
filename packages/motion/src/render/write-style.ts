@@ -6,6 +6,7 @@ import {
     isWritable,
     readWritable,
     RenderNode,
+    styleOf,
     Writer,
 } from "./node"
 import { transformPropOrder } from "./transform-props"
@@ -90,7 +91,7 @@ export const groupOf = (key: string) =>
  */
 export const writeGroups = (node: RenderNode, groups: number) => {
     const element = node.element_
-    const { style } = element
+    const style = styleOf(node)
     const get = (key: string) => readWritable(node, key)
 
     if (groups & 1) {
@@ -129,7 +130,7 @@ export const writeGroups = (node: RenderNode, groups: number) => {
  * default unit.
  */
 export const writeStyle: Writer = (node) => {
-    const { style } = node.element_
+    const style = styleOf(node)
     let groups = 0
     for (const key of node.dirty_) {
         if (!isWritable(node, key)) continue
