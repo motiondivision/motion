@@ -54,3 +54,19 @@ test("follows the page from JS when the target is in a nested scroller", () => {
     expect(created).toEqual([])
     stop()
 })
+
+test.each([
+    ["hidden", false],
+    ["clip", true],
+    ["visible", true],
+])(
+    "an ancestor with overflow %s on the page: ViewTimeline %s",
+    (overflow, used) => {
+        const box = document.body.appendChild(document.createElement("div"))
+        box.style.overflow = overflow
+        const target = box.appendChild(document.createElement("div"))
+        const { timeline, stop } = attach(target)
+        expect(timeline !== undefined).toBe(used)
+        stop()
+    }
+)

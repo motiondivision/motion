@@ -46,18 +46,26 @@ export const elementDragControls = /* @__PURE__ */ new WeakMap<
 >()
 
 /**
- * Constraint measures of every draggable, batched into one read step:
- * every transform reset, then every read, then every restore, so the
- * browser lays out once rather than once per element.
+ * Draggables whose constraints are measured in the next read step, all in
+ * one batch: every transform reset, then every read, then every restore,
+ * so the browser lays out once rather than once per element.
  */
-type MeasureJob = () => () => VoidFunction
-const measureJobs = /* @__PURE__ */ new Set<MeasureJob>()
+const measureJobs = /* @__PURE__ */ new Map<any, VoidFunction>()
+let batching: boolean | undefined
 const measureAll = () => {
-    const jobs = [...measureJobs]
+    const transforms: string[] = []
+    measureJobs.forEach((_, element) => {
+        transforms.push(element.style.transform)
+        element.style.transform = "none"
+    })
+    batching = true
+    measureJobs.forEach((job) => job())
+    batching = false
+    let i = 0
+    measureJobs.forEach((_, element) => {
+        element.style.transform = transforms[i++]
+    })
     measureJobs.clear()
-    jobs.map((reset) => reset())
-        .map((read) => read())
-        .forEach((apply) => apply())
 }
 
 interface Range {
@@ -167,9 +175,9 @@ export const createDragControls = (
     const measureUntransformed = () => {
         const { style } = visualElement.current as HTMLElement
         const transform = style.transform
-        style.transform = "none"
+        batching || (style.transform = "none")
         const box = visualElement.measureViewportBox()
-        style.transform = transform
+        batching || (style.transform = transform)
         return box
     }
 
@@ -179,7 +187,7 @@ export const createDragControls = (
         return target?.getBoundingClientRect && target
     }
 
-    const resolveConstraints = (outer?: DOMRect, inner?: Box) => {
+    const resolveConstraints = () => {
         const { dragConstraints: c, onMeasureDragConstraints } = getProps()
         const target: any = getConstraintsElement()
         let box: DragBox | void = (target || c) as DragBox
@@ -187,14 +195,14 @@ export const createDragControls = (
             return (constraints = false)
         }
         if (target) {
-            const o = outer || target.getBoundingClientRect()
+            const outer = target.getBoundingClientRect()
             // The element's layout box
-            const i = inner || measureUntransformed()
+            const inner = measureUntransformed()
             const relative = {} as any
             axes.forEach((axis) => {
                 const [start, end] = edges[axis]
-                let min = o[start] - i[axis].min
-                let max = o[end] - i[axis].max
+                let min = outer[start] - inner[axis].min
+                let max = outer[end] - inner[axis].max
                 if (min > max) [min, max] = [max, min]
                 relative[start] = min
                 relative[end] = max
@@ -496,10 +504,10 @@ export const createDragControls = (
              * Element constraints follow size changes, keeping the
              * element's relative position within them.
              */
-            const onResize = (outer?: DOMRect, inner?: Box) => {
+            const onResize = () => {
                 if (controls.isDragging) return
                 const prev = constraints
-                resolveConstraints(outer, inner)
+                resolveConstraints()
                 prev &&
                     constraints &&
                     axes.forEach((axis) => {
@@ -529,24 +537,15 @@ export const createDragControls = (
              * next frame's read step: a constraints ref to an ancestor is
              * only attached after the element's own effects ran.
              */
-            const job: MeasureJob = () => {
-                const target = !controls.isDragging && getConstraintsElement()
-                const { style } = element
-                const transform = style.transform
-                target && (style.transform = "none")
-                return () => {
-                    const outer = target && target.getBoundingClientRect()
-                    const inner = target && visualElement.measureViewportBox()
-                    return () => {
-                        target && (style.transform = transform)
-                        onResize(outer || undefined, inner || undefined)
-                    }
-                }
-            }
-            // Measures in the read step: in this frame's if it is running
+            /**
+             * Element constraints are measured in the read step (this
+             * frame's if it is running), with every other draggable's.
+             */
             const queue = () => {
-                measureJobs.add(job)
-                frame.read(measureAll, false, true)
+                if (getConstraintsElement()) {
+                    measureJobs.set(element, onResize)
+                    frame.read(measureAll, false, true)
+                } else onResize()
             }
             let stopResize: VoidFunction = noop
             const measure = () => {
@@ -574,7 +573,7 @@ export const createDragControls = (
 
             return () => {
                 cancelFrame(measure)
-                measureJobs.delete(job)
+                measureJobs.delete(element)
                 stopLayout()
                 stopResize()
                 stopWindowResize()

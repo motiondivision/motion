@@ -48,12 +48,10 @@ export interface GroupState {
     index_?: Map<any, number>
     indexed_?: any[]
     /**
-     * The tab stop worked out for [values, stop]: [values, stop, the tab
-     * stop, its index in values (-1: it is `stop`)].
+     * [values, stop, the index of the first shown item in values (-1:
+     * `stop` is shown)], from which the tab stop follows.
      */
-    stop_?: [any[], any, any, number]
-    /** The values the tab stops were last all applied for. */
-    appliedFor_?: any[]
+    stop_?: [any[], any, number]
     /** The group is unmounting: its items don't move the tab stop. */
     gone_?: boolean
 }
@@ -165,50 +163,47 @@ export const detectAxis = (g: GroupState): Axis => {
 }
 
 /**
+ * `first` (the index of the first shown item, or -1 for a shown `stop`)
+ * with `item` shown too.
+ */
+const fold = (g: GroupState, first: number, item: ItemState) => {
+    const i = indexOf(g).get(item.value)
+    return i === undefined
+        ? first
+        : item.value === g.stop
+        ? -1
+        : Math.min(first, i)
+}
+
+/**
  * Roving tab order: one item of the group, the last focused or else the
  * first shown, is in the tab order. Items outside `values` keep theirs.
+ * Worked out once for each values and stop, then kept as items mount.
  */
 const stopOf = (g: GroupState) => {
     const { values, stop } = g
-    const cached = g.stop_
-    if (cached && cached[0] === values && cached[1] === stop) return cached[2]
-    const index = indexOf(g)
-    let first = Infinity
-    g.items.forEach((item) => {
-        const i = index.get(item.value)
-        i !== undefined &&
-            (first = item.value === stop ? -1 : Math.min(first, i))
-    })
-    // A shown stop gives -1, which stays the minimum
-    return (g.stop_ = [
-        values,
-        stop,
-        first < 0 ? stop : values[first],
-        first,
-    ])[2]
+    let cached = g.stop_
+    if (!cached || cached[0] !== values || cached[1] !== stop) {
+        let first = Infinity
+        g.items.forEach((item) => (first = fold(g, first, item)))
+        cached = g.stop_ = [values, stop, first]
+    }
+    const first = cached[2]
+    return first < 0 ? stop : values[first < Infinity ? first : 0]
 }
 
 export const tabIndexOf = (g: GroupState, item: ItemState, stop = stopOf(g)) =>
     item.props.tabIndex ??
     (indexOf(g).has(item.value) && item.value !== stop ? -1 : 0)
 
-/**
- * Puts the items in or out of the tab order. With the values they were
- * last all applied for, only `only` and the items of the old and the new
- * tab stop change.
- */
 export const applyStops = (g: GroupState, only?: ItemState) => {
     const stop = stopOf(g)
-    const prev = g.applied
-    const all = g.appliedFor_ !== g.values
+    if (stop !== g.applied) only = undefined
     g.applied = stop
-    g.appliedFor_ = g.values
-    ;(only && !all && stop === prev ? [only] : g.items).forEach((item) => {
-        const { el, value } = item
-        if (all || item === only || value === stop || value === prev) {
-            const tabIndex = tabIndexOf(g, item, stop)
-            el && el.tabIndex !== tabIndex && (el.tabIndex = tabIndex)
-        }
+    ;(only ? [only] : g.items).forEach((item) => {
+        const { el } = item
+        const tabIndex = tabIndexOf(g, item, stop)
+        el && el.tabIndex !== tabIndex && (el.tabIndex = tabIndex)
     })
 }
 
@@ -218,14 +213,7 @@ export const applyStops = (g: GroupState, only?: ItemState) => {
 export const joinGroup = (g: GroupState, item: ItemState) => {
     g.items.add(item)
     const cached = g.stop_
-    const i = indexOf(g).get(item.value)
-    if (cached && i !== undefined && cached[3] >= 0) {
-        const isStop = item.value === g.stop
-        if (isStop || i < cached[3]) {
-            cached[2] = item.value
-            cached[3] = isStop ? -1 : i
-        }
-    }
+    cached && (cached[2] = fold(g, cached[2], item))
     applyStops(g, item)
 }
 
@@ -234,9 +222,11 @@ export const joinGroup = (g: GroupState, item: ItemState) => {
  */
 export const leaveGroup = (g: GroupState, item: ItemState) => {
     g.items.delete(item)
-    if (item.value === g.stop_?.[2]) {
+    if (g.gone_) {
         g.stop_ = undefined
-        g.gone_ || applyStops(g)
+    } else if (item.value === stopOf(g)) {
+        g.stop_ = undefined
+        applyStops(g)
     }
 }
 

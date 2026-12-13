@@ -42,19 +42,20 @@ const viewRange = (offset: any[] = defaultOffset) => {
 
 /**
  * The target's nearest scroll container, the one a ViewTimeline tracks:
- * `undefined` for the page.
+ * `undefined` for the page. (Of the overflow values, only hidden, auto,
+ * scroll and overlay have h, d, t or r.)
  */
 const scrollParent = (target: Element) => {
     let element = target.parentElement
+    const { body } = document
     while (
-        element &&
         !isPage(element) &&
-        element !== document.body &&
-        !/auto|scroll|hidden|overlay/.test(getComputedStyle(element).overflow)
+        element !== body &&
+        !/[hdtr]/.test(getComputedStyle(element!).overflow)
     ) {
-        element = element.parentElement
+        element = element!.parentElement
     }
-    return isPage(element) || element === document.body ? undefined : element
+    return isPage(element) || element === body ? undefined : element
 }
 
 const attachAnimation = (
