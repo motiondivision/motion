@@ -98,18 +98,15 @@ const mount = (instance: MotionInstance) => {
     } else if (element_.style) {
         /**
          * A new element: its values are written after the commit. If it
-         * replaces another, the features (gesture listeners...) move to it.
+         * replaces another, the visual element and its features (gesture
+         * listeners...) are mounted again on it.
          */
-        const ve = ve_!
-        const { current, features } = ve
+        const { current } = ve_!
         if (current !== element_) {
-            if (current) {
-                for (const key in features) features[key].unmount?.()
-                ve.features = {}
-            }
-            ve.mount(element_)
+            current && ve_!.unmount()
+            ve_!.mount(element_)
             instance.wroteStyle_ = 0
-            current && ve.updateFeatures()
+            current && ve_!.updateFeatures()
         }
     } else if (process.env.NODE_ENV !== "production") {
         invariant(
@@ -185,10 +182,8 @@ export const renderer: Renderer = {
         const style = !instance.isSVG_ && instance.style_
         const prev = instance.wroteStyle_
         let rewrite = arrived || !style || !prev
-        if (!rewrite) {
-            for (const key in style) rewrite ||= style[key] !== prev[key]
-            for (const key in prev) rewrite ||= !(key in style)
-        }
+        for (const key in style) rewrite ||= style[key] !== prev[key]
+        for (const key in prev) rewrite ||= style[key] !== prev[key]
         instance.wroteStyle_ = style
         ;(rewrite || ve.node_.dirty_.length) &&
             queueMicrotask(() => {
