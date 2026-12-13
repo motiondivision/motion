@@ -176,20 +176,31 @@ const transformOf = (ve: VisualElement) => {
 }
 
 /**
- * Applies the translate and scale of `ve` (around the box's centre) to
- * `box`: where an element taken over through its `layoutId` was shown.
+ * The translate (px, of a box of `size`) and scale of `ve` on an axis.
  */
-const ownTransform = (box: Box, ve: VisualElement) => {
+const own = (ve: VisualElement, i: number, size: number) => {
     const v: any = ve.latestValues
+    return [
+        px(v[axes[i]] ?? v[i ? "translateY" : "translateX"], size),
+        (v[i ? "scaleY" : "scaleX"] ?? 1) * (v.scale ?? 1),
+    ]
+}
+
+/**
+ * Moves `box` (the layout of an element taken over through its `layoutId`)
+ * to where that element was shown, with its translate and scale (around
+ * its centre), less those the element taking over shows on top.
+ */
+const ownTransform = (box: Box, from: VisualElement, to: VisualElement) => {
     for (let i = 0; i < 2; i++) {
-        const key = axes[i]
-        const axis = box[key]
+        const axis = box[axes[i]]
         const size = length(axis)
-        const s = (v[i ? "scaleY" : "scaleX"] ?? 1) * (v.scale ?? 1)
-        const t = px(v[key] ?? v[i ? "translateY" : "translateX"], size)
-        const c = (axis.min + axis.max) / 2 + t
-        axis.min = c - (size * s) / 2
-        axis.max = c + (size * s) / 2
+        const [t, s] = own(from, i, size)
+        const [tt, ts] = own(to, i, size)
+        const c = (axis.min + axis.max) / 2 + t - tt
+        const half = (size * s) / (ts || 1) / 2
+        axis.min = c - half
+        axis.max = c + half
     }
 }
 
@@ -821,7 +832,7 @@ const commit = () => {
         copyBox(node.from_, box || node.layout_)
         if (shared) {
             mapBox(node.from_, (source as Node).snapShown_, node.shown_)
-            ownTransform(node.from_, source!.ve_)
+            ownTransform(node.from_, source!.ve_, node.ve_)
         }
         /**
          * It moves with a dragged ancestor (without a node) whose layout
