@@ -125,7 +125,19 @@ export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
     const scrolls: ProjectionNode[] = []
     for (const node of nodes) {
         node.measure_ = stamp
-        reset.push(node)
+        /**
+         * Only an element that shows a transform (inline, from a
+         * stylesheet, or its template's) is reset: a write makes the
+         * browser compute styles again at the next read, once per call.
+         */
+        if (
+            hasTransform(node) ||
+            resetTransform(node) !== "none" ||
+            node.ve_.hasOwnProperty("measureViewportBox") ||
+            !/^(none)?$/.test(getComputedStyle(node.element_).transform)
+        ) {
+            reset.push(node)
+        }
         node.scroll_ && scrolls.push(node)
     }
     for (const node of nodes) {
