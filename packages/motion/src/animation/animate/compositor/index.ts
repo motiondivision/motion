@@ -627,7 +627,11 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         leave_: (track: Track) => tracks.delete(track) && schedule(),
         change_: (track: Track, isSeek?: boolean) => {
             if (tracks.has(track)) {
-                if (isSeek) isSeeked = true
+                if (isSeek) {
+                    isSeeked = true
+                    // Ticking already: the next tick shows the seek.
+                    if (isTicking && !animation) return
+                }
                 schedule()
             }
         },
