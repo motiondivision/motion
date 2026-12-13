@@ -49,7 +49,10 @@ export interface FeatureBundle {
  */
 export const anyProp = (keys: string) => {
     const list = keys.split(" ")
-    return (props: any) => list.some((key) => !!props[key])
+    return (props: any) => {
+        for (let i = 0; i < list.length; i++) if (props[list[i]]) return true
+        return false
+    }
 }
 
 /**
