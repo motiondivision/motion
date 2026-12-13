@@ -13,7 +13,16 @@ export const applyGeneratorOptions = ({
     ...options
 }: Partial<ValueAnimationOptions>): Partial<ValueAnimationOptions> => {
     if (typeof type === "function" && supportsLinearEasing()) {
-        const generator = type({ ...options, keyframes: [0, 100] })
+        // Velocity is in the keyframes' units: here, in 0-100 progress.
+        const { keyframes = [], velocity } = options
+        const span =
+            parseFloat(keyframes[keyframes.length - 1]) -
+            parseFloat(keyframes[0])
+        const generator = type({
+            ...options,
+            keyframes: [0, 100],
+            velocity: velocity && span ? (velocity * 100) / span : 0,
+        })
         const duration = getGeneratorDuration(generator)
         options.duration = duration
         options.ease = generateLinearEasing(

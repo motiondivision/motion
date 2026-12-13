@@ -99,6 +99,8 @@ export class JSAnimation<T = any>
     /** Whether `startTime` may move to the first frame */
     snap_?: boolean
     stopped_?: boolean
+    /** The timestamp of the last frame the driver rendered */
+    tickAt_?: number
 
     constructor(options: ValueAnimationOptions<T>) {
         this.options_ = options
@@ -184,6 +186,7 @@ export class JSAnimation<T = any>
         } else if (this.hold_ !== null) {
             t = this.hold_
         } else {
+            this.tickAt_ = timestamp
             if (this.snap_) {
                 this.snap_ = false
                 if (timestamp - this.startTime! > maxStartDelay) {
@@ -347,7 +350,12 @@ export class JSAnimation<T = any>
         if (this.stopped_) return
         this.stopped_ = true
         const t = this.time_()
-        if (this.state !== "finished" && t !== this.current_) {
+        // Stopped in the frame it rendered, it's already where it is.
+        if (
+            this.state !== "finished" &&
+            t !== this.current_ &&
+            this.driver_?.now() !== this.tickAt_
+        ) {
             this.tick_(t, true)
         }
         this.teardown_()

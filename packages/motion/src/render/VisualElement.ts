@@ -1,5 +1,5 @@
 import type { ResolvedValues } from "../animation/types"
-import { cancelFrame, frame } from "../frame"
+import { cancelFrame, frame, frameData } from "../frame"
 import { SubscriptionManager } from "../utils/subscription-manager"
 import { isMotionValue, MotionValue, motionValue } from "../value"
 import { isNumericalString } from "../value-types/find"
@@ -370,9 +370,14 @@ export class VisualElement<Instance = any> {
     renderFrame_() {
         if (this.current && this.node_.dirty_.size) this.flush()
         if (this.updated_) {
-            this.updated_ = false
-            this.notify("Update", this.latestValues)
-            this.getProps().onUpdate?.(this.latestValues)
+            if (frameData.isProcessing) {
+                this.updated_ = false
+                this.notify("Update", this.latestValues)
+                this.getProps().onUpdate?.(this.latestValues)
+            } else {
+                // A write outside the frame loop leaves them to the next frame.
+                frame.render(this.node_.render_)
+            }
         }
         this.notify("Render")
     }

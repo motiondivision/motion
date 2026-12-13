@@ -127,7 +127,17 @@ export const animateMotionValue =
                 instantAnimations)
         ) {
             if (skipAnimations || instantAnimations) options.delay = 0
-            return createAnimation(options, [last])
+            const animation = createAnimation(options, [last])
+            /**
+             * A known value changes before the next frame, so its
+             * completion is heard there, unless it's replaced first.
+             */
+            options.delay ||
+                value.get() === undefined ||
+                queueMicrotask(
+                    () => animation.state === "running" && animation.complete()
+                )
+            return animation
         }
 
         let animation: AnimationPlaybackControls | undefined

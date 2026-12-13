@@ -135,6 +135,8 @@ const createFollow =
                         stop: end,
                         cancel: end,
                         finished,
+                        then: (resolve: any, reject: any) =>
+                            finished.then(resolve, reject),
                     } as unknown as AnimationPlaybackControls
                 })
             }

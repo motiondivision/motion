@@ -148,6 +148,7 @@ export const renderer: Renderer = {
          * rendered them, so all are written.
          */
         if (instance.mounted_) {
+            ;(ve as any).late_ = true
             update(instance)
             ve.values.forEach((_, key) => ve.node_.mark_(key))
             mount(instance)

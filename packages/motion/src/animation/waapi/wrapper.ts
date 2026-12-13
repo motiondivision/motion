@@ -172,7 +172,12 @@ export class NativeAnimationWrapper<_T = any>
     }
 
     pause() {
-        this.each_((a) => a.pause())
+        this.each_((a) => {
+            // Held now, not when the browser gets to the pause.
+            const t = a.currentTime
+            a.pause()
+            t === null || (a.currentTime = t)
+        })
     }
 
     complete() {
