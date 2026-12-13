@@ -229,7 +229,17 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
      */
     const handOver = (now: number) => {
         if (animation) {
-            tracks.forEach((t) => t.tick_(now))
+            tracks.forEach((t) => {
+                t.tick_(now)
+                /**
+                 * The value wasn't set every frame: it gets the velocity
+                 * it has now.
+                 */
+                const value = t.options_.motionValue
+                const v = value?.get()
+                typeof v === "number" &&
+                    value!.setWithVelocity(t.at_(t.local_(now) - 10), v, 10)
+            })
             node.render_()
             release()
         }
