@@ -23,10 +23,9 @@ const filterFunctionNone = (v: string) => {
     return name + "(" + none + unit + ")"
 }
 
-export const filter: ValueType = {
-    ...complex,
+export const filter: ValueType = /* @__PURE__ */ Object.assign({}, complex, {
     getAnimatableNone: (v: string) => {
         const functions = v.match(/\b[a-z-]*\(.*?\)/g)
         return functions ? functions.map(filterFunctionNone).join(" ") : v
     },
-}
+})

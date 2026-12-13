@@ -19,7 +19,8 @@ const fnNames: Record<string, string> = {
     pathRotation: "rotate",
 }
 
-const transformCount = transformPropOrder.length
+// Literal: a property read at module scope stops tree-shaking
+const transformCount = 18
 
 /**
  * Composes the node's independent transforms into one `transform` string

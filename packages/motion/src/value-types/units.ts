@@ -16,8 +16,8 @@ export const vw = /* @__PURE__ */ createUnitType("vw")
 /**
  * A percentage held as a 0-1 progress value ("50%" <-> 0.5).
  */
-export const progressPercentage: ValueType<number> = {
-    ...percent,
-    parse: (v) => parseFloat(v) / 100,
-    transform: (v) => v * 100 + "%",
-}
+export const progressPercentage: ValueType<number> =
+    /* @__PURE__ */ Object.assign({}, percent, {
+        parse: (v: string) => parseFloat(v) / 100,
+        transform: (v: number) => v * 100 + "%",
+    })

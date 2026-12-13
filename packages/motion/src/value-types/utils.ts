@@ -3,9 +3,7 @@
  * optional exponent (CSS allows 1e-7, and JavaScript prints small numbers
  * that way).
  */
-export const numberSource = "-?\\d*\\.?\\d+(?:e[-+]?\\d+)?"
-
-export const floatRegex = /* @__PURE__ */ new RegExp(numberSource, "gi")
+export const floatRegex = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi
 
 /**
  * Round to five decimals, which removes floating point noise from

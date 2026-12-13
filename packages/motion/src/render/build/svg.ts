@@ -94,7 +94,7 @@ export const buildSVGAttrs = (
  * SVG attributes whose names stay camelCase in the DOM.
  */
 const camelCaseAttributes = /* @__PURE__ */ new Set(
-    "baseFrequency diffuseConstant kernelMatrix kernelUnitLength keySplines keyTimes limitingConeAngle markerHeight markerWidth numOctaves targetX targetY surfaceScale specularConstant specularExponent stdDeviation tableValues viewBox gradientTransform gradientUnits pathLength patternContentUnits patternTransform patternUnits preserveAspectRatio primitiveUnits refX refY spreadMethod startOffset textLength lengthAdjust clipPathUnits filterUnits maskContentUnits maskUnits markerUnits pointsAtX pointsAtY pointsAtZ".split(
+    /* @__PURE__ */ "baseFrequency diffuseConstant kernelMatrix kernelUnitLength keySplines keyTimes limitingConeAngle markerHeight markerWidth numOctaves targetX targetY surfaceScale specularConstant specularExponent stdDeviation tableValues viewBox gradientTransform gradientUnits pathLength patternContentUnits patternTransform patternUnits preserveAspectRatio primitiveUnits refX refY spreadMethod startOffset textLength lengthAdjust clipPathUnits filterUnits maskContentUnits maskUnits markerUnits pointsAtX pointsAtY pointsAtZ".split(
         " "
     )
 )

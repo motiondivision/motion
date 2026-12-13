@@ -1,6 +1,6 @@
 import { parseColor, rgbaToString } from "./color"
 import type { RGBA, ValueType } from "./types"
-import { numberSource, sanitize } from "./utils"
+import { sanitize } from "./utils"
 
 /**
  * One token per match, in order of preference:
@@ -11,11 +11,9 @@ import { numberSource, sanitize } from "./utils"
  *   it are not read as numbers
  * - a number
  */
-const tokenRegex = /* @__PURE__ */ new RegExp(
-    "(var\\(--(?:[^()]|\\([^()]*\\))*\\))|(#[\\da-f]{3,8}|(?:rgb|hsl)a?\\([^)]*\\))|([a-z_][\\w-]*\\()|" +
-        numberSource,
-    "gi"
-)
+// A literal (not `new RegExp` built from parts), so it tree-shakes
+const tokenRegex =
+    /(var\(--(?:[^()]|\([^()]*\))*\))|(#[\da-f]{3,8}|(?:rgb|hsl)a?\([^)]*\))|([a-z_][\w-]*\()|-?\d*\.?\d+(?:e[-+]?\d+)?/gi
 
 export type ComplexValue = number | RGBA | string
 

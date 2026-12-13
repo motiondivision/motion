@@ -1,15 +1,21 @@
 import { clamp } from "../utils/clamp"
 import type { ValueType } from "./types"
 
-export const number: ValueType<number> = {
-    test: (v) => typeof v === "number",
-    parse: parseFloat,
-    transform: (v) => v,
-}
+const test = (v: any) => typeof v === "number"
+const transform = (v: number) => v
+
+// Object literals, not spreads: a spread at module scope stops tree-shaking
+export const number: ValueType<number> = { test, parse: parseFloat, transform }
 
 export const alpha: ValueType<number> = {
-    ...number,
+    test,
+    parse: parseFloat,
     transform: (v) => clamp(0, 1, v),
 }
 
-export const scale: ValueType<number> = { ...number, default: 1 }
+export const scale: ValueType<number> = {
+    test,
+    parse: parseFloat,
+    transform,
+    default: 1,
+}

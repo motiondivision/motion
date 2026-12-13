@@ -39,12 +39,13 @@ const defaultAnchor = { x: 0, y: 0 }
  * The styles a projection writes over, and puts back from the visual
  * element's values when it stops.
  */
-const corners = correctedKeys.slice(1, 5)
+const corners = /* @__PURE__ */ correctedKeys.slice(1, 5)
 // borderRadius last: it sets every corner
-const projected = ["opacity", "visibility", "pointerEvents"].concat(
-    correctedKeys.slice(1),
-    correctedKeys[0]
-)
+const projected = /* @__PURE__ */ [
+    "opacity",
+    "visibility",
+    "pointerEvents",
+].concat(/* @__PURE__ */ correctedKeys.slice(1), "borderRadius")
 
 const isEnabled = /* @__PURE__ */ anyProp(
     "layout layoutId layoutScroll layoutRoot"

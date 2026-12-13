@@ -1,7 +1,7 @@
 import type { MotionProps } from "../types"
 
 const motionPropNames = /* @__PURE__ */ new Set(
-    "animate exit variants initial style values transition transformTemplate custom inherit ignoreStrict onUpdate onAnimationStart onAnimationComplete onBeforeLayoutMeasure onHoverStart onHoverEnd onDragStart onDrag onDragEnd onDirectionLock onDragTransitionEnd onMeasureDragConstraints onViewportEnter onViewportLeave viewport globalTapTarget propagate tap pinch attrX attrY attrScale _dragX _dragY".split(
+    /* @__PURE__ */ "animate exit variants initial style values transition transformTemplate custom inherit ignoreStrict onUpdate onAnimationStart onAnimationComplete onBeforeLayoutMeasure onHoverStart onHoverEnd onDragStart onDrag onDragEnd onDirectionLock onDragTransitionEnd onMeasureDragConstraints onViewportEnter onViewportLeave viewport globalTapTarget propagate tap pinch attrX attrY attrScale _dragX _dragY".split(
         " "
     )
 )
