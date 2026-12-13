@@ -1,4 +1,5 @@
 import { frame } from "../../frame/index"
+import { transformProps } from "../../render/transform-props"
 import { invariant } from "../../utils/errors"
 import { isHTMLElement } from "../../utils/is-html-element"
 import { getAnimatableNone } from "../../value-types/animatable-none"
@@ -25,7 +26,7 @@ export interface KeyframeRequest {
     /** Called with the resolved keyframes and, if they were converted, the
      * original final keyframe to show at the end. */
     done_: (keyframes: any[], finalKeyframe?: any) => void
-    /** A CSS variable target, shown as given at the end. */
+    /** A CSS variable target (not a transform), shown as given at the end. */
     final_?: any
 }
 
@@ -142,7 +143,8 @@ const read = (request: KeyframeRequest) => {
     if (k[0] == null && element_) k[0] = element_.readValue(name_)
     const instance = element_?.current
     const last = k[k.length - 1]
-    if (isCSSVariable(last)) request.final_ = last
+    // Transforms keep numbers, which drag and layout read.
+    if (isCSSVariable(last) && !transformProps.has(name_)) request.final_ = last
     for (let i = 0; i < k.length; i++) {
         if (isCSSVariable(k[i]) && instance) {
             k[i] = resolveCSSVariable(k[i], instance)
