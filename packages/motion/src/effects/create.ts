@@ -16,6 +16,8 @@ export interface Effect<Target> {
     test?(subject: any): boolean
     /** Reads the current value of `key` from a target. */
     read?(target: any, key: string): any
+    /** Binds one value to one resolved target. Returns its unbind. */
+    bind_?(target: any, key: string, value: MotionValue): VoidFunction
 }
 
 /**
@@ -47,30 +49,33 @@ export const createEffect = <Target>(
         return node
     }
 
+    const bind = (target: any, key: string, value: MotionValue) => {
+        const entry = find(target, true)
+        if (entry.scheduleRender) {
+            entry.addValue(key, value)
+            return () => entry.getValue(key) === value && entry.removeValue(key)
+        }
+        const unbind = addStyleValue(target, entry, key, value)
+        entry.mark_(key)
+        return unbind
+    }
+
     const effect = ((target, values) => {
         const unbinds: VoidFunction[] = []
         const targets = resolve(target)
         for (let i = 0; i < targets.length; i++) {
-            const entry = find(targets[i], true)
             for (const key in values) {
-                const value = values[key]
-                if (entry.scheduleRender) {
-                    entry.addValue(key, value)
-                    unbinds.push(
-                        () =>
-                            entry.getValue(key) === value &&
-                            entry.removeValue(key)
-                    )
-                } else {
-                    unbinds.push(addStyleValue(targets[i], entry, key, value))
-                    entry.mark_(key)
-                }
+                unbinds.push(bind(targets[i], key, values[key]))
             }
         }
         return () => unbinds.forEach((unbind) => unbind())
     }) as Effect<Target>
 
     effect.get = (target, key) => find(target)?.values.get(key)
+    // Resolving lets an active scope track the target.
+    effect.bind_ = (target, key, value) => (
+        resolve(target), bind(target, key, value)
+    )
     effect.state = find
     effect.test = test
     effect.read = read

@@ -31,7 +31,9 @@ export const getOwner = (subject: any): any => {
     if (entry?.scheduleRender) return entry
     let owner = owners.get(subject)
     if (!owner) {
-        const effect = effects.concat(builtIn).find((e) => e.test?.(subject))!
+        const effect =
+            effects.find((e) => e.test?.(subject)) ||
+            builtIn.find((e) => e.test!(subject))!
         owners.set(
             subject,
             (owner = {
@@ -48,7 +50,9 @@ export const getOwner = (subject: any): any => {
                                 : owner.readValue(key),
                             { owner }
                         )
-                        effect(subject, { [key]: value })
+                        effect.bind_
+                            ? effect.bind_(subject, key, value)
+                            : effect(subject, { [key]: value })
                     }
                     return value
                 },
