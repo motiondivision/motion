@@ -43,6 +43,12 @@ export interface MotionInstance {
     parent_: any
     /** The rendered element. */
     element_?: any
+    /**
+     * The `style` of the latest render, and the style (as JSON) the
+     * visual element last wrote its values after.
+     */
+    style_?: any
+    wroteStyle_?: any
     /** Whether the component's effects are mounted. */
     mounted_?: boolean
     /** The features available now. */

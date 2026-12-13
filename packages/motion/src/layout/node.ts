@@ -41,6 +41,14 @@ export const boxEquals = (a: Box, b: Box) =>
 
 export const length = (axis: Axis) => axis.max - axis.min
 
+const aspect = (box: Box) => length(box.x) / length(box.y)
+
+/**
+ * Whether two boxes' aspect ratios differ (by more than 0.2).
+ */
+export const aspectChanged = (a: Box, b: Box) =>
+    Math.abs(aspect(a) - aspect(b)) > 0.2
+
 /**
  * The projection of one axis, as computed in the last frame: the CSS
  * translate (already divided by the ancestors' scale) and scale, and the
@@ -88,6 +96,7 @@ const defaultAnchor: LayoutAnchor = { x: 0, y: 0 }
  */
 export class ProjectionNode {
     element_: HTMLElement
+    style_: any
     ve_: VisualElement
     ownsVe_?: boolean
     off_: VoidFunction
@@ -165,6 +174,8 @@ export class ProjectionNode {
 
     /** Frame stamps */
     stamp_ = 0
+    /** The frame stamp of the last projection write. */
+    written_ = 0
     tree_ = 0
     measure_ = 0
     projecting_?: boolean
@@ -184,6 +195,7 @@ export class ProjectionNode {
 
     constructor(element: HTMLElement, ve: VisualElement, off: VoidFunction) {
         this.element_ = element
+        this.style_ = element.style
         this.ve_ = ve
         this.off_ = off
     }

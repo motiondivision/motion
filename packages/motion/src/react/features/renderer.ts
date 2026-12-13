@@ -94,7 +94,9 @@ const mount = (instance: MotionInstance) => {
     if (!element_) {
         queueMicrotask(() => instance.element_ || ve_!.unmount())
     } else if (element_.style) {
-        ve_!.current !== element_ && ve_!.mount(element_)
+        // A new element: its values are written after the commit
+        ve_!.current !== element_ &&
+            (ve_!.mount(element_), (instance.wroteStyle_ = 0))
     } else if (process.env.NODE_ENV !== "production") {
         invariant(
             false,
@@ -160,16 +162,25 @@ export const renderer: Renderer = {
         ve.featureDefinitions = instance.definitions_() as any
         ve.updateFeatures()
         /**
-         * Every known value is written again after React's commit, which
-         * may have written over them.
+         * Every known value is written again after a commit that may have
+         * written over them: React writes a style only when it renders a
+         * different value, so not when the element and its rendered style
+         * are those of the last write (SVG attributes aren't compared).
+         * Values the new props changed are written at once.
          */
-        queueMicrotask(() => {
-            const { latestValues } = ve
-            for (const key in latestValues) {
-                latestValues[key] !== undefined && ve.node_.mark_(key)
-            }
-            ve.render()
-        })
+        const style = !instance.isSVG_ && JSON.stringify(instance.style_)
+        const rewrite = arrived || !style || style !== instance.wroteStyle_
+        instance.wroteStyle_ = style
+        ;(rewrite || ve.node_.dirty_.size) &&
+            queueMicrotask(() => {
+                const { latestValues } = ve
+                for (const key in latestValues) {
+                    rewrite &&
+                        latestValues[key] !== undefined &&
+                        ve.node_.mark_(key)
+                }
+                ve.render()
+            })
         arrived && ve.animationState?.animateChanges()
     },
 }

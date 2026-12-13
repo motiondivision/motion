@@ -145,6 +145,19 @@ export const createDragControls = (
      * Element constraints are measured: the element's box (without its
      * own translation) must stay inside the constraint element's box.
      */
+    /**
+     * The element's box without its transform (`none` also tells a
+     * `measureViewportBox` override so).
+     */
+    const measureUntransformed = () => {
+        const { style } = visualElement.current as HTMLElement
+        const transform = style.transform
+        style.transform = "none"
+        const box = visualElement.measureViewportBox()
+        style.transform = transform
+        return box
+    }
+
     const getConstraintsElement = (): Element | undefined => {
         const { dragConstraints: c } = getProps() as any
         const target = c && "current" in c ? c.current : c
@@ -160,15 +173,8 @@ export const createDragControls = (
         }
         if (target) {
             const outer = target.getBoundingClientRect()
-            /**
-             * The element's layout box: measured without its transform
-             * (`none` also tells a `measureViewportBox` override so).
-             */
-            const { style } = visualElement.current as HTMLElement
-            const transform = style.transform
-            style.transform = "none"
-            const inner = visualElement.measureViewportBox()
-            style.transform = transform
+            // The element's layout box
+            const inner = measureUntransformed()
             const relative = {} as any
             axes.forEach((axis) => {
                 const [start, end] = edges[axis]
@@ -274,11 +280,7 @@ export const createDragControls = (
     let layout: Box | undefined
     const measureLayout = (): Box => {
         const element = visualElement.current as HTMLElement
-        const { style } = element
-        const transform = style.transform
-        style.transform = "none"
-        const { x, y } = visualElement.measureViewportBox()
-        style.transform = transform
+        const { x, y } = measureUntransformed()
         let sx = 0
         let sy = 0
         for (let e = element.parentElement; e; e = e.parentElement) {

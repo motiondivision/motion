@@ -12,6 +12,7 @@ import { addTrack, createClock, endFade } from "../../layout/clock"
 import { measureNodes, nextFlush } from "../../layout/flush"
 import { activate, mapBox, refresh } from "../../layout/frame"
 import {
+    aspectChanged,
     Axis,
     axes,
     Box,
@@ -412,8 +413,6 @@ export const disposeLayoutNode = (node: Node, soon?: boolean) => {
     }
 }
 
-const aspect = (box: Box) => length(box.x) / length(box.y)
-
 /**
  * Fits the start box to the layout for `layout="position"` (the size
  * snaps), `"size"` (the position snaps), `"x"` and `"y"` (the other axis
@@ -422,7 +421,7 @@ const aspect = (box: Box) => length(box.x) / length(box.y)
  */
 const fitFrom = (from: Box, layout: Box, type?: string) => {
     if (type === "preserve-aspect") {
-        if (!(Math.abs(aspect(from) - aspect(layout)) > 0.2)) return
+        if (!aspectChanged(from, layout)) return
         type = "position"
     }
     for (const key of axes) {
@@ -452,6 +451,22 @@ const reducesMotion = (props: any) =>
         !!window.matchMedia?.("(prefers-reduced-motion)").matches)
 
 /**
+ * Nodes with equal transitions share a clock, also when each component
+ * passes its own object. One with a function (a callback, an easing
+ * function) only shares with the same object.
+ */
+const clockKey = (t: any) => {
+    try {
+        return JSON.stringify(t, (_, v) => {
+            if (typeof v === "function") throw 0
+            return v
+        })
+    } catch (e) {
+        return t
+    }
+}
+
+/**
  * The transition of a node's layout animation: `transition.layout`, or
  * `transition`. Instant with reduced motion or after
  * `useInstantLayoutTransition()`. `mass: "auto"` gives the node a mass
@@ -461,7 +476,7 @@ const transitionOf = (node: Node, isInstant: boolean): [any, any] => {
     if (isInstant || reducesMotion(node.ve_.getProps()))
         return [0, { type: false }]
     const t = node.transition_
-    let key: any = t || 1
+    let key: any = t ? clockKey(t) : 1
     let transition: any =
         (t && getValueTransition(t, "layout")) || defaultTransition
     if (transition.mass === "auto") {

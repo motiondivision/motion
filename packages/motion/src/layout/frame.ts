@@ -10,7 +10,15 @@ import {
     correctShadow,
     mixRadius,
 } from "./correct"
-import { Axis, axes, Box, LayoutTrack, length, ProjectionNode } from "./node"
+import {
+    aspectChanged,
+    Axis,
+    axes,
+    Box,
+    LayoutTrack,
+    length,
+    ProjectionNode,
+} from "./node"
 
 /**
  * Nodes updated every frame: those with a running track, until one more
@@ -18,14 +26,13 @@ import { Axis, axes, Box, LayoutTrack, length, ProjectionNode } from "./node"
  */
 const active = /* @__PURE__ */ new Set<ProjectionNode>()
 const updated: ProjectionNode[] = []
+const toWrite: ProjectionNode[] = []
 let stamp = 0
 
 export const progressOf = (track?: LayoutTrack) =>
     track ? (track.stopped_ ? track.frozen_ : track.parent.value_.get()) : 1
 
 const centre = (axis: Axis) => (axis.min + axis.max) / 2
-
-const aspect = (box: Box) => length(box.x) / length(box.y)
 
 /**
  * Moves an axis of a box from the space of one node's layout to another's,
@@ -91,7 +98,7 @@ const update = (node: ProjectionNode) => {
     const own =
         type === "position" ||
         (type === "preserve-aspect" &&
-            Math.abs(aspect(node.layout_) - aspect(lead!.layout_)) > 0.2)
+            aspectChanged(node.layout_, lead!.layout_))
 
     for (let i = 0; i < 2; i++) {
         const key = axes[i]
@@ -150,8 +157,20 @@ const updateTree = (node: ProjectionNode) => {
     if (node.tree_ === stamp) return
     node.tree_ = stamp
     update(node)
-    node.children_.forEach(updateTree)
-    node.follows_.forEach(updateTree)
+    node.children_.size && node.children_.forEach(updateTree)
+    node.follows_.size && node.follows_.forEach(updateTree)
+}
+
+/**
+ * Writes the projections of the nodes updated this frame that no render
+ * of their visual element has written yet.
+ */
+const writeUpdated = () => {
+    for (let i = 0; i < toWrite.length; i++) {
+        const node = toWrite[i]
+        node.written_ === stamp || writeProjection(node)
+    }
+    toWrite.length = 0
 }
 
 const tick = () => {
@@ -160,8 +179,18 @@ const tick = () => {
         updateTree(node)
         if (!node.track_ || node.track_.stopped_) active.delete(node)
     })
-    for (let i = 0; i < updated.length; i++) updated[i].ve_.scheduleRender()
+    for (let i = 0; i < updated.length; i++) {
+        const node = updated[i]
+        /**
+         * A visual element with transform values of its own writes them
+         * in its render, then the projection is written over them.
+         */
+        ownTransform(node) === undefined
+            ? toWrite.push(node)
+            : node.ve_.scheduleRender()
+    }
     updated.length = 0
+    toWrite.length && frame.render(writeUpdated)
     active.size || cancelFrame(tick)
 }
 
@@ -209,7 +238,8 @@ const fadeOut = (p: number) => 1 - clamp(0, 1, (p - 0.5) / 0.45)
 
 /**
  * The element's own transform, from its visual element's values, without
- * its `transformTemplate` ("" if none).
+ * its `transformTemplate`: "" for an identity, undefined without transform
+ * values.
  */
 const ownTransform = (node: ProjectionNode) => {
     const { node_: renderNode, latestValues } = node.ve_
@@ -223,7 +253,6 @@ const ownTransform = (node: ProjectionNode) => {
             return !own || own === "none" ? "" : own
         }
     }
-    return ""
 }
 
 /**
@@ -250,15 +279,16 @@ const own = (latest: any, key: string) =>
  * stops projecting, the element's own values are written back.
  */
 export const writeProjection = (node: ProjectionNode) => {
-    const { element_: element, ve_: ve } = node
-    const style = element.style as any
+    const { ve_: ve } = node
+    node.written_ = stamp
+    const style = node.style_
     const latest = ve.latestValues as any
 
     if (!node.projecting_) {
         if (node.wrote_) {
             node.wrote_ = false
             const t = ownTransform(node)
-            style.transform = ve.transform_(t || "none", t) || "none"
+            style.transform = ve.transform_(t || "none", t || "") || "none"
             if (node.willChange_) {
                 node.willChange_ = false
                 style.willChange = ""
