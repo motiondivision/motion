@@ -9,7 +9,7 @@ import { isNumericalString } from "../../value-types/find"
 import { JSAnimation } from "../JSAnimation"
 import type { ValueAnimationOptions } from "../types"
 import { WaapiAnimation } from "../waapi/native"
-import { readStyle } from "../waapi/style"
+import { readStyle, setStyle } from "../waapi/style"
 import { getCompositor, Track } from "./compositor/index"
 
 /**
@@ -74,27 +74,35 @@ class AcceleratedAnimation extends WaapiAnimation {
             const { options_ } = this.items_[0]
             const { element, name, motionValue } = options_
             const t = this.time * 1000
-            const style = element.style
-            const inline = style[name]
-            const computed = readStyle(element, name)
-            super.stop()
+            /**
+             * The value on screen comes from the same generator at the
+             * animation's time, and the value 10ms before gives it the
+             * velocity it had, for an animation that takes over. Reading
+             * it from the element would make the browser compute styles
+             * again for every value stopped after a write.
+             */
+            const sampler = new JSAnimation({
+                ...options_,
+                /**
+                 * On a timeline, it may play as a linear tween (see
+                 * attachTimeline).
+                 */
+                ...(this.isAttached_ &&
+                    (options_.allowFlatten ??
+                        !(options_.type || options_.ease)) && {
+                        type: "keyframes",
+                        ease: "linear",
+                    }),
+                autoplay: false,
+                onUpdate: undefined,
+                onComplete: undefined,
+            })
+            const prev = sampler.sample(Math.max(0, t - 10)).value
+            const v = sampler.sample(t).value
+            this.isStopped_ = true
+            this.cancel()
+            setStyle(element, name, v)
             if (t) {
-                /**
-                 * As committed (translateX() stays translateX()), or as
-                 * computed where the browser can't commit styles.
-                 */
-                let v = style[name] === inline ? computed : style[name]
-                if (isNumericalString(v)) v = parseFloat(v)
-                /**
-                 * The value 10ms before, from the same generator, gives it
-                 * the velocity it had, for an animation that takes over.
-                 */
-                const prev = new JSAnimation({
-                    ...options_,
-                    autoplay: false,
-                    onUpdate: undefined,
-                    onComplete: undefined,
-                }).sample(Math.max(0, t - 10)).value
                 typeof v === "number" && typeof prev === "number"
                     ? motionValue?.setWithVelocity(prev, v, 10)
                     : motionValue?.set(v)
