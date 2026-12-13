@@ -337,8 +337,10 @@ export const pinchGesture = (
     }
 
     const onPointerUp = (event: PointerEvent) => {
-        if (pointers.delete(event.pointerId)) {
+        if (pointers.has(event.pointerId)) {
+            // A move still pending is measured with both pointers
             input === 1 && end(event)
+            pointers.delete(event.pointerId)
             pointers.size || removeWindowListeners()
         }
     }

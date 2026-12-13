@@ -45,3 +45,22 @@ test("touches at one point never give an infinite scale", async () => {
     pointer(window, "pointerup", 2, 100)
     stop()
 })
+
+test("a finger lifting in the frame of the last move ends cleanly", async () => {
+    const el = document.body.appendChild(document.createElement("div"))
+    const ends: number[] = []
+    const stop = pinch(el, () => ({
+        onComplete: (_, info) => void ends.push(info.scale),
+    }))
+    pointer(el, "pointerdown", 1, -50)
+    pointer(el, "pointerdown", 2, 50)
+    await nextFrame()
+    pointer(window, "pointermove", 1, -100)
+    pointer(window, "pointermove", 2, 100)
+    // No frame between the move and the lift
+    pointer(window, "pointerup", 2, 100)
+    pointer(window, "pointerup", 1, -100)
+    expect(ends.length).toBe(1)
+    expect(ends[0]).toBeCloseTo(2)
+    stop()
+})
