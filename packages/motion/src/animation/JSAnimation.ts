@@ -308,7 +308,7 @@ export class JSAnimation<T = any>
         const done =
             speed < 0
                 ? active <= 0
-                : total < Infinity
+                : duration < Infinity
                 ? active >= total
                 : state.done
         if (done && speed >= 0 && this.final_ !== undefined) value = this.final_
@@ -365,8 +365,12 @@ export class JSAnimation<T = any>
         const t = (this.current_ = secondsToMilliseconds(seconds))
         const { driver_: driver, speed_: speed } = this
         this.snap_ = false
-        if (this.hold_ !== null || !driver || !speed) this.hold_ = t
-        else this.startTime = driver.now() - t / speed
+        // Held unless running at a speed (paused, finished, or at speed 0).
+        if (this.state !== "running" || !driver || !speed) this.hold_ = t
+        else {
+            this.hold_ = null
+            this.startTime = driver.now() - t / speed
+        }
     }
 
     get speed() {
