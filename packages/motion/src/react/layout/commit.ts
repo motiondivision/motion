@@ -12,6 +12,7 @@ import { addTrack, createClock, endFade } from "../../layout/clock"
 import { measureNodes, nextFlush } from "../../layout/flush"
 import { activate, mapBox, refresh } from "../../layout/frame"
 import {
+    aspectChanged,
     Axis,
     axes,
     Box,
@@ -412,8 +413,6 @@ export const disposeLayoutNode = (node: Node, soon?: boolean) => {
     }
 }
 
-const aspect = (box: Box) => length(box.x) / length(box.y)
-
 /**
  * Fits the start box to the layout for `layout="position"` (the size
  * snaps), `"size"` (the position snaps), `"x"` and `"y"` (the other axis
@@ -422,7 +421,7 @@ const aspect = (box: Box) => length(box.x) / length(box.y)
  */
 const fitFrom = (from: Box, layout: Box, type?: string) => {
     if (type === "preserve-aspect") {
-        if (!(Math.abs(aspect(from) - aspect(layout)) > 0.2)) return
+        if (!aspectChanged(from, layout)) return
         type = "position"
     }
     for (const key of axes) {
@@ -457,17 +456,14 @@ const reducesMotion = (props: any) =>
  * function) only shares with the same object.
  */
 const clockKey = (t: any) => {
-    let plain = true
-    let key: any
     try {
-        key = JSON.stringify(t, (_, v) => {
-            if (typeof v === "function") plain = false
+        return JSON.stringify(t, (_, v) => {
+            if (typeof v === "function") throw 0
             return v
         })
     } catch (e) {
-        plain = false
+        return t
     }
-    return plain ? key : t
 }
 
 /**

@@ -155,9 +155,9 @@ export const createMotionComponent = (
 
         const { children } = props
 
-        let element: ReactElement | undefined
+        let elementProps: any
         if (Component !== Fragment) {
-            const elementProps = buildElementProps(
+            elementProps = buildElementProps(
                 Component,
                 props,
                 { ...rendered, ...initialValues.current },
@@ -167,18 +167,21 @@ export const createMotionComponent = (
                 isSVG
             )
             instance && (instance.style_ = elementProps.style)
-            elementProps.ref = ref
-            elementProps.children = isMotionValue(children)
-                ? children.get()
-                : children
-            element = createElement(Component, elementProps)
         }
 
         return createElement(
             MotionContext.Provider,
             { value: context },
             featureElements,
-            element || children
+            elementProps
+                ? createElement(Component, {
+                      ...elementProps,
+                      ref,
+                      children: isMotionValue(children)
+                          ? children.get()
+                          : children,
+                  })
+                : children
         )
     })
 

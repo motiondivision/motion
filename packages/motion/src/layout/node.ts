@@ -41,6 +41,14 @@ export const boxEquals = (a: Box, b: Box) =>
 
 export const length = (axis: Axis) => axis.max - axis.min
 
+const aspect = (box: Box) => length(box.x) / length(box.y)
+
+/**
+ * Whether two boxes' aspect ratios differ (by more than 0.2).
+ */
+export const aspectChanged = (a: Box, b: Box) =>
+    Math.abs(aspect(a) - aspect(b)) > 0.2
+
 /**
  * The projection of one axis, as computed in the last frame: the CSS
  * translate (already divided by the ancestors' scale) and scale, and the

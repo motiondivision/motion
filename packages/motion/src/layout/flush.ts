@@ -6,6 +6,7 @@ import { grantLayers, releaseLayer } from "./budget"
 import { addTrack, createClock, endFade } from "./clock"
 import { activate, refresh, resetTransform } from "./frame"
 import {
+    aspectChanged,
     Axis,
     axes,
     Box,
@@ -204,8 +205,6 @@ export const snapshotNodes = (nodes: ProjectionNode[], id: number) => {
     measureNodes(measure)
 }
 
-const aspect = (box: Box) => length(box.x) / length(box.y)
-
 /**
  * Fits the start box to the layout box for `data-layout` "position" (keep
  * the layout's size), "size" (keep the layout's position) and
@@ -215,7 +214,7 @@ const aspect = (box: Box) => length(box.x) / length(box.y)
 const fitFrom = (from: Box, layout: Box, type?: string) => {
     if (
         type === "preserve-aspect"
-            ? !(Math.abs(aspect(from) - aspect(layout)) > 0.2)
+            ? !aspectChanged(from, layout)
             : type !== "position" && type !== "size"
     ) {
         return

@@ -40,10 +40,8 @@ export const stateTypes = [
  * that sets its own (plus the nearest `initial`), none past
  * `inherit={false}`.
  */
-const none: Record<string, any> = {}
-
 const getContext = (ve?: AnimatedElement): Record<string, any> => {
-    if (!ve) return none
+    if (!ve) return {}
     const props = ve.getProps()
     if (!isControllingVariants(props)) {
         const context =
@@ -153,7 +151,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
 
     const changes = (changedType?: string): Promise<any> => {
         const props = ve.getProps()
-        const context = props.inherit === false ? none : getContext(ve.parent)
+        const context = props.inherit === false ? {} : getContext(ve.parent)
         const parent = getVariantParent(ve)
         const isInitial = state.isInitial_
         /**
@@ -188,8 +186,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
                 isInherited = false
                 inheritedLabel = true
             }
-            // Shared until a key is added (encountered is never mutated)
-            typeState.protected_ = encountered
+            typeState.protected_ = { ...encountered }
 
             if (
                 (!typeState.isActive_ && activeDelta === null) ||
@@ -199,7 +196,6 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
             ) {
                 continue
             }
-            const isProtected = (typeState.protected_ = { ...encountered })
 
             const variantDidChange = didChange(typeState.prevProp_, prop)
             let shouldAnimate =
@@ -238,8 +234,8 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
                 setLive(key, false)
             }
 
-            const check = (key: string) => {
-                if (key in encountered) return
+            for (const key in { ...prev, ...resolved }) {
+                if (key in encountered) continue
                 const next = resolved[key]
                 const last = prev[key]
                 const changed =
@@ -251,11 +247,9 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
                 } else if (next !== undefined && removed.has(key)) {
                     markToAnimate(key)
                 } else {
-                    isProtected[key] = true
+                    typeState.protected_[key] = true
                 }
             }
-            for (const key in prev) check(key)
-            for (const key in resolved) key in prev || check(key)
 
             typeState.prevProp_ = prop
             typeState.prevValues_ = resolved

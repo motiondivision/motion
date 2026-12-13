@@ -15,15 +15,13 @@ const isForced = (key: string) =>
  * options overridden by the props, the transition resolved against
  * `MotionConfig`'s, and `layoutId` scoped to its `LayoutGroup`.
  */
-const getProps = (instance: MotionInstance) => {
-    const { props_: props, config_: config, group_: group } = instance
-    const from = instance.madeFrom_
-    if (from && from[0] === props && from[1] === config && from[2] === group) {
-        return instance.motionProps_
-    }
+const getProps = ({
+    props_: props,
+    config_: config,
+    group_: group,
+}: MotionInstance) => {
     const { layoutId, transition } = props
-    instance.madeFrom_ = [props, config, group]
-    return (instance.motionProps_ = {
+    return {
         ...config,
         ...props,
         transition: transition?.inherit
@@ -31,29 +29,7 @@ const getProps = (instance: MotionInstance) => {
             : transition ?? config.transition,
         layoutId:
             group && layoutId !== undefined ? group + "-" + layoutId : layoutId,
-    })
-}
-
-/**
- * Whether a commit may have written over the visual element's values:
- * React writes a style only when it renders a different value, so not
- * when the element and its rendered style are those of the last write.
- */
-const mayHaveWritten = (instance: MotionInstance) => {
-    const { style_: style, wroteStyle_: wrote, element_: element } = instance
-    instance.wroteStyle_ = style
-    if (instance.wroteElement_ !== element || !wrote || !style) {
-        instance.wroteElement_ = element
-        return true
     }
-    if (instance.isSVG_) return true
-    let count = 0
-    for (const key in style) {
-        if (style[key] !== wrote[key]) return true
-        count++
-    }
-    for (const _ in wrote) count--
-    return count !== 0
 }
 
 /**
@@ -118,7 +94,9 @@ const mount = (instance: MotionInstance) => {
     if (!element_) {
         queueMicrotask(() => instance.element_ || ve_!.unmount())
     } else if (element_.style) {
-        ve_!.current !== element_ && ve_!.mount(element_)
+        // A new element: its values are written after the commit
+        ve_!.current !== element_ &&
+            (ve_!.mount(element_), (instance.wroteStyle_ = 0))
     } else if (process.env.NODE_ENV !== "production") {
         invariant(
             false,
@@ -185,10 +163,14 @@ export const renderer: Renderer = {
         ve.updateFeatures()
         /**
          * Every known value is written again after a commit that may have
-         * written over them, and values the new props changed are written
-         * at once.
+         * written over them: React writes a style only when it renders a
+         * different value, so not when the element and its rendered style
+         * are those of the last write (SVG attributes aren't compared).
+         * Values the new props changed are written at once.
          */
-        const rewrite = arrived || mayHaveWritten(instance)
+        const style = !instance.isSVG_ && JSON.stringify(instance.style_)
+        const rewrite = arrived || !style || style !== instance.wroteStyle_
+        instance.wroteStyle_ = style
         ;(rewrite || ve.node_.dirty_.size) &&
             queueMicrotask(() => {
                 const { latestValues } = ve

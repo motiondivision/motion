@@ -10,7 +10,15 @@ import {
     correctShadow,
     mixRadius,
 } from "./correct"
-import { Axis, axes, Box, LayoutTrack, length, ProjectionNode } from "./node"
+import {
+    aspectChanged,
+    Axis,
+    axes,
+    Box,
+    LayoutTrack,
+    length,
+    ProjectionNode,
+} from "./node"
 
 /**
  * Nodes updated every frame: those with a running track, until one more
@@ -25,8 +33,6 @@ export const progressOf = (track?: LayoutTrack) =>
     track ? (track.stopped_ ? track.frozen_ : track.parent.value_.get()) : 1
 
 const centre = (axis: Axis) => (axis.min + axis.max) / 2
-
-const aspect = (box: Box) => length(box.x) / length(box.y)
 
 /**
  * Moves an axis of a box from the space of one node's layout to another's,
@@ -92,7 +98,7 @@ const update = (node: ProjectionNode) => {
     const own =
         type === "position" ||
         (type === "preserve-aspect" &&
-            Math.abs(aspect(node.layout_) - aspect(lead!.layout_)) > 0.2)
+            aspectChanged(node.layout_, lead!.layout_))
 
     for (let i = 0; i < 2; i++) {
         const key = axes[i]
@@ -156,23 +162,13 @@ const updateTree = (node: ProjectionNode) => {
 }
 
 /**
- * Whether the visual element shows transform values of its own, which it
- * writes in its render before the projection is written over them.
- */
-const hasOwnTransform = (node: ProjectionNode) => {
-    for (const key in node.ve_.latestValues) {
-        if (isTransformKey(key)) return true
-    }
-}
-
-/**
  * Writes the projections of the nodes updated this frame that no render
  * of their visual element has written yet.
  */
 const writeUpdated = () => {
     for (let i = 0; i < toWrite.length; i++) {
         const node = toWrite[i]
-        node.written_ === stamp || writeProjection(node, true)
+        node.written_ === stamp || writeProjection(node)
     }
     toWrite.length = 0
 }
@@ -185,7 +181,13 @@ const tick = () => {
     })
     for (let i = 0; i < updated.length; i++) {
         const node = updated[i]
-        hasOwnTransform(node) ? node.ve_.scheduleRender() : toWrite.push(node)
+        /**
+         * A visual element with transform values of its own writes them
+         * in its render, then the projection is written over them.
+         */
+        ownTransform(node) === undefined
+            ? toWrite.push(node)
+            : node.ve_.scheduleRender()
     }
     updated.length = 0
     toWrite.length && frame.render(writeUpdated)
@@ -236,7 +238,8 @@ const fadeOut = (p: number) => 1 - clamp(0, 1, (p - 0.5) / 0.45)
 
 /**
  * The element's own transform, from its visual element's values, without
- * its `transformTemplate` ("" if none).
+ * its `transformTemplate`: "" for an identity, undefined without transform
+ * values.
  */
 const ownTransform = (node: ProjectionNode) => {
     const { node_: renderNode, latestValues } = node.ve_
@@ -250,7 +253,6 @@ const ownTransform = (node: ProjectionNode) => {
             return !own || own === "none" ? "" : own
         }
     }
-    return ""
 }
 
 /**
@@ -275,9 +277,8 @@ const own = (latest: any, key: string) =>
  * `borderRadius` and `boxShadow` values (blended from the node a shared
  * animation starts from). Unchanged styles aren't written again. Once it
  * stops projecting, the element's own values are written back.
- * `noOwn`: the visual element has no transform values of its own.
  */
-export const writeProjection = (node: ProjectionNode, noOwn?: boolean) => {
+export const writeProjection = (node: ProjectionNode) => {
     const { ve_: ve } = node
     node.written_ = stamp
     const style = node.style_
@@ -287,7 +288,7 @@ export const writeProjection = (node: ProjectionNode, noOwn?: boolean) => {
         if (node.wrote_) {
             node.wrote_ = false
             const t = ownTransform(node)
-            style.transform = ve.transform_(t || "none", t) || "none"
+            style.transform = ve.transform_(t || "none", t || "") || "none"
             if (node.willChange_) {
                 node.willChange_ = false
                 style.willChange = ""
@@ -331,7 +332,7 @@ export const writeProjection = (node: ProjectionNode, noOwn?: boolean) => {
               "px)" +
               (scaled ? " scale(" + sx + ", " + sy + ")" : "")
             : ""
-    const t = noOwn ? "" : ownTransform(node)
+    const t = ownTransform(node)
     if (t) transform = transform ? transform + " " + t : t
     style.transform = ve.transform_(transform || "none", transform) || "none"
 
