@@ -97,10 +97,13 @@ const collect = (
     }
 }
 
-const hasTransform = (node: ProjectionNode) => {
-    const { transform } = node.element_.style
-    return (transform && transform !== "none") || node.ve_.node_?.waapi_
-}
+/**
+ * Whether an element shows a transform (inline, animated or from a
+ * stylesheet), read before any write of a pass.
+ */
+const hasTransform = (node: ProjectionNode) =>
+    node.ve_.node_?.waapi_ ||
+    !/^(none)?$/.test(getComputedStyle(node.element_).transform)
 
 const setAxis = (axis: Axis, min: number, max: number, offset: number) => {
     axis.min = min + offset
@@ -126,18 +129,14 @@ export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
     for (const node of nodes) {
         node.measure_ = stamp
         /**
-         * Only an element that shows a transform (inline, from a
-         * stylesheet, or its template's) is reset: a write makes the
-         * browser compute styles again at the next read, once per call.
+         * Only an element that shows a transform is reset (a write makes
+         * the browser compute styles again at the next read, once per
+         * call), or one measured by an override of `measureViewportBox`,
+         * which looks for a transform of "none".
          */
-        if (
-            hasTransform(node) ||
-            resetTransform(node) !== "none" ||
-            node.ve_.hasOwnProperty("measureViewportBox") ||
-            !/^(none)?$/.test(getComputedStyle(node.element_).transform)
-        ) {
+        ;(hasTransform(node) ||
+            node.ve_.hasOwnProperty("measureViewportBox")) &&
             reset.push(node)
-        }
         node.scroll_ && scrolls.push(node)
     }
     for (const node of nodes) {
