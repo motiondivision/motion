@@ -119,12 +119,15 @@ const measure = (element: HTMLElement, name: string, v: any): number => {
  * unit, and wildcards (null) take the unit of the keyframe before them.
  */
 const hasMixedUnits = (k: any[]) => {
-    // Numbers are px.
-    if (k.every((v) => v == null || typeof v === "number")) return
-    const units = new Set(
-        k.filter((v) => v != null && !isZero(v) && v !== "none").map(unitOf)
-    )
-    return units.size > 1 || units.has(undefined)
+    let unit: string | undefined
+    for (let i = 0; i < k.length; i++) {
+        const v = k[i]
+        // Numbers are px; zero and "none" fit any unit.
+        if (v == null || v === 0 || v === "none" || isZero(v)) continue
+        const u = typeof v === "number" ? "px" : unitOf(v)
+        if (!u || (unit && u !== unit)) return true
+        unit = u
+    }
 }
 
 const needsMeasuring = ({ keyframes_, name_, element_ }: KeyframeRequest) =>

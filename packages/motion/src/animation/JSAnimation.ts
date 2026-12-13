@@ -208,10 +208,12 @@ export class JSAnimation<T = any>
             values = [0, 100]
         }
 
-        const generator = (this.generator_ = factory({
-            ...this.options_,
-            keyframes: values,
-        }))
+        // Generators only read their options, so they can share ours.
+        const generator = (this.generator_ = factory(
+            values === keyframes
+                ? this.options_
+                : { ...this.options_, keyframes: values }
+        ))
         this.mirrored_ =
             repeatType === "mirror"
                 ? factory({
