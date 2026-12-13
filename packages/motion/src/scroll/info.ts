@@ -23,7 +23,10 @@ interface Subscription {
     info_: ScrollInfo
     target_?: Element | null
     offset_: ScrollEdge[][]
-    /** Target [offsetX, offsetY, lengthX, lengthY] in the container. */
+    /**
+     * Target [offsetX, offsetY, lengthX, lengthY, subscribers] in the
+     * container, shared by every subscription to the same target.
+     */
     box_: number[]
     sync_?: boolean
 }
@@ -34,6 +37,8 @@ interface Root {
     /** The element measured: the container, or the page's scroller. */
     element_?: any
     subs_: Set<Subscription>
+    /** Each target once, with its shared box. */
+    targets_: Map<Element, number[]>
     /** [position, scroll size, client size] on x, then on y. */
     metrics_: number[]
     time_: number
@@ -93,6 +98,8 @@ const layoutOffset = (target: any, root: Root, box: number[]) => {
     let element = target
     let width = target.offsetWidth || target.clientWidth
     let height = target.offsetHeight || target.clientHeight
+    // <body> has no offsets of its own (always 0), so the walk stops there
+    const body = document.body
     if (!("offsetTop" in target)) {
         const rect = target.getBoundingClientRect()
         while (element && !("offsetTop" in element)) {
@@ -104,7 +111,7 @@ const layoutOffset = (target: any, root: Root, box: number[]) => {
         width = rect.width
         height = rect.height
     }
-    while (element && element !== root.element_) {
+    while (element && element !== root.element_ && element !== body) {
         x += element.offsetLeft
         y += element.offsetTop
         element = element.offsetParent
@@ -132,9 +139,7 @@ const measure = () => {
             metrics[i * 3 + 1] = element["scroll" + lengths[i]]
             metrics[i * 3 + 2] = element["client" + lengths[i]]
         }
-        root.subs_.forEach(
-            (sub) => sub.target_ && layoutOffset(sub.target_, root, sub.box_)
-        )
+        root.targets_.forEach((box, target) => layoutOffset(target, root, box))
         measured.add(root)
     })
     dirty.clear()
@@ -260,6 +265,7 @@ export const scrollInfo = (
                 page_: page,
                 container_: container,
                 subs_: new Set(),
+                targets_: new Map(),
                 metrics_: [],
                 time_: 0,
                 trackers_: 0,
@@ -284,12 +290,15 @@ export const scrollInfo = (
         )
     }
 
+    const { targets_: targets } = root
+    let box = target && targets.get(target)
+    target && (box ? box[4]++ : targets.set(target, (box = [0, 0, 0, 0, 1])))
     const sub: Subscription = {
         callback_: bindToScope(onScroll),
         info_: { time: 0, x: createAxis(), y: createAxis() },
         target_: target,
         offset_: offset.map(parseIntersection),
-        box_: [],
+        box_: box || [],
         sync_,
     }
     root.subs_.add(sub)
@@ -300,6 +309,7 @@ export const scrollInfo = (
 
     return addToScope(() => {
         root.subs_.delete(sub)
+        target && (--box![4] || targets.delete(target))
         trackContentSize && (--root.trackers_ || cancelFrame(root.poll_))
         root.subs_.size || root.stop_()
     })
