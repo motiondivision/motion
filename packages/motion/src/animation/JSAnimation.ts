@@ -436,12 +436,14 @@ export class JSAnimation<T = any>
     }
 
     pause() {
+        if (this.stopped_) return
         this.hold_ = this.time_()
         this.state = "paused"
     }
 
     /**
-     * Ends the animation where it is now, without `onComplete`.
+     * Ends the animation where it is now, without `onComplete` (`finished`
+     * doesn't resolve). It can't be played again.
      */
     stop() {
         if (this.stopped_) return
@@ -458,7 +460,6 @@ export class JSAnimation<T = any>
         this.teardown_()
         this.state = "finished"
         this.options_.onStop?.()
-        settle(this)
     }
 
     /**
@@ -470,13 +471,13 @@ export class JSAnimation<T = any>
         this.state = "idle"
         this.startTime = this.hold_ = null
         this.options_.onCancel?.()
-        settle(this)
     }
 
     /**
      * Jumps to the end and finishes.
      */
     complete() {
+        if (this.stopped_) return
         this.teardown_()
         this.tick_(this.speed_ < 0 ? 0 : this.delay_ + this.total_, true)
         this.finish_()
