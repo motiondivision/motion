@@ -388,7 +388,12 @@ export const createDragControls = (
             x: momentum && shouldDrag("x") ? info.velocity.x : 0,
             y: momentum && shouldDrag("y") ? info.velocity.y : 0,
         })
-        props.onDragEnd?.(event, info)
+        /**
+         * After the frame that renders the release, so a layout change it
+         * makes starts from there.
+         */
+        const { onDragEnd } = props
+        onDragEnd && frame.postRender(() => onDragEnd(event, info))
     }
 
     const onSessionEnd = () => {

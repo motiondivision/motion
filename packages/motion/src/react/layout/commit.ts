@@ -176,6 +176,24 @@ const transformOf = (ve: VisualElement) => {
 }
 
 /**
+ * Applies the translate and scale of `ve` (around the box's centre) to
+ * `box`: where an element taken over through its `layoutId` was shown.
+ */
+const ownTransform = (box: Box, ve: VisualElement) => {
+    const v: any = ve.latestValues
+    for (let i = 0; i < 2; i++) {
+        const key = axes[i]
+        const axis = box[key]
+        const size = length(axis)
+        const s = (v[i ? "scaleY" : "scaleX"] ?? 1) * (v.scale ?? 1)
+        const t = px(v[key] ?? v[i ? "translateY" : "translateX"], size)
+        const c = (axis.min + axis.max) / 2 + t
+        axis.min = c - (size * s) / 2
+        axis.max = c + (size * s) / 2
+    }
+}
+
+/**
  * Measures `nodes` (into their layout, or snapshot), without the
  * translate and scale of their motion ancestors that have no node (those
  * with one are measured without theirs).
@@ -801,7 +819,10 @@ const commit = () => {
             : undefined
         node.hasFrom_ = !!box
         copyBox(node.from_, box || node.layout_)
-        shared && mapBox(node.from_, (source as Node).snapShown_, node.shown_)
+        if (shared) {
+            mapBox(node.from_, (source as Node).snapShown_, node.shown_)
+            ownTransform(node.from_, source!.ve_)
+        }
         /**
          * It moves with a dragged ancestor (without a node) whose layout
          * moved.
