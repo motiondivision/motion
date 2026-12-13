@@ -65,10 +65,16 @@ class AcceleratedAnimation extends WaapiAnimation {
             const { options_ } = this.items_[0]
             const { element, name, motionValue } = options_
             const t = this.time * 1000
+            const style = element.style
+            const inline = style[name]
+            const computed = readStyle(element, name)
             super.stop()
             if (t) {
-                // As committed (translateX() stays translateX()).
-                let v = element.style[name] || readStyle(element, name)
+                /**
+                 * As committed (translateX() stays translateX()), or as
+                 * computed where the browser can't commit styles.
+                 */
+                let v = style[name] === inline ? computed : style[name]
                 if (isNumericalString(v)) v = parseFloat(v)
                 /**
                  * The value 10ms before, from the same generator, gives it
