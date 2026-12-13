@@ -87,6 +87,27 @@ const syncSwap = {
  * esbuild keeps one statement per source module, and bundlers keep every
  * import statement of an external module, used or not.
  */
+const escape = (name) => name.replace(/\$/g, "\\$")
+
+/**
+ * True if `name` might be declared in the file besides its import (a
+ * parameter, variable, function or class), so another binding can't safely
+ * take that name.
+ */
+const mayDeclare = (code, name) => {
+    const n = escape(name)
+    return new RegExp(
+        `(?:\\b(?:const|let|var|function|class)\\s+|[(,{]\\s*)${n}\\s*[,)}=:]|\\b${n}\\s*=>`
+    ).test(code.replace(/^import .*$/gm, ""))
+}
+
+/**
+ * One `import { ... } from "react"` per file (and per other external).
+ * esbuild keeps one statement per source module, with an alias for each
+ * repeat (`useRef as useRef2`), and bundlers keep every import statement
+ * of an external module and every name in it, used or not. Repeats become
+ * the first name where that can't change what a name refers to.
+ */
 const mergeExternalImports = (file) => {
     const code = fs.readFileSync(file, "utf8")
     const specs = new Map()
@@ -102,12 +123,27 @@ const mergeExternalImports = (file) => {
             return ""
         }
     )
+    if (first < 0) return
+    const renames = []
     let merged = ""
     specs.forEach((set, source) => {
-        merged += `import { ${[...set].join(", ")} } from "${source}";\n`
+        const names = [...set].filter((spec) => {
+            const [, imported, local] =
+                /^([\w$]+) as ([\w$]+)$/.exec(spec) || []
+            if (
+                !set.has(imported) ||
+                !new RegExp(`^${escape(imported)}\\d+$`).test(local) ||
+                mayDeclare(out, imported)
+            )
+                return true
+            renames.push([local, imported])
+        })
+        merged += `import { ${names.join(", ")} } from "${source}";\n`
     })
-    if (first >= 0) out = out.slice(0, first) + merged + out.slice(first)
-    out === code || fs.writeFileSync(file, out)
+    for (const [local, imported] of renames) {
+        out = out.replace(new RegExp(`\\b${escape(local)}\\b`, "g"), imported)
+    }
+    fs.writeFileSync(file, out.slice(0, first) + merged + out.slice(first))
 }
 
 const walk = (d) =>
