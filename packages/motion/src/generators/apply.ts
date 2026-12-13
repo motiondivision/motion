@@ -16,7 +16,8 @@ export const applyGeneratorOptions = ({
         // Velocity is in the keyframes' units: here, in 0-100 progress.
         const { keyframes = [], velocity } = options
         const span =
-            parseFloat(keyframes[keyframes.length - 1]) - parseFloat(keyframes[0])
+            parseFloat(keyframes[keyframes.length - 1]) -
+            parseFloat(keyframes[0])
         const generator = type({
             ...options,
             keyframes: [0, 100],
