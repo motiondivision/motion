@@ -36,7 +36,7 @@ export interface PanInfo {
     velocity: Point
 }
 
-export type ReorderAxis = "x" | "y"
+export type ReorderAxis = "x" | "y" | "xy"
 
 export type VariantLabels = string | string[]
 
@@ -264,4 +264,16 @@ export interface PresenceContextProps {
     initial?: false | Target | VariantLabels
     custom?: any
     keepValuesOnRemount?: boolean
+    /** @internal The layout nodes of its `AnimatePresence`. */
+    layout_?: PresenceLayout
+}
+
+/**
+ * @internal The layout nodes inside an `AnimatePresence`, snapshotted
+ * before exiting children are removed (the layout feature registers them
+ * and the function that takes the snapshots).
+ */
+export interface PresenceLayout {
+    nodes_: Set<{ willUpdate?: VoidFunction }>
+    flush_?: (safe?: boolean) => void
 }

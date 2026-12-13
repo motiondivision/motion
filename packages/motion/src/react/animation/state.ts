@@ -277,6 +277,17 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
                  */
                 if (target !== undefined || transformProps.has(key)) {
                     fallback[key] = target ?? transformDefault(key)
+                } else {
+                    /**
+                     * With nothing to return to, it stops where it is, and
+                     * returns there from now on.
+                     */
+                    const value = ve.getValue(key)
+                    if (value) {
+                        value.stop()
+                        ve.setBaseTarget(key, value.get())
+                        ;(ve as any).initialKeys_?.delete(key)
+                    }
                 }
             })
             animations.push([fallback, {}])

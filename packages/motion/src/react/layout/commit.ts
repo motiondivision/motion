@@ -5,7 +5,7 @@ import {
 import type { KeyframeGenerator } from "../../animation/types"
 import { spring } from "../../generators/spring"
 import { frame, frameData } from "../../frame"
-import { elementDragControls } from "../../gestures/drag/controls"
+import { activeDrags, elementDragControls } from "../../gestures/drag/controls"
 import { grantLayers, releaseLayer } from "../../layout/budget"
 import { addTrack, createClock, endFade } from "../../layout/clock"
 import { measureNodes, nextFlush } from "../../layout/flush"
@@ -87,6 +87,12 @@ export interface MotionLayoutNode extends ProjectionNode {
     kt_?: LayoutTrack
     h_?: number
     kick_?: (track: LayoutTrack) => number
+    /**
+     * The nearest dragged motion ancestor without a node, and the centre of
+     * its layout, when snapshotted and when measured.
+     */
+    dragFrom_?: any[]
+    dragTo_?: any[]
 }
 
 type Node = MotionLayoutNode
@@ -107,6 +113,8 @@ let snapped: Node[] = []
 let added: Node[] = []
 let leaving: Node[] = []
 let scheduled = false
+/** The flush the dragged elements were last measured in. */
+let refreshed = 0
 /** Nodes that left a `layoutId` since the last commit, by that id. */
 let left = new Map<string, Node>()
 const nodes = /* @__PURE__ */ new Set<Node>()
@@ -168,6 +176,35 @@ const transformOf = (ve: VisualElement) => {
 }
 
 /**
+ * The translate (px, of a box of `size`) and scale of `ve` on an axis.
+ */
+const own = (ve: VisualElement, i: number, size: number) => {
+    const v: any = ve.latestValues
+    return [
+        px(v[axes[i]] ?? v[i ? "translateY" : "translateX"], size),
+        (v[i ? "scaleY" : "scaleX"] ?? 1) * (v.scale ?? 1),
+    ]
+}
+
+/**
+ * Moves `box` (the layout of an element taken over through its `layoutId`)
+ * to where that element was shown, with its translate and scale (around
+ * its centre), less those the element taking over shows on top.
+ */
+const ownTransform = (box: Box, from: VisualElement, to: VisualElement) => {
+    for (let i = 0; i < 2; i++) {
+        const axis = box[axes[i]]
+        const size = length(axis)
+        const [t, s] = own(from, i, size)
+        const [tt, ts] = own(to, i, size)
+        const c = (axis.min + axis.max) / 2 + t - tt
+        const half = (size * s) / (ts || 1) / 2
+        axis.min = c - half
+        axis.max = c + half
+    }
+}
+
+/**
  * Measures `nodes` (into their layout, or snapshot), without the
  * translate and scale of their motion ancestors that have no node (those
  * with one are measured without theirs).
@@ -178,10 +215,31 @@ const measure = (nodes: Node[], layout?: boolean) => {
     for (const node of nodes) {
         const box = layout ? node.layout_ : node.snap_
         let shown: number[] | undefined
+        let drag: any[] | undefined
+        let searching = true
         for (let ve = node.ve_.parent; ve; ve = ve.parent) {
+            const dragging =
+                searching && elementDragControls.get(ve)?.isDragging
+            if (dragging) searching = false
             if (ve.projection) continue
             let t = found.get(ve)
             t === undefined && found.set(ve, (t = transformOf(ve)))
+            if (dragging) {
+                /**
+                 * Its children move with it: the centre of its layout box
+                 * (without its own translate).
+                 */
+                if (t) drag = [ve, t[0], t[1]]
+                else {
+                    const { x, y } = ve.measureViewportBox()
+                    const root = document.documentElement
+                    drag = [
+                        ve,
+                        (x.min + x.max) / 2 + root.scrollLeft,
+                        (y.min + y.max) / 2 + root.scrollTop,
+                    ]
+                }
+            }
             if (t) {
                 shown ||= [1, 0, 1, 0]
                 for (let i = 0; i < 2; i++) {
@@ -195,6 +253,7 @@ const measure = (nodes: Node[], layout?: boolean) => {
             }
         }
         layout ? (node.shown_ = shown) : (node.snapShown_ = shown)
+        layout ? (node.dragTo_ = drag) : (node.dragFrom_ = drag)
     }
 }
 
@@ -243,7 +302,16 @@ const snapVelocity = (node: Node, rates: Map<LayoutClock, number>) => {
  * a projecting node where it is shown now (so an interrupted animation
  * goes on from there), others by measuring.
  */
-export const flushSnapshots = () => {
+export const flushSnapshots = (safe?: boolean) => {
+    /**
+     * Before React changes the DOM, the layout of every dragged element is
+     * measured again: a later shift is React's, and moves it with its
+     * layout (one that happened outside a render doesn't).
+     */
+    if (safe && id && refreshed !== id) {
+        refreshed = id
+        activeDrags.forEach((controls) => controls.relayout_(true))
+    }
     if (!queue.length) return
     const nodes = queue.filter(
         (node) => node.snapAt_ !== id && node.element_.isConnected
@@ -256,6 +324,7 @@ export const flushSnapshots = () => {
         node.snapAt_ = id
         snapVelocity(node, rates)
         node.snapShown_ = node.shown_
+        node.dragFrom_ = undefined
         ;(node.live_ = node.projecting_)
             ? copyBox(node.snap_, node.target_)
             : reads.push(node)
@@ -275,6 +344,7 @@ export const keepSnapshot = (node: Node) => {
         refresh([node])
         snapVelocity(node, new Map())
         node.snapShown_ = node.shown_
+        node.dragFrom_ = undefined
         copyBox(
             node.snap_,
             (node.live_ = node.projecting_) ? node.target_ : node.layout_
@@ -760,10 +830,31 @@ const commit = () => {
             : undefined
         node.hasFrom_ = !!box
         copyBox(node.from_, box || node.layout_)
-        shared && mapBox(node.from_, (source as Node).snapShown_, node.shown_)
+        if (shared) {
+            mapBox(node.from_, (source as Node).snapShown_, node.shown_)
+            ownTransform(node.from_, source!.ve_, node.ve_)
+        }
+        /**
+         * It moves with a dragged ancestor (without a node) whose layout
+         * moved.
+         */
+        const df = node.dragFrom_
+        const dt = node.dragTo_
+        if (!shared && box && df && dt && df[0] === dt[0]) {
+            moveBox(node.from_, dt[1] - df[1], dt[2] - df[2])
+        }
         box && fitFrom(node.from_, node.layout_, node.type_)
         node.ve_.notify("LayoutMeasure", node.layout_, node.from_)
     }
+
+    /**
+     * Dragged elements stay under the pointer: those measured now moved
+     * with their layout change above, the others (React may move them
+     * without rendering them) move by their layout's shift.
+     */
+    activeDrags.forEach((controls, ve) =>
+        controls.relayout_(ve.projection?.measuredAt_ === flush)
+    )
 
     for (const node of kids) {
         const parent = node.parent_
@@ -785,6 +876,8 @@ const commit = () => {
         if (node.kid_ === flush) continue
         const { parent_: parent, anchor_: anchor, layout_: layout } = node
         const parentMeasured = parent?.measuredAt_ === flush
+        const parentDragged =
+            parent && elementDragControls.get(parent.ve_)?.isDragging
         /**
          * It animates relative to a parent that is shown moving, or that
          * is (or is relative to) a `layoutRoot`.
@@ -797,7 +890,8 @@ const commit = () => {
                 (parentMeasured &&
                     ((parent as Node).layoutRoot_ ||
                         parent.rel_ ||
-                        isRunning(parent as Node))))
+                        isRunning(parent as Node) ||
+                        parentDragged)))
         ))
         if (rel) {
             relative(node.relTo_, layout, parent!.layout_, anchor as any)
@@ -815,6 +909,14 @@ const commit = () => {
                     node.from_,
                     !parentMeasured
                         ? parent!.target_
+                        : parentDragged
+                        ? /**
+                           * A dragged parent doesn't animate: its children
+                           * move with it, from its snapshot as measured.
+                           */
+                          parent!.snapAt_ === flush
+                            ? parent!.snap_
+                            : parent!.layout_
                         : inside || !(parent as Node).still_
                         ? parent!.from_
                         : parent!.layout_,

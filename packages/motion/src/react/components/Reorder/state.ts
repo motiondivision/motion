@@ -320,8 +320,11 @@ export const startDrag = (item: ItemState, event: PointerEvent) => {
         // A move that presses another button isn't a move of this drag
         if (e.pointerId === d.id && !(e.button > 0)) d.p = clientPoint(e)
     }
-    const onUp = (e: PointerEvent) =>
-        e.pointerId === d.id && !d.item && endDrag()
+    /**
+     * Ends as the pointer lifts (`onDragEnd` comes a frame later), before
+     * the click it may make.
+     */
+    const onUp = (e: PointerEvent) => e.pointerId === d.id && endDrag()
     const listeners: [string, any][] = [
         ["pointermove", onMove],
         ["pointerup", onUp],

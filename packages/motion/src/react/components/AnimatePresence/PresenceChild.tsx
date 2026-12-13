@@ -7,7 +7,11 @@ import {
     useRef,
 } from "react"
 import { PresenceContext } from "../../context/PresenceContext"
-import type { PresenceContextProps, VariantLabels } from "../../types"
+import type {
+    PresenceContextProps,
+    PresenceLayout,
+    VariantLabels,
+} from "../../types"
 import { useConstant } from "../../utils/use-constant"
 import { PopChild } from "./PopChild"
 
@@ -22,6 +26,8 @@ export interface PresenceChildProps {
     anchorX?: "left" | "right"
     anchorY?: "top" | "bottom"
     root?: HTMLElement | ShadowRoot
+    /** @internal */
+    layout_?: PresenceLayout
 }
 
 /**
@@ -41,6 +47,7 @@ export const PresenceChild = ({
     anchorX,
     anchorY,
     root,
+    layout_,
 }: PresenceChildProps) => {
     const id = useId()
     /**
@@ -118,6 +125,7 @@ export const PresenceChild = ({
             custom,
             onExitComplete: childExitComplete,
             register,
+            layout_,
         }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [isPresent, custom]
