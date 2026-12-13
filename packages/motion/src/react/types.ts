@@ -36,7 +36,7 @@ export interface PanInfo {
     velocity: Point
 }
 
-export type ReorderAxis = "x" | "y"
+export type ReorderAxis = "x" | "y" | "xy"
 
 export type VariantLabels = string | string[]
 
