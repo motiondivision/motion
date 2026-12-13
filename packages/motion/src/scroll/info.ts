@@ -264,7 +264,7 @@ export const scrollInfo = (
             typeof ResizeObserver !== "undefined"
                 ? new ResizeObserver(onResize)
                 : undefined
-        page || observer?.observe(container!)
+        page || observer?.observe(container as Element)
 
         roots.set(
             key,
