@@ -44,6 +44,8 @@ const clientEntries = new Set([
 const lazyEntries = {
     "motion/features/layout-fetched": "src/react/features/layout-fetched.ts",
     "motion/features/drag-measure": "src/react/features/drag-measure.ts",
+    // Own file, so bundlers can split it from the LazyMotion chunk (`import("motion/react").then((m) => m.domMax)`)
+    "motion/features/bundles": "src/react/features/bundles.ts",
 }
 const entryPoints = [
     ...entries.map((e) => ({ in: `src/${e}.ts`, out: e })),
