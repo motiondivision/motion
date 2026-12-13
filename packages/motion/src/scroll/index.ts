@@ -40,6 +40,23 @@ const viewRange = (offset: any[] = defaultOffset) => {
     )
 }
 
+/**
+ * The target's nearest scroll container, the one a ViewTimeline tracks:
+ * `undefined` for the page.
+ */
+const scrollParent = (target: Element) => {
+    let element = target.parentElement
+    while (
+        element &&
+        !isPage(element) &&
+        element !== document.body &&
+        !/auto|scroll|hidden|overlay/.test(getComputedStyle(element).overflow)
+    ) {
+        element = element.parentElement
+    }
+    return isPage(element) || element === document.body ? undefined : element
+}
+
 const attachAnimation = (
     animation: AnimationPlaybackControls,
     axis: "x" | "y",
@@ -65,7 +82,9 @@ const attachAnimation = (
         })
     } else if (
         range &&
-        (supportsFlags.viewTimeline ?? !!timelines.ViewTimeline)
+        (supportsFlags.viewTimeline ?? !!timelines.ViewTimeline) &&
+        // It tracks the nearest scroll container, which must be `container`
+        scrollParent(target) === (page ? undefined : container)
     ) {
         timeline = new timelines.ViewTimeline({ subject: target, axis })
 
