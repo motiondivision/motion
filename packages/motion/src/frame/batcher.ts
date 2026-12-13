@@ -20,6 +20,7 @@ const createStep = (wake: VoidFunction): Step => {
     let nextFrame = new Set<FrameCallback>()
     const keepAlive = new WeakSet<FrameCallback>()
     let isProcessing: boolean | undefined
+    let runs = 0
     let running: FrameCallback | undefined
     let latest: FrameData
 
@@ -64,11 +65,13 @@ const createStep = (wake: VoidFunction): Step => {
         if (isProcessing) return
         latest = data
         isProcessing = true
+        step.run_ = ++runs
         const queue = thisFrame
         thisFrame = nextFrame
         nextFrame = queue
         thisFrame.forEach(run)
         thisFrame.clear()
+        step.run_ = 0
         isProcessing = false
     }
     step.size_ = () => nextFrame.size

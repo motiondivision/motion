@@ -46,17 +46,56 @@ const generators: { [type: string]: GeneratorFactory } = {
 export const getGenerator = (type?: AnimationGeneratorType): GeneratorFactory =>
     typeof type === "function" ? type : generators[type as string] || tween
 
+type Tick = (timestamp: number) => void
+
+/**
+ * Animations on the frame loop tick from one update callback, in the
+ * order they started.
+ */
+const ticking = /* @__PURE__ */ new Set<Tick>()
+
+/**
+ * Started while the update step runs: they tick from its next run, by
+ * the id of the run they were started in.
+ */
+const waiting = /* @__PURE__ */ new Map<Tick, number>()
+
+const tickAll = ({ timestamp }: FrameData) => {
+    const run = frame.update.run_!
+    waiting.forEach((started, tick) => {
+        if (started < run) {
+            ticking.add(tick)
+            waiting.delete(tick)
+        }
+    })
+    for (const tick of ticking) {
+        try {
+            tick(timestamp)
+        } catch (error) {
+            // Report without stopping the other animations.
+            queueMicrotask(() => {
+                throw error
+            })
+        }
+    }
+}
+
 /**
  * Runs an animation on the frame loop's update step.
  */
-const frameloopDriver: Driver = (update) => {
-    const run = ({ timestamp }: FrameData) => update(timestamp)
-    return {
-        start: (keepAlive = true) => frame.update(run, keepAlive),
-        stop: () => frame.update.cancel(run),
-        now: time.now,
-    }
-}
+const frameloopDriver: Driver = (update) => ({
+    start: () => {
+        const run = frame.update.run_
+        run ? waiting.set(update, run) : ticking.add(update)
+        frame.update(tickAll, true)
+    },
+    stop: () => {
+        ticking.delete(update)
+        waiting.delete(update)
+        ticking.size || waiting.size || frame.update.cancel(tickAll)
+    },
+    now: time.now,
+})
 
 /**
  * When an animation's first frame comes later than this (ms) after it was

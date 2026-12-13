@@ -34,6 +34,8 @@ export interface Step extends Schedule {
     process(data: FrameData): void
     /** Number of callbacks waiting for the next run. */
     size_(): number
+    /** While the step runs, the id of the run (counting from 1), else 0. */
+    run_?: number
 }
 
 export type Batcher = Record<StepName, Step>
