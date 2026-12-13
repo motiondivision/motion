@@ -98,12 +98,20 @@ const noneOf = (v: string | number, alpha = 0) => {
  * Any string with numbers or colours in it, for example
  * "0px 0px 10px rgba(0, 0, 0, 0.2)" or "translateX(10px) rotate(5deg)".
  */
+const tested = /* @__PURE__ */ new Map<string, boolean>()
+
 export const complex: ValueType<ComplexValue[]> = {
     test: (v) => {
         if (typeof v !== "string" || !isNaN(v as any)) return false
-        return analyseComplexValue(v).values.some(
-            (value) => typeof value !== "string"
-        )
+        let is = tested.get(v)
+        if (is === undefined) {
+            is = analyseComplexValue(v).values.some(
+                (value) => typeof value !== "string"
+            )
+            tested.size > 99 && tested.clear()
+            tested.set(v, is)
+        }
+        return is
     },
     parse: (v) => analyseComplexValue(v).values,
     transform: undefined,

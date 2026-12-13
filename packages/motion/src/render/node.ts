@@ -181,7 +181,7 @@ export const clearDirty = (node: RenderNode) => {
 }
 
 export const isWritable = (node: RenderNode, key: string) =>
-    !node.values.has(key) || node.writable_.has(key)
+    node.writable_.has(key) || !node.values.has(key)
 
 /**
  * The value of `key` if the node writes it.
