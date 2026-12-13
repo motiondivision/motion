@@ -167,7 +167,8 @@ const finish = (request: KeyframeRequest) => {
         if (v == null) v = i ? k[i - 1] : v
         if (typeof v === "string" && isNumericalString(v)) v = parseFloat(v)
         k[i] = v
-        if (template === undefined && v !== "none" && v != null) {
+        // 0 (an unset style reads as 0) takes the form of the others too.
+        if (template === undefined && v !== "none" && v != null && v !== 0) {
             if (typeof v === "number" || complex.test(v)) template = v
         }
     }
@@ -186,7 +187,13 @@ const finish = (request: KeyframeRequest) => {
         )
         for (let i = 0; i < k.length; i++) {
             const v = k[i]
-            if (v == null || v === "" || v === "none" || v === "transparent") {
+            if (
+                v == null ||
+                v === "" ||
+                v === "none" ||
+                v === "transparent" ||
+                (v === 0 && typeof template === "string")
+            ) {
                 if (template !== undefined) {
                     k[i] = getAnimatableNone(name_, template)
                 }

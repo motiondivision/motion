@@ -94,6 +94,8 @@ const createFollow =
         }
 
         const tick = (timestamp: number) => {
+            // A driver may tick once more after it was stopped.
+            if (!generator) return
             let elapsed = timestamp - startedAt
             // A new target takes over from the position and velocity now.
             if (isRetargeting) {
