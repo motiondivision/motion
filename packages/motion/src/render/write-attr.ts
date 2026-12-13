@@ -1,5 +1,5 @@
 import { isSVGElement } from "../utils/is-html-element"
-import type { Writer } from "./node"
+import { clearDirty, type Writer } from "./node"
 
 export const camelToDash = (key: string) =>
     key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
@@ -29,7 +29,7 @@ export const writeAttr: Writer = (node) => {
             ? (element[key] = value)
             : setAttr(element, name, value)
     }
-    node.dirty_.length = 0
+    clearDirty(node)
 }
 
 /**
@@ -40,5 +40,5 @@ export const writeProp: Writer = (node) => {
     for (let i = 0; i < dirty.length; i++) {
         element[dirty[i]] = node.get_(dirty[i])
     }
-    dirty.length = 0
+    clearDirty(node)
 }

@@ -1,6 +1,6 @@
 import { formatValue } from "./build/units"
 import { toAttributeName } from "./build/svg"
-import { isWritable, readWritable, Writer } from "./node"
+import { clearDirty, isWritable, readWritable, Writer } from "./node"
 import { setAttr } from "./write-attr"
 import { groupOf, setStyle, writeGroups } from "./write-style"
 
@@ -68,7 +68,7 @@ export const writeSVG: Writer = (node) => {
             setAttr(element, toAttributeName(key), value)
         }
     }
-    node.dirty_.length = 0
+    clearDirty(node)
 
     groups && writeGroups(node, groups)
 

@@ -134,6 +134,15 @@ export const createNode = (
  * Whether the node writes `key`: every key except those bound with
  * `node.set` alone.
  */
+/**
+ * Empties a node's dirty keys. Popping keeps the array's storage, which
+ * setting its length to 0 would drop (and allocate again next frame).
+ */
+export const clearDirty = (node: RenderNode) => {
+    const { dirty_ } = node
+    while (dirty_.length) dirty_.pop()
+}
+
 export const isWritable = (node: RenderNode, key: string) =>
     !node.values.has(key) || node.writable_.has(key)
 
@@ -149,7 +158,7 @@ export const readWritable = (node: RenderNode, key: string) =>
  */
 export const releaseNode = (node: RenderNode) => {
     node.unbinds_.forEach((unbind) => unbind())
-    node.dirty_.length = 0
+    clearDirty(node)
     for (const key in node.statics_) delete node.statics_[key]
     cancelFrame(node.render_)
 }

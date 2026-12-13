@@ -1,6 +1,7 @@
 import { isSVGElement } from "../utils/is-html-element"
 import { formatValue } from "./build/units"
 import {
+    clearDirty,
     isTransformKey,
     isWritable,
     readWritable,
@@ -135,6 +136,6 @@ export const writeStyle: Writer = (node) => {
             ? (groups |= group)
             : setStyle(style, key, formatValue(key, node.get_(key)))
     }
-    node.dirty_.length = 0
+    clearDirty(node)
     groups && writeGroups(node, groups)
 }
