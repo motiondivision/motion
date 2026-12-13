@@ -127,7 +127,7 @@ export class VisualElement<Instance = any> {
         visualElementStore.set(instance, this)
         this.values.forEach((value, key) => this.bindValue_(key, value))
         this.parent?.children.add(this)
-        node.dirty_.size && frame.render(node.render_)
+        node.dirty_.length && frame.render(node.render_)
     }
 
     unmount() {
@@ -368,7 +368,7 @@ export class VisualElement<Instance = any> {
     }
 
     renderFrame_() {
-        if (this.current && this.node_.dirty_.size) this.flush()
+        if (this.current && this.node_.dirty_.length) this.flush()
         if (this.updated_) {
             if (frameData.isProcessing) {
                 this.updated_ = false

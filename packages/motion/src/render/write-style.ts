@@ -135,6 +135,6 @@ export const writeStyle: Writer = (node) => {
             ? (groups |= group)
             : setStyle(style, key, formatValue(key, node.get_(key)))
     }
-    node.dirty_.clear()
+    node.dirty_.length = 0
     groups && writeGroups(node, groups)
 }

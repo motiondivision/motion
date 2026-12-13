@@ -36,7 +36,8 @@ export interface RenderNode {
     /** Bound keys that are written to the element. */
     writable_: Set<string>
     /** Keys changed since the last write. */
-    dirty_: Set<string>
+    /** Keys changed since the last write, each once. */
+    dirty_: string[]
     /** Last values of keys that are no longer bound (light nodes). */
     statics_: Record<string, any>
     /** Marks `key` changed and schedules a render. */
@@ -71,7 +72,7 @@ export const createNode = (
     const values = new Map<string, MotionValue>()
     const unbinds = new Map<string, VoidFunction>()
     const writable = new Set<string>()
-    const dirty = new Set<string>()
+    const dirty: string[] = []
     const statics: Record<string, any> = {}
 
     const node: RenderNode = {
@@ -83,7 +84,7 @@ export const createNode = (
         dirty_: dirty,
         statics_: statics,
         mark_: (key) => {
-            dirty.add(key)
+            dirty.includes(key) || dirty.push(key)
             frame.render(node.render_)
         },
         get_: (key) => {
@@ -115,7 +116,8 @@ export const createNode = (
                     unbinds.delete(key)
                     values.delete(key)
                     writable.delete(key)
-                    dirty.delete(key)
+                    const i = dirty.indexOf(key)
+                    i < 0 || dirty.splice(i, 1)
                     statics[key] = value.get()
                 }
             }
@@ -147,7 +149,7 @@ export const readWritable = (node: RenderNode, key: string) =>
  */
 export const releaseNode = (node: RenderNode) => {
     node.unbinds_.forEach((unbind) => unbind())
-    node.dirty_.clear()
+    node.dirty_.length = 0
     for (const key in node.statics_) delete node.statics_[key]
     cancelFrame(node.render_)
 }

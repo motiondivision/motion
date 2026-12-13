@@ -68,7 +68,7 @@ export const writeSVG: Writer = (node) => {
             setAttr(element, toAttributeName(key), value)
         }
     }
-    node.dirty_.clear()
+    node.dirty_.length = 0
 
     groups && writeGroups(node, groups)
 

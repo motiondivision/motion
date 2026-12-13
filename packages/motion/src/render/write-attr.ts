@@ -29,13 +29,16 @@ export const writeAttr: Writer = (node) => {
             ? (element[key] = value)
             : setAttr(element, name, value)
     }
-    node.dirty_.clear()
+    node.dirty_.length = 0
 }
 
 /**
  * Writes the dirty keys of a node as properties of its object.
  */
 export const writeProp: Writer = (node) => {
-    for (const key of node.dirty_) node.element_[key] = node.get_(key)
-    node.dirty_.clear()
+    const { dirty_: dirty, element_: element } = node
+    for (let i = 0; i < dirty.length; i++) {
+        element[dirty[i]] = node.get_(dirty[i])
+    }
+    dirty.length = 0
 }
