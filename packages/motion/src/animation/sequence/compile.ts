@@ -262,23 +262,19 @@ export const compile = (
                     const first = pts[0][0]
                     const lastTime = pts[pts.length - 1][0]
                     const points = track.pts_
-                    let n = points.length
-                    let prev = null
-                    if (!n || points[n - 1][0] <= first) {
-                        // After every earlier point (the usual case).
-                        if (n) prev = points[n - 1][1]
-                        while (n && points[n - 1][0] >= first) n--
-                        points.length = n
-                        pts[0][1] ??= prev
-                        points.push(...pts)
-                    } else {
-                        for (const p of points) p[0] <= first && (prev = p[1])
-                        pts[0][1] ??= prev
-                        track.pts_ = points
-                            .filter((p) => p[0] < first || p[0] > lastTime)
-                            .concat(pts)
-                            .sort((a, b) => a[0] - b[0])
-                    }
+                    /**
+                     * Points stay in time order: from the end, pass the
+                     * points after the segment, those it covers, and find
+                     * the last one at or before its start.
+                     */
+                    let after = points.length
+                    while (after && points[after - 1][0] > lastTime) after--
+                    let covered = after
+                    while (covered && points[covered - 1][0] >= first) covered--
+                    let prev = after
+                    while (prev && points[prev - 1][0] > first) prev--
+                    pts[0][1] ??= prev ? points[prev - 1][1] : null
+                    points.splice(covered, after - covered, ...pts)
                 }
             }
         }

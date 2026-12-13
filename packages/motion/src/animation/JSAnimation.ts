@@ -106,7 +106,7 @@ export const setValue = (value: MotionValue | undefined, v: any) =>
     value && v !== value.current && value.set(v)
 
 /**
- * The state frame-loop ticks of blended tweens return (nothing reads it).
+ * The state that blended frames return (nothing reads it).
  */
 const tickState: AnimationState<any> = { done: false, value: 0 }
 
@@ -121,7 +121,7 @@ const maxStartDelay = 40
  * `time` counts from the start of the animation, delay included.
  */
 export class JSAnimation<T = any>
-    implements AnimationPlaybackControlsWithThen, Finishable, Blend
+    implements AnimationPlaybackControlsWithThen, Finishable
 {
     state: AnimationPlayState = "idle"
     startTime: number | null = null
@@ -148,11 +148,6 @@ export class JSAnimation<T = any>
     repeatDelay_!: number
     onUpdate_?: (v: any) => void
     value_?: MotionValue
-    /** Copied from a two-keyframe tween, which ticks blend directly. */
-    ease_?: (p: number) => number
-    mix_?: (p: number) => any
-    from_?: any
-    to_?: any
 
     driver_?: ReturnType<Driver>
     /** Time held while paused or before playing, in ms */
@@ -222,12 +217,6 @@ export class JSAnimation<T = any>
                       velocity: -velocity,
                   })
                 : undefined
-
-        const { ease_, mix_, from_, to_ } = generator as Blend
-        this.ease_ = ease_
-        this.mix_ = mix_
-        this.from_ = from_
-        this.to_ = to_
 
         const duration = (this.duration_ =
             generator.calculatedDuration ?? calcGeneratorDuration(generator))
@@ -307,12 +296,11 @@ export class JSAnimation<T = any>
             elapsed = local
         }
 
-        let state: AnimationState<any>
+        let state = tickState
         let value: any
-        if (this.ease_ && generator === this.generator_) {
-            // The animation's own copy: no generator to look up.
-            value = blend(this, elapsed / duration)
-            state = sample ? generator.next(elapsed) : tickState
+        // Frames of two-keyframe tweens blend without a sample function.
+        if ((generator as Blend).ease_ && !sample) {
+            value = blend(generator as Blend, elapsed / duration)
         } else {
             state = generator.next(elapsed)
             value = this.mapOutput_ ? this.mapOutput_(state.value) : state.value
@@ -324,7 +312,7 @@ export class JSAnimation<T = any>
                 ? active >= total
                 : state.done
         if (done && speed >= 0 && this.final_ !== undefined) value = this.final_
-        // tickState is never read: writing it would only cost.
+        // Writing tickState would only box numbers.
         if (state !== tickState) {
             state.value = value
             state.done = done
