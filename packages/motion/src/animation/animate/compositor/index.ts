@@ -4,6 +4,7 @@ import { time } from "../../../frame/time"
 import type { FrameData } from "../../../frame/types"
 import { formatValue } from "../../../render/build/units"
 import { isTransformKey, readWritable, RenderNode } from "../../../render/node"
+import { transformDefault } from "../../../render/read"
 import { visualElementStore } from "../../../render/store"
 import { transformPropOrder } from "../../../render/transform-props"
 import {
@@ -303,6 +304,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     let builtAt = 0
     /** The WAAPI animation's playback rate. */
     let rate = 1
+    /** Rebuilds once the delay of tracks that wait for it ends. */
+    let timer: ReturnType<typeof setTimeout> | undefined
     /** Paused with every track: when, and where each track held. */
     let heldAt: number | undefined
     let holds: number[] = []
@@ -388,6 +391,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             endOf(t) <= now && t.tick_(now)
         })
         isScheduled = false
+        clearTimeout(timer)
 
         if (!tracks.size) {
             isBusy = isSeeked = false
@@ -508,6 +512,29 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             native = n
             lead = t
         })
+
+        /**
+         * Long delays wait off the compositor: until they end the tracks
+         * show their first keyframes, as they would on the main thread.
+         */
+        const wait = isNative
+            ? lead!.startTime! + lead!.delay_ / lead!.speed_ - now
+            : 0
+        if (wait > 50) {
+            handOver(now)
+            tracks.forEach((t) => {
+                const { motionValue: value, keyframes: k } = t.options_
+                const v = value?.get()
+                // An unset value shows its default (or the style it read).
+                t.hold_ === null &&
+                    (v === undefined
+                        ? k[0] !== transformDefault(t.key_)
+                        : v !== k[0]) &&
+                    t.tick_(now)
+            })
+            timer = setTimeout(schedule, wait)
+            return
+        }
 
         let next: Animation
         if (isNative) {
