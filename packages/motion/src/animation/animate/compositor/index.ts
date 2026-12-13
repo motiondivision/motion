@@ -6,8 +6,14 @@ import { formatValue } from "../../../render/build/units"
 import { isTransformKey, readWritable, RenderNode } from "../../../render/node"
 import { visualElementStore } from "../../../render/store"
 import { transformPropOrder } from "../../../render/transform-props"
+import {
+    generateLinearEasing,
+    mapEasingToNativeEasing,
+    supportsLinearEasing,
+} from "../../../easing/native"
+import { keyframes as tween } from "../../../generators/keyframes"
 import { noop } from "../../../utils/noop"
-import { JSAnimation } from "../../JSAnimation"
+import { getGenerator, JSAnimation } from "../../JSAnimation"
 import type { Driver, ValueAnimationOptions } from "../../types"
 
 /**
@@ -47,6 +53,91 @@ const endOf = (t: Track) =>
     t.hold_ !== null || !t.speed_
         ? Infinity
         : t.startTime! + (t.speed_ > 0 ? (t.delay_ + t.total_) / t.speed_ : 0)
+
+/**
+ * Generator curves (as linear() easings of 0-1 progress), by the options
+ * that shape them, so identical springs on many elements sample once.
+ */
+const curves = /* @__PURE__ */ new Map<string, string>()
+
+const isNumber = (v: unknown) => typeof v === "number"
+
+/**
+ * How a running track plays as WAAPI keyframe timing without sampling it:
+ * a key (equal for tracks that can share one WAAPI animation) and the
+ * easing, or undefined when WAAPI can't express it.
+ */
+const nativeOf = (t: Track): [string, string | string[]] | undefined => {
+    const o: any = t.options_
+    const { keyframes, type, times, repeat = 0, repeatType } = o
+    const factory = getGenerator(type)
+    if (
+        t.speed_ < 0 ||
+        o.repeatDelay ||
+        t.mapOutput_ ||
+        !keyframes.every(isNumber)
+    ) {
+        return
+    }
+    let ease: any
+    if (factory === tween) {
+        ease = o.ease || "easeInOut"
+        if (
+            !supportsLinearEasing() &&
+            [].concat(ease).some((e) => typeof e === "function")
+        ) {
+            return
+        }
+        ease = mapEasingToNativeEasing(ease, t.duration_)
+    } else {
+        const [from, to] = keyframes
+        if (keyframes.length !== 2 || from === to || !supportsLinearEasing())
+            return
+        const key =
+            typeof type === "function" && factory !== getGenerator("spring")
+                ? ""
+                : [
+                      from,
+                      to,
+                      o.velocity,
+                      o.stiffness,
+                      o.damping,
+                      o.mass,
+                      o.bounce,
+                      o.visualDuration,
+                      o.duration,
+                      o.restSpeed,
+                      o.restDelta,
+                  ].join()
+        ease = key && curves.get(key)
+        if (!ease) {
+            const d = t.duration_
+            const g = t.generator_
+            ease = generateLinearEasing(
+                (p) => (g.next(d * p).value - from) / (to - from),
+                d
+            )
+            if (key) {
+                curves.size > 50 && curves.clear()
+                curves.set(key, ease)
+            }
+        }
+    }
+    return [
+        [
+            t.startTime,
+            t.delay_,
+            t.duration_,
+            t.speed_,
+            repeat,
+            repeatType,
+            keyframes.length,
+            times,
+            ease,
+        ].join(" "),
+        ease,
+    ]
+}
 
 /**
  * One value's animation as part of an element's transform.
@@ -203,6 +294,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     let built: Track[] = []
     let speeds: number[] = []
     let builtAt = 0
+    /** The WAAPI animation's playback rate. */
+    let rate = 1
     /** Paused with every track: when, and where each track held. */
     let heldAt: number | undefined
     let holds: number[] = []
@@ -253,11 +346,19 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         }
     }
 
-    const sample = (byKey: Record<string, Track>, w: number) => {
+    /**
+     * The transform at wall time `w`, or with every running track at its
+     * keyframe `i`.
+     */
+    const sample = (byKey: Record<string, Track>, w: number, i = -1) => {
         let transform = ""
         for (const key of transformPropOrder) {
             const t = byKey[key]
-            const v = t ? t.at_(t.local_(w)) : readWritable(node, key)
+            const v = !t
+                ? readWritable(node, key)
+                : i < 0 || t.hold_ !== null || !t.speed_
+                ? t.at_(t.local_(w))
+                : t.options_.keyframes[i]
             if (v !== undefined) {
                 transform += `${fnNames[key] || key}(${formatValue(key, v)}) `
             }
@@ -304,7 +405,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
                     heldAt = now
                     holds = list.map((t) => t.hold_!)
                     animation.pause()
-                    animation.currentTime = now - builtAt
+                    animation.currentTime = (now - builtAt) * rate
                     // The element's style shows where they paused.
                     list.forEach((t) => t.tick_(t.hold_!, true))
                 }
@@ -371,23 +472,70 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         if (isTicking) cancelFrame(tick)
         isTicking = false
 
-        let iterations = 1
-        if (end === Infinity) {
-            end = now + (cycle || 1000)
-            if (isLoop) iterations = Infinity
-        }
-        const span = end - now
-        const count = isRunning ? Math.min(Math.ceil(span / 10), 600) : 1
-        const keyframes: string[] = []
-        for (let i = 0; i <= count; i++) {
-            keyframes.push(sample(byKey, now + (span * i) / count))
-        }
+        /**
+         * Running tracks with the same timing and easings WAAPI can
+         * express play as their own keyframes, with every other value
+         * held where it is.
+         */
+        let lead: Track | undefined
+        let native: ReturnType<typeof nativeOf>
+        let isNative = isRunning
+        tracks.forEach((t) => {
+            if (!isNative || t.hold_ !== null || !t.speed_) return
+            const n = nativeOf(t)
+            if (!n || (native && n[0] !== native[0])) isNative = false
+            native = n
+            lead = t
+        })
 
-        const next = (element as HTMLElement).animate(
-            { transform: keyframes },
-            { duration: span, iterations, fill: "both" }
-        )
-        next.startTime = builtAt = now
+        let next: Animation
+        if (isNative) {
+            const {
+                keyframes: k,
+                times,
+                repeat = 0,
+                repeatType,
+            } = lead!.options_
+            const transform: string[] = []
+            for (let i = 0; i < k.length; i++) {
+                transform.push(sample(byKey, now, i))
+            }
+            let easing = native![1]
+            const frames: PropertyIndexedKeyframes = { transform }
+            if (times) frames.offset = times
+            if (Array.isArray(easing)) {
+                frames.easing = easing
+                easing = "linear"
+            }
+            next = (element as HTMLElement).animate(frames, {
+                delay: lead!.delay_,
+                duration: lead!.duration_,
+                easing,
+                iterations: repeat + 1,
+                direction: repeatType === "reverse" ? "alternate" : "normal",
+                fill: "both",
+            })
+            next.playbackRate = lead!.speed_
+            next.startTime = builtAt = lead!.startTime!
+        } else {
+            let iterations = 1
+            if (end === Infinity) {
+                end = now + (cycle || 1000)
+                if (isLoop) iterations = Infinity
+            }
+            const span = end - now
+            const count = isRunning ? Math.min(Math.ceil(span / 10), 600) : 1
+            const keyframes: string[] = []
+            for (let i = 0; i <= count; i++) {
+                keyframes.push(sample(byKey, now + (span * i) / count))
+            }
+            next = (element as HTMLElement).animate(
+                { transform: keyframes },
+                { duration: span, iterations, fill: "both" }
+            )
+            next.startTime = builtAt = now
+        }
+        rate = isNative ? lead!.speed_ : 1
         // Only an animation of playing tracks can pause and play with them
         built = list.every((t) => t.hold_ === null) ? list : []
         speeds = list.map((t) => t.speed_)
