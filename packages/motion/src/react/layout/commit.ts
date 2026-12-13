@@ -138,7 +138,7 @@ const reset = () =>
  * The flush the nodes snapshotted now belong to: they are measured and
  * animated together once React has changed the DOM.
  */
-const current = () => id || (id = nextFlush())
+export const current = () => id || (id = nextFlush())
 
 /**
  * Queues a snapshot of `node`: its layout before React changes the DOM,
