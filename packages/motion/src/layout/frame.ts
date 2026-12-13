@@ -172,7 +172,7 @@ const hasOwnTransform = (node: ProjectionNode) => {
 const writeUpdated = () => {
     for (let i = 0; i < toWrite.length; i++) {
         const node = toWrite[i]
-        node.written_ === stamp || writeProjection(node)
+        node.written_ === stamp || writeProjection(node, true)
     }
     toWrite.length = 0
 }
@@ -275,8 +275,9 @@ const own = (latest: any, key: string) =>
  * `borderRadius` and `boxShadow` values (blended from the node a shared
  * animation starts from). Unchanged styles aren't written again. Once it
  * stops projecting, the element's own values are written back.
+ * `noOwn`: the visual element has no transform values of its own.
  */
-export const writeProjection = (node: ProjectionNode) => {
+export const writeProjection = (node: ProjectionNode, noOwn?: boolean) => {
     const { ve_: ve } = node
     node.written_ = stamp
     const style = node.style_
@@ -330,7 +331,7 @@ export const writeProjection = (node: ProjectionNode) => {
               "px)" +
               (scaled ? " scale(" + sx + ", " + sy + ")" : "")
             : ""
-    const t = ownTransform(node)
+    const t = noOwn ? "" : ownTransform(node)
     if (t) transform = transform ? transform + " " + t : t
     style.transform = ve.transform_(transform || "none", transform) || "none"
 
