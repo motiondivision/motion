@@ -107,7 +107,10 @@ export const animateMotionValue =
         }
         options.type = inferTransitionType(options)
         options.ease ??= keyframes.length > 2 ? undefined : "easeOut"
-        if (options.duration) options.duration *= 1000
+        // A duration that isn't a number of seconds gets the default.
+        const { duration } = options
+        if (duration! >= 0) options.duration = duration! * 1000
+        else if (duration !== undefined) delete options.duration
         if (options.repeatDelay) options.repeatDelay *= 1000
         if (options.from !== undefined) keyframes[0] = options.from
         // Tweens and springs a timeline maps can become linear tweens.
@@ -207,6 +210,7 @@ const createAnimation = (
     if (keyframes.length < 2) {
         options.type = "keyframes"
         options.duration = 0
+        options.times = undefined
     }
     return tryAccelerate(options) || new JSAnimation(options)
 }
