@@ -23,7 +23,9 @@ const animateAny = (subject: any, keyframes?: any, options: any = {}) => {
     const defaults = (getActiveScope() as any)?.transition
     if (
         Array.isArray(subject) &&
-        subject.some((v) => Array.isArray(v) || v?.sequence)
+        // An empty array is an empty sequence.
+        (!subject.length ||
+            subject.some((v) => Array.isArray(v) || v?.sequence))
     ) {
         return animateSequence(
             subject,
