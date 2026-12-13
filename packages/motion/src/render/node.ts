@@ -35,7 +35,6 @@ export interface RenderNode {
     owner_?: any
     /** Bound keys that are written to the element. */
     writable_: Set<string>
-    /** Keys changed since the last write. */
     /** Keys changed since the last write, each once. */
     dirty_: string[]
     /** Last values of keys that are no longer bound (light nodes). */
@@ -46,6 +45,10 @@ export interface RenderNode {
     get_(key: string): any
     /** Writes the node (through its owner if it has one). */
     render_(): void
+    /** Waits in the render queue. */
+    queued_?: boolean
+    /** The render step run it was queued in (0 outside the step). */
+    queuedIn_?: number
     /** Whether an SVG element got its transform box and origin. */
     box_?: boolean
     /** Whether the last transform built wasn't "none". */
@@ -63,6 +66,33 @@ export interface RenderNode {
 
 export const isTransformKey = (key: string) =>
     transformProps.has(key) || key === "pathRotation" || key === "transform"
+
+/**
+ * Nodes waiting to render, in the order they were marked: one render
+ * callback writes them all. `spare` keeps the other array's storage.
+ */
+let queue: RenderNode[] = []
+let spare: RenderNode[] = []
+
+const renderNodes = () => {
+    const run = frame.render.run_!
+    const list = queue
+    queue = spare
+    spare = list
+    for (let i = 0; i < list.length; i++) {
+        const node = list[i]
+        if (!node.queued_) continue
+        // Marked while this step ran: it renders in the next frame.
+        if (node.queuedIn_! >= run) {
+            queue.push(node)
+            frame.render(renderNodes)
+        } else {
+            node.queued_ = false
+            node.render_()
+        }
+    }
+    while (list.length) list.pop()
+}
 
 export const createNode = (
     element: any,
@@ -85,7 +115,12 @@ export const createNode = (
         statics_: statics,
         mark_: (key) => {
             dirty.includes(key) || dirty.push(key)
-            frame.render(node.render_)
+            if (!node.queued_) {
+                node.queued_ = true
+                node.queuedIn_ = frame.render.run_
+                queue.push(node)
+                frame.render(renderNodes)
+            }
         },
         get_: (key) => {
             if (owner) return owner.latestValues[key]
@@ -160,5 +195,13 @@ export const releaseNode = (node: RenderNode) => {
     node.unbinds_.forEach((unbind) => unbind())
     clearDirty(node)
     for (const key in node.statics_) delete node.statics_[key]
+    cancelRender(node)
+}
+
+/**
+ * Cancels the node's scheduled render.
+ */
+export const cancelRender = (node: RenderNode) => {
+    node.queued_ = false
     cancelFrame(node.render_)
 }

@@ -1,11 +1,11 @@
 import type { ResolvedValues } from "../animation/types"
-import { cancelFrame, frame, frameData } from "../frame"
+import { frame, frameData } from "../frame"
 import { SubscriptionManager } from "../utils/subscription-manager"
 import { isMotionValue, MotionValue, motionValue } from "../value"
 import { isNumericalString } from "../value-types/find"
 import { addStyleValue } from "./add-style-value"
 import { formatValue } from "./build/units"
-import { createNode, RenderNode, Writer } from "./node"
+import { cancelRender, createNode, RenderNode, Writer } from "./node"
 import { readStyle } from "./read"
 import { visualElementStore } from "./store"
 import { transformPropOrder } from "./transform-props"
@@ -136,7 +136,7 @@ export class VisualElement<Instance = any> {
         this.unbinds_.clear()
         this.tracks_.forEach((untrack) => untrack())
         this.tracks_.clear()
-        cancelFrame(this.node_.render_)
+        cancelRender(this.node_)
         this.values.forEach((value) => value.owner === this && value.stop())
         for (const key in this.features) this.features[key].unmount?.()
         this.features = {}
