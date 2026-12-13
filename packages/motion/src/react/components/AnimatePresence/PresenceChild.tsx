@@ -57,20 +57,20 @@ export const PresenceChild = ({
     const elements = useConstant(
         () => new Map<string | number, () => Element | null>()
     )
-    const state = useRef({ isPresent, isDone: false, onExitComplete })
+    const state = useRef({ isPresent, isDone_: false, onExitComplete })
     const latest = state.current
     latest.onExitComplete = onExitComplete
 
     if (latest.isPresent !== isPresent) {
         latest.isPresent = isPresent
-        latest.isDone = false
+        latest.isDone_ = false
         for (const key of children_.keys()) children_.set(key, false)
     }
 
     const checkComplete = useCallback(() => {
-        if (latest.isPresent || latest.isDone) return
+        if (latest.isPresent || latest.isDone_) return
         for (const isComplete of children_.values()) if (!isComplete) return
-        latest.isDone = true
+        latest.isDone_ = true
         latest.onExitComplete?.()
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])

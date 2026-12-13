@@ -62,7 +62,7 @@ export class VisualElement<Instance = any> {
     children = new Set<VisualElement>()
     depth: number
     props: any
-    prevProps?: any
+    prevProps_?: any
     presenceContext: any
     latestValues: ResolvedValues
     renderState: any
@@ -190,7 +190,7 @@ export class VisualElement<Instance = any> {
 
     update(props: any, presenceContext?: any) {
         const { transformTemplate } = this.props
-        this.prevProps = this.props
+        this.prevProps_ = this.props
         this.props = props
         this.presenceContext = presenceContext
 
@@ -211,7 +211,7 @@ export class VisualElement<Instance = any> {
          * WAAPI move to the main thread.
          */
         props.onUpdate &&
-            !this.prevProps?.onUpdate &&
+            !this.prevProps_?.onUpdate &&
             this.values.forEach((value: any) =>
                 value.animation?.toMainThread_?.()
             )

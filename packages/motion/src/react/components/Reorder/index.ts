@@ -268,8 +268,8 @@ export const createReorder = (factory: any): ReorderComponents => {
                     onPointerDown?.(event)
                 },
                 onDragStart: (event: any, info: any) => {
-                    if (item.adopted) {
-                        item.adopted = false
+                    if (item.adopted_) {
+                        item.adopted_ = false
                     } else {
                         startDrag(item, event)
                         onDragStart?.(event, info)

@@ -27,7 +27,7 @@ export interface ItemState {
     controls: DragControls
     mounted?: boolean
     /** A drag carried on from the item's previous group: its start is not a new drag. */
-    adopted?: boolean
+    adopted_?: boolean
 }
 
 export interface GroupState {
@@ -230,7 +230,7 @@ export const mountItem = (item: ItemState) => {
     const previous = d.item
     previous?.mounted && previous.controls.cancel()
     d.item = item
-    item.adopted = true
+    item.adopted_ = true
 
     // Under the pointer, as it was dragged in the previous group
     const centre = centreOf(boxesOf([item])[0])

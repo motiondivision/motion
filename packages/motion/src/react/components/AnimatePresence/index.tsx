@@ -69,7 +69,7 @@ export const AnimatePresence = ({
     const latest = useRef({
         present,
         onExitComplete,
-        exitDone: false,
+        exitDone_: false,
     }).current
     latest.onExitComplete = onExitComplete
 
@@ -102,8 +102,8 @@ export const AnimatePresence = ({
      */
     useEffect(
         () => () => {
-            if (latest.exitDone) {
-                latest.exitDone = false
+            if (latest.exitDone_) {
+                latest.exitDone_ = false
                 latest.onExitComplete?.()
             }
         },
@@ -140,7 +140,7 @@ export const AnimatePresence = ({
         exiting.set(key, true)
         for (const isDone of exiting.values()) if (!isDone) return
 
-        latest.exitDone = true
+        latest.exitDone_ = true
         forceRender?.()
         /**
          * The children that stay may move once the exiting ones are gone:

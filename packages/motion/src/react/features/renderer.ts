@@ -49,7 +49,7 @@ const update = (instance: MotionInstance) => {
     const props = getProps(instance)
     ve.update(props, instance.presence_)
     const { style = {}, transformTemplate } = props
-    const prevStyle = ve.prevProps?.style || {}
+    const prevStyle = ve.prevProps_?.style || {}
     for (const key in style) {
         const next = style[key]
         if (isMotionValue(next)) continue
@@ -77,7 +77,7 @@ const update = (instance: MotionInstance) => {
      * Without its template, an element with no transform is written
      * `none` (React has removed the templated transform).
      */
-    ve.prevProps?.transformTemplate &&
+    ve.prevProps_?.transformTemplate &&
         !transformTemplate &&
         !style.transform &&
         ve.setStaticValue("transform", "none")
