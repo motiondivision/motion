@@ -254,11 +254,11 @@ export class Track extends JSAnimation {
     }
 
     /**
-     * Seconds since the delay ended. Set, it counts from the start, as
-     * WAAPI's currentTime does.
+     * Seconds from the start, delay included, read live (the value isn't
+     * rendered every frame while on the compositor).
      */
     get time() {
-        return (this.time_() - this.delay_) / 1000
+        return this.time_() / 1000
     }
 
     set time(seconds: number) {
