@@ -114,11 +114,14 @@ const measure = (element: HTMLElement, name: string, v: any): number => {
 
 /**
  * Whether positional keyframes are in different units (or in ones only the
- * browser can convert, such as calc() or "auto"). 0 and "none" fit any unit.
+ * browser can convert, such as calc() or "auto"). 0 and "none" fit any
+ * unit, and wildcards (null) take the unit of the keyframe before them.
  */
 const hasMixedUnits = (k: any[]) => {
+    // Numbers are px.
+    if (k.every((v) => v == null || typeof v === "number")) return
     const units = new Set(
-        k.filter((v) => !isZero(v) && v !== "none").map(unitOf)
+        k.filter((v) => v != null && !isZero(v) && v !== "none").map(unitOf)
     )
     return units.size > 1 || units.has(undefined)
 }

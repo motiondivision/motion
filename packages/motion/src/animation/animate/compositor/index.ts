@@ -49,6 +49,18 @@ const fnNames: Record<string, string> = {
 }
 
 /**
+ * Compositors waiting to rebuild, all at once in one microtask (or in
+ * the render step of a frame that runs).
+ */
+let rebuilds: VoidFunction[] = []
+
+const rebuildAll = () => {
+    const list = rebuilds
+    rebuilds = []
+    for (let i = 0; i < list.length; i++) list[i]()
+}
+
+/**
  * One transform function, or nothing for an unset value.
  */
 const fn = (key: string, v: any) =>
@@ -318,8 +330,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     const schedule = () => {
         if (!isScheduled) {
             isScheduled = true
-            queueMicrotask(run)
-            frameData.isProcessing && frame.render(run, false, true)
+            rebuilds.push(run) === 1 && queueMicrotask(rebuildAll)
+            frameData.isProcessing && frame.render(rebuildAll, false, true)
         }
     }
 
