@@ -81,9 +81,11 @@ export const createMotionComponent = (
         }
 
         const { initial, animate } = getCurrentTreeVariants(props, parent)
+        // Fixed at the first render: it decides which hooks run.
+        const isStatic = useRef(config.isStatic).current
 
         const initialValues = useRef<Record<string, any> | null>(null)
-        if (!initialValues.current || config.isStatic) {
+        if (!initialValues.current || isStatic) {
             initialValues.current = makeLatestValues(
                 props,
                 parent,
@@ -98,7 +100,7 @@ export const createMotionComponent = (
         let instance: MotionInstance | undefined
         let featureElements: ReactElement[] | undefined
 
-        if (!config.isStatic && typeof window !== "undefined") {
+        if (!isStatic && typeof window !== "undefined") {
             ;[visualElement, ref, instance] = useVisualElement(
                 props,
                 config,
@@ -127,7 +129,7 @@ export const createMotionComponent = (
                         )
                 }
             }
-        } else if (config.isStatic) {
+        } else if (isStatic) {
             /**
              * Without a visual element, a static component renders again
              * when its motion values change (after any render in progress).
