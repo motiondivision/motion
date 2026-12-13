@@ -6,6 +6,7 @@ import type { VisualElement } from "../../render/VisualElement"
 import { isMotionValue } from "../../value"
 import { LayoutGroupContext } from "../context/LayoutGroupContext"
 import { PresenceContext } from "../context/PresenceContext"
+import type { PresenceLayout } from "../types"
 import { anyProp, MotionFeatureDefinition } from "../features/definitions"
 import {
     isVariantLabel,
@@ -126,12 +127,15 @@ const LayoutFeature = (ve: LayoutElement) => {
     let unregister: VoidFunction | undefined
     let isPresent = true
     const presenceId = {}
+    let presenceLayout: PresenceLayout | undefined
 
     const stop = () => {
         if (node) {
             node.offs_?.forEach((off) => off())
             node.layoutId_ && leaveId(node)
             ve.group_?.remove(node)
+            presenceLayout?.nodes_.delete(node)
+            presenceLayout = undefined
             disposeLayoutNode(node, true)
             node = undefined
         }
@@ -198,6 +202,15 @@ const LayoutFeature = (ve: LayoutElement) => {
         }
 
         const presence = ve.presenceContext
+        const layout = presence?.layout_
+        if (layout !== presenceLayout) {
+            presenceLayout?.nodes_.delete(node)
+            presenceLayout = layout
+            if (layout) {
+                layout.nodes_.add(node)
+                layout.flush_ = flushSnapshots
+            }
+        }
         if (props.layoutId && presence?.register && !unregister) {
             unregister = presence.register(presenceId)
         }
@@ -320,6 +333,14 @@ class Measure extends Component<MeasureProps> {
             keepSnapshot(node)
             stacks.get(node.layoutId_)?.forEach(willUpdate)
         }
+        /**
+         * An exiting child leaves: the rest of its `AnimatePresence` may
+         * move.
+         */
+        node.exiting_ &&
+            this.props.visualElement.presenceContext?.layout_?.nodes_.forEach(
+                (other: Node) => other.willUpdate?.()
+            )
         this.props.group?.remove(node)
         flushSnapshots()
         leaveNode(node)

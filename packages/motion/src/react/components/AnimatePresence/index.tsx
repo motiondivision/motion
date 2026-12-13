@@ -13,7 +13,7 @@ import {
 import { invariant } from "../../../utils/errors"
 import { LayoutGroupContext } from "../../context/LayoutGroupContext"
 import { usePresence } from "../../hooks/use-presence"
-import type { AnimatePresenceProps } from "../../types"
+import type { AnimatePresenceProps, PresenceLayout } from "../../types"
 import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
 import { PresenceChild } from "./PresenceChild"
@@ -64,6 +64,8 @@ export const AnimatePresence = ({
      * Keys of exiting children -> whether their exit is complete.
      */
     const exiting = useConstant(() => new Map<Key, boolean>())
+    const layout = useConstant<PresenceLayout>(() => ({ nodes_: new Set() }))
+    const affectsLayout = presenceAffectsLayout && mode !== "popLayout"
     const latest = useRef({
         present,
         onExitComplete,
@@ -141,6 +143,15 @@ export const AnimatePresence = ({
         latest.exitDone = true
         forceRender?.()
         /**
+         * The children that stay may move once the exiting ones are gone:
+         * their layout is snapshotted now, before React changes the DOM
+         * (they may not render).
+         */
+        if (affectsLayout) {
+            layout.nodes_.forEach((node) => node.willUpdate?.())
+            layout.flush_?.(true)
+        }
+        /**
          * An update of what's rendered, rather than a value, so a
          * transition render this interrupts keeps the children it adds.
          */
@@ -177,6 +188,7 @@ export const AnimatePresence = ({
                         anchorX={anchorX}
                         anchorY={anchorY}
                         root={root}
+                        layout_={affectsLayout ? layout : undefined}
                         onExitComplete={
                             isPresent ? undefined : () => onChildExit(key)
                         }
