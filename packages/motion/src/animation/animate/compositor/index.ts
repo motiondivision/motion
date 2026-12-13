@@ -12,6 +12,7 @@ import {
     supportsLinearEasing,
 } from "../../../easing/native"
 import { keyframes as tween } from "../../../generators/keyframes"
+import { spring } from "../../../generators/spring"
 import { noop } from "../../../utils/noop"
 import { getGenerator, JSAnimation } from "../../JSAnimation"
 import type { Driver, ValueAnimationOptions } from "../../types"
@@ -45,6 +46,12 @@ const fnNames: Record<string, string> = {
     z: "translateZ",
     transformPerspective: "perspective",
 }
+
+/**
+ * One transform function, or nothing for an unset value.
+ */
+const fn = (key: string, v: any) =>
+    v === undefined ? "" : `${fnNames[key] || key}(${formatValue(key, v)}) `
 
 /**
  * Wall time (on the `time.now()` clock) at which a running track ends.
@@ -94,7 +101,7 @@ const nativeOf = (t: Track): [string, string | string[]] | undefined => {
         if (keyframes.length !== 2 || from === to || !supportsLinearEasing())
             return
         const key =
-            typeof type === "function" && factory !== getGenerator("spring")
+            typeof type === "function" && factory !== spring
                 ? ""
                 : [
                       from,
@@ -115,7 +122,8 @@ const nativeOf = (t: Track): [string, string | string[]] | undefined => {
             const g = t.generator_
             ease = generateLinearEasing(
                 (p) => (g.next(d * p).value - from) / (to - from),
-                d
+                d,
+                30
             )
             if (key) {
                 curves.size > 50 && curves.clear()
@@ -133,7 +141,6 @@ const nativeOf = (t: Track): [string, string | string[]] | undefined => {
             repeatType,
             keyframes.length,
             times,
-            ease,
         ].join(" "),
         ease,
     ]
@@ -348,20 +355,22 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
 
     /**
      * The transform at wall time `w`, or with every running track at its
-     * keyframe `i`.
+     * keyframe `i`. `parts` are the tracks and the other values' functions
+     * in transform order.
      */
-    const sample = (byKey: Record<string, Track>, w: number, i = -1) => {
+    const sample = (parts: (Track | string)[], w: number, i = -1) => {
         let transform = ""
-        for (const key of transformPropOrder) {
-            const t = byKey[key]
-            const v = !t
-                ? readWritable(node, key)
-                : i < 0 || t.hold_ !== null || !t.speed_
-                ? t.at_(t.local_(w))
-                : t.options_.keyframes[i]
-            if (v !== undefined) {
-                transform += `${fnNames[key] || key}(${formatValue(key, v)}) `
-            }
+        for (let j = 0; j < parts.length; j++) {
+            const t = parts[j]
+            transform +=
+                typeof t === "string"
+                    ? t
+                    : fn(
+                          t.key_,
+                          i < 0 || t.hold_ !== null || !t.speed_
+                              ? t.at_(t.local_(w))
+                              : t.options_.keyframes[i]
+                      )
         }
         return transform || "none"
     }
@@ -472,6 +481,13 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         if (isTicking) cancelFrame(tick)
         isTicking = false
 
+        const parts: (Track | string)[] = []
+        for (const key of transformPropOrder) {
+            const t = byKey[key]
+            const part = t || fn(key, readWritable(node, key))
+            part && parts.push(part)
+        }
+
         /**
          * Running tracks with the same timing and easings WAAPI can
          * express play as their own keyframes, with every other value
@@ -483,7 +499,12 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         tracks.forEach((t) => {
             if (!isNative || t.hold_ !== null || !t.speed_) return
             const n = nativeOf(t)
-            if (!n || (native && n[0] !== native[0])) isNative = false
+            if (
+                !n ||
+                (native && (n[0] !== native[0] || "" + n[1] !== "" + native[1]))
+            ) {
+                isNative = false
+            }
             native = n
             lead = t
         })
@@ -498,7 +519,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             } = lead!.options_
             const transform: string[] = []
             for (let i = 0; i < k.length; i++) {
-                transform.push(sample(byKey, now, i))
+                transform.push(sample(parts, now, i))
             }
             let easing = native![1]
             const frames: PropertyIndexedKeyframes = { transform }
@@ -527,7 +548,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             const count = isRunning ? Math.min(Math.ceil(span / 10), 600) : 1
             const keyframes: string[] = []
             for (let i = 0; i <= count; i++) {
-                keyframes.push(sample(byKey, now + (span * i) / count))
+                keyframes.push(sample(parts, now + (span * i) / count))
             }
             next = (element as HTMLElement).animate(
                 { transform: keyframes },
