@@ -44,6 +44,16 @@ export interface GroupState {
     /** An order sent to `onReorder` from `from` that hasn't rendered yet. */
     pending?: any[]
     from?: any[]
+    /** Each value's first index in `values`, and the array it is for. */
+    index_?: Map<any, number>
+    indexed_?: any[]
+    /**
+     * [values, stop, the index of the first shown item in values (-1:
+     * `stop` is shown)], from which the tab stop follows.
+     */
+    stop_?: [any[], any, number]
+    /** The group is unmounting: its items don't move the tab stop. */
+    gone_?: boolean
 }
 
 export interface BoardState {
@@ -110,13 +120,25 @@ const on = (
 ) => (remove ? removeEventListener : addEventListener)(type, listener, options)
 
 /**
+ * Each value's first index in `values`, built once per `values` array.
+ */
+const indexOf = (g: GroupState) => {
+    if (g.indexed_ !== g.values) {
+        const index = (g.index_ = new Map())
+        g.indexed_ = g.values
+        g.values.forEach((v, i) => index.has(v) || index.set(v, i))
+    }
+    return g.index_!
+}
+
+/**
  * The items that are mounted and in `values`, in `values` order.
  */
 export const shownItems = (g: GroupState) => {
-    const { values } = g
+    const index = indexOf(g)
     return [...g.items]
-        .filter((item) => values.includes(item.value))
-        .sort((a, b) => values.indexOf(a.value) - values.indexOf(b.value))
+        .filter((item) => index.has(item.value))
+        .sort((a, b) => index.get(a.value)! - index.get(b.value)!)
 }
 
 const valuesOf = (items: ItemState[]) => items.map((item) => item.value)
@@ -141,21 +163,38 @@ export const detectAxis = (g: GroupState): Axis => {
 }
 
 /**
+ * `first` (the index of the first shown item, or -1 for a shown `stop`)
+ * with `item` shown too.
+ */
+const fold = (g: GroupState, first: number, item: ItemState) => {
+    const i = indexOf(g).get(item.value)
+    return i === undefined
+        ? first
+        : item.value === g.stop
+        ? -1
+        : Math.min(first, i)
+}
+
+/**
  * Roving tab order: one item of the group, the last focused or else the
  * first shown, is in the tab order. Items outside `values` keep theirs.
+ * Worked out once for each values and stop, then kept as items mount.
  */
 const stopOf = (g: GroupState) => {
-    const shown = valuesOf(shownItems(g))
-    return shown.includes(g.stop)
-        ? g.stop
-        : shown.length
-        ? shown[0]
-        : g.values[0]
+    const { values, stop } = g
+    let cached = g.stop_
+    if (!cached || cached[0] !== values || cached[1] !== stop) {
+        let first = Infinity
+        g.items.forEach((item) => (first = fold(g, first, item)))
+        cached = g.stop_ = [values, stop, first]
+    }
+    const first = cached[2]
+    return first < 0 ? stop : values[first < Infinity ? first : 0]
 }
 
 export const tabIndexOf = (g: GroupState, item: ItemState, stop = stopOf(g)) =>
     item.props.tabIndex ??
-    (g.values.includes(item.value) && item.value !== stop ? -1 : 0)
+    (indexOf(g).has(item.value) && item.value !== stop ? -1 : 0)
 
 export const applyStops = (g: GroupState, only?: ItemState) => {
     const stop = stopOf(g)
@@ -168,9 +207,32 @@ export const applyStops = (g: GroupState, only?: ItemState) => {
     })
 }
 
+/**
+ * An item mounts: it may come before the tab stop worked out so far.
+ */
+export const joinGroup = (g: GroupState, item: ItemState) => {
+    g.items.add(item)
+    const cached = g.stop_
+    cached && (cached[2] = fold(g, cached[2], item))
+    applyStops(g, item)
+}
+
+/**
+ * An item unmounts: only the tab stop's own item moves the tab stop.
+ */
+export const leaveGroup = (g: GroupState, item: ItemState) => {
+    g.items.delete(item)
+    if (g.gone_) {
+        g.stop_ = undefined
+    } else if (item.value === stopOf(g)) {
+        g.stop_ = undefined
+        applyStops(g)
+    }
+}
+
 export const focusItem = (item: ItemState) => {
     const { g } = item
-    if (g.values.includes(item.value)) {
+    if (indexOf(g).has(item.value)) {
         g.stop = item.value
         applyStops(g)
     }
@@ -560,13 +622,18 @@ export const dragItem = (item: ItemState, velocity: Point) => {
     const shown = shownItems(g)
     const i = shown.indexOf(item)
     if (i < 0) return
-    const boxes = boxesOf(shown)
     let j = -1
     if (g.axis === "xy") {
-        j = nearest(boxes, p)
+        j = nearest(boxesOf(shown), p)
         j === i && (j = -1)
     } else {
         const axis = g.axis
+        // Only the item and its neighbours are measured
+        const boxes: Box[] = []
+        const near = [i - 1, i, i + 1].filter((k) => shown[k])
+        boxesOf(near.map((k) => shown[k])).forEach(
+            (box, k) => (boxes[near[k]] = box)
+        )
         const { min, max } = boxes[i][axis]
         const half = (max - min) / 2
         const centre = (min + max) / 2

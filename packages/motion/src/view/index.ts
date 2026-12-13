@@ -74,6 +74,8 @@ interface Job {
     reject_: (error: unknown) => void
     skip_?: boolean
     vt_?: any
+    /** Ends the job: its cleanups run once. */
+    done_?: VoidFunction
 }
 
 const queue: Job[] = []
@@ -106,13 +108,14 @@ const start = (job: Job, flushed: Job[] = []) => {
             (controls) => jobs.forEach((j) => j.resolve_(controls)),
             (error) => jobs.forEach((j) => j.reject_(error))
         )
-    const done = () => {
+    const done = (job.done_ = () => {
         cleanups.forEach((cleanup) => cleanup())
+        cleanups.length = 0
         if (current === job) {
             current = undefined
             next()
         }
-    }
+    })
 
     if (job.skip_ || !doc?.startViewTransition) {
         settle(update().then(() => toViewControls([]))).then(done)
@@ -454,10 +457,16 @@ export const animateView = (
         job.skip_ = true
         job.vt_?.skipTransition()
     })
-    queueMicrotask(() =>
-        interrupt === "immediate"
-            ? start(job, queue.splice(0))
-            : (queue.push(job), next())
-    )
+    queueMicrotask(() => {
+        if (interrupt === "immediate") {
+            const flushed = queue.splice(0)
+            // The running job lets go of its names before this one reads them
+            current?.done_?.()
+            start(job, flushed)
+        } else {
+            queue.push(job)
+            next()
+        }
+    })
     return builder
 }

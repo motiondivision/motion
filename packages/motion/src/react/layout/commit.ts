@@ -138,7 +138,7 @@ const reset = () =>
  * The flush the nodes snapshotted now belong to: they are measured and
  * animated together once React has changed the DOM.
  */
-const current = () => id || (id = nextFlush())
+export const current = () => id || (id = nextFlush())
 
 /**
  * Queues a snapshot of `node`: its layout before React changes the DOM,
@@ -445,10 +445,17 @@ const fitFrom = (from: Box, layout: Box, type?: string) => {
 const fades = (node?: ProjectionNode): unknown =>
     node && (node.fade_ || fades(node.parent_))
 
+/**
+ * Read once per commit: the media query, and each transition's clock key.
+ */
+let prefersReduced: boolean | undefined
+let clockKeys = /* @__PURE__ */ new Map<any, any>()
+
 const reducesMotion = (props: any) =>
     props.reducedMotion === "always" ||
     (props.reducedMotion === "user" &&
-        !!window.matchMedia?.("(prefers-reduced-motion)").matches)
+        (prefersReduced ??= !!window.matchMedia?.("(prefers-reduced-motion)")
+            .matches))
 
 /**
  * Nodes with equal transitions share a clock, also when each component
@@ -456,14 +463,19 @@ const reducesMotion = (props: any) =>
  * function) only shares with the same object.
  */
 const clockKey = (t: any) => {
-    try {
-        return JSON.stringify(t, (_, v) => {
-            if (typeof v === "function") throw 0
-            return v
-        })
-    } catch (e) {
-        return t
+    let key = clockKeys.get(t)
+    if (key === undefined) {
+        try {
+            key = JSON.stringify(t, (_, v) => {
+                if (typeof v === "function") throw 0
+                return v
+            })
+        } catch (e) {
+            key = t
+        }
+        clockKeys.set(t, key)
     }
+    return key
 }
 
 /**
@@ -622,6 +634,8 @@ const shift = (node: Node, flush: number, dx: number, dy: number) => {
  */
 const commit = () => {
     scheduled = false
+    prefersReduced = undefined
+    clockKeys = new Map()
     flushSnapshots()
     const flush = current()
     id = 0

@@ -7,6 +7,17 @@
  */
 import { press } from "motion"
 
+// jsdom has no PointerEvent; keyboard presses dispatch pointer events
+if (typeof (globalThis as any).PointerEvent === "undefined") {
+    ;(globalThis as any).PointerEvent = class extends MouseEvent {
+        isPrimary: boolean
+        constructor(type: string, init: any = {}) {
+            super(type, init)
+            this.isPrimary = init.isPrimary ?? true
+        }
+    }
+}
+
 afterEach(() => {
     document.body.innerHTML = ""
 })

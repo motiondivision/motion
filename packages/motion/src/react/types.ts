@@ -276,4 +276,6 @@ export interface PresenceContextProps {
 export interface PresenceLayout {
     nodes_: Set<{ willUpdate?: VoidFunction }>
     flush_?: (safe?: boolean) => void
+    /** The flush its nodes were last all queued in. */
+    at_?: number
 }

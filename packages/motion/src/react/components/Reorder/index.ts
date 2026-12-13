@@ -28,9 +28,11 @@ import {
     dragItem,
     endDrag,
     focusItem,
+    joinGroup,
     GroupState,
     ItemState,
     keyDown,
+    leaveGroup,
     measureConstraints,
     mountItem,
     pressItem,
@@ -142,11 +144,12 @@ export const createReorder = (factory: any): ReorderComponents => {
             })
 
             useIsomorphicLayoutEffect(() => {
-                if (board) {
-                    board.groups.add(g)
-                    return () => {
-                        board.groups.delete(g)
-                    }
+                g.gone_ = false
+                board?.groups.add(g)
+                return () => {
+                    // Before its items' cleanups, as it unmounts
+                    g.gone_ = true
+                    board?.groups.delete(g)
                 }
             }, [board])
 
@@ -228,14 +231,12 @@ export const createReorder = (factory: any): ReorderComponents => {
 
             useIsomorphicLayoutEffect(() => {
                 item.mounted = true
-                g.items.add(item)
-                applyStops(g, item)
+                joinGroup(g, item)
                 mountItem(item)
                 return () => {
                     item.mounted = false
-                    g.items.delete(item)
+                    leaveGroup(g, item)
                     unmountItem(item)
-                    applyStops(g)
                     queueMicrotask(() => item.mounted || removeItem(item))
                 }
             }, [])

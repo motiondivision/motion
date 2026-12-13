@@ -45,3 +45,15 @@ test("stopping one of two subscriptions with the same callback keeps the other",
     expect(callback).toHaveBeenCalledTimes(1)
     stopB()
 })
+
+test("stopping one of two window subscriptions with the same callback keeps the other", () => {
+    const callback = vi.fn()
+    const stopA = resize(callback)
+    const stopB = resize(callback)
+    stopA()
+    window.dispatchEvent(new Event("resize"))
+    expect(callback).toHaveBeenCalledTimes(1)
+    stopB()
+    window.dispatchEvent(new Event("resize"))
+    expect(callback).toHaveBeenCalledTimes(1)
+})

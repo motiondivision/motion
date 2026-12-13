@@ -13,14 +13,17 @@ interface Props {
 
 const createNodeGroup = (): NodeGroup => {
     const nodes = new Set<any>()
-    const dirty = () => nodes.forEach((node) => node.willUpdate?.())
+    let dirtyAt: number
     return {
         add: (node) => nodes.add(node),
-        remove: (node) => {
-            nodes.delete(node)
-            dirty()
+        remove: (node) => nodes.delete(node),
+        // Once per flush: every member is queued for all of it
+        dirty: (flush) => {
+            if (dirtyAt !== flush) {
+                dirtyAt = flush
+                nodes.forEach((node) => node.willUpdate?.())
+            }
         },
-        dirty,
     }
 }
 

@@ -2,7 +2,7 @@ import { cancelFrame, frame } from "../frame/index"
 import { time } from "../frame/time"
 import type { FrameData } from "../frame/types"
 import { bindToScope } from "../scope/current"
-import { isDragActive } from "./drag/lock"
+import { isDragActive, pinching } from "./drag/lock"
 import type { GestureTarget, OnPressStartEvent, PressOptions } from "./types"
 import { isInside, setupGesture } from "./utils/setup"
 
@@ -133,6 +133,19 @@ export const press = (
 
                 const final = presses + 1 >= count
                 reached = !holdMs
+                const id = event.pointerId
+                const pinches = pinching.count_
+
+                /**
+                 * Follow only the pointer that started the press. A pinch
+                 * that started since is never a press: it cancels.
+                 */
+                const own =
+                    (listener: (e: PointerEvent) => void) =>
+                    (e: PointerEvent) =>
+                        pinching.count_ !== pinches
+                            ? finish(e, false)
+                            : e.pointerId === id && listener(e)
 
                 const onUp = (upEvent: PointerEvent) => {
                     const inside = isInside(element, upEvent.target)
@@ -148,16 +161,16 @@ export const press = (
                 }
 
                 const listeners: [string, (event: any) => void][] = [
-                    ["pointerup", onUp],
-                    ["pointercancel", (e: PointerEvent) => finish(e, false)],
+                    ["pointerup", own(onUp)],
+                    ["pointercancel", own((e) => finish(e, false))],
                     [
                         "pointermove",
-                        (e: PointerEvent) => {
+                        own((e) => {
                             // A long press, or a press that started a drag
                             moved(point(e), origin, 3) &&
                                 (timed || isDragActive()) &&
                                 finish(e, false)
-                        },
+                        }),
                     ],
                 ]
                 // Stop the touch context menu during a long press
@@ -232,14 +245,13 @@ export const press = (
                 }
             }
 
-            element.addEventListener(
-                "focus",
-                () => {
-                    element.addEventListener("keydown", onKeyDown, eventOptions)
-                    element.addEventListener("blur", onBlur, eventOptions)
-                },
-                eventOptions
-            )
+            const onFocus = () => {
+                element.addEventListener("keydown", onKeyDown, eventOptions)
+                element.addEventListener("blur", onBlur, eventOptions)
+            }
+            element.addEventListener("focus", onFocus, eventOptions)
+            // Already focused (autofocus, or a gesture created again)
+            element === document.activeElement && onFocus()
         }
     })
 

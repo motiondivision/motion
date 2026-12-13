@@ -78,10 +78,12 @@ export function resize(
 ): VoidFunction {
     if (typeof target === "function") {
         if (typeof window === "undefined") return noop
+        // One entry per subscription, even with a shared callback
+        const handler: WindowResizeHandler = (info) => target(info)
         windowHandlers.size || addEventListener("resize", notifyWindow)
-        windowHandlers.add(target)
+        windowHandlers.add(handler)
         return addToScope(() => {
-            windowHandlers.delete(target)
+            windowHandlers.delete(handler)
             windowHandlers.size || removeEventListener("resize", notifyWindow)
         })
     }
@@ -89,6 +91,7 @@ export function resize(
     if (typeof ResizeObserver === "undefined") return noop
     observer ||= new ResizeObserver(notifyElements)
     const elements = resolveElements(target)
+    const handler: ResizeHandler = (element, info) => onResize!(element, info)
 
     elements.forEach((element) => {
         let handlers = elementHandlers.get(element)
@@ -96,13 +99,13 @@ export function resize(
             elementHandlers.set(element, (handlers = new Set()))
             observer!.observe(element)
         }
-        handlers.add(onResize!)
+        handlers.add(handler)
     })
 
     return addToScope(() =>
         elements.forEach((element) => {
             const handlers = elementHandlers.get(element)
-            if (handlers?.delete(onResize!) && !handlers.size) {
+            if (handlers?.delete(handler) && !handlers.size) {
                 elementHandlers.delete(element)
                 observer?.unobserve(element)
                 if (!elementHandlers.size) {

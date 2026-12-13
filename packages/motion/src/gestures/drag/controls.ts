@@ -45,6 +45,29 @@ export const elementDragControls = /* @__PURE__ */ new WeakMap<
     DragControlsState
 >()
 
+/**
+ * Draggables whose constraints are measured in the next read step, all in
+ * one batch: every transform reset, then every read, then every restore,
+ * so the browser lays out once rather than once per element.
+ */
+const measureJobs = /* @__PURE__ */ new Map<any, VoidFunction>()
+let batching: boolean | undefined
+const measureAll = () => {
+    const transforms: string[] = []
+    measureJobs.forEach((_, element) => {
+        transforms.push(element.style.transform)
+        element.style.transform = "none"
+    })
+    batching = true
+    measureJobs.forEach((job) => job())
+    batching = false
+    let i = 0
+    measureJobs.forEach((_, element) => {
+        element.style.transform = transforms[i++]
+    })
+    measureJobs.clear()
+}
+
 interface Range {
     min?: number
     max?: number
@@ -152,9 +175,9 @@ export const createDragControls = (
     const measureUntransformed = () => {
         const { style } = visualElement.current as HTMLElement
         const transform = style.transform
-        style.transform = "none"
+        batching || (style.transform = "none")
         const box = visualElement.measureViewportBox()
-        style.transform = transform
+        batching || (style.transform = transform)
         return box
     }
 
@@ -514,14 +537,24 @@ export const createDragControls = (
              * next frame's read step: a constraints ref to an ancestor is
              * only attached after the element's own effects ran.
              */
+            /**
+             * Element constraints are measured in the read step (this
+             * frame's if it is running), with every other draggable's.
+             */
+            const queue = () => {
+                if (getConstraintsElement()) {
+                    measureJobs.set(element, onResize)
+                    frame.read(measureAll, false, true)
+                } else onResize()
+            }
             let stopResize: VoidFunction = noop
             const measure = () => {
                 const target = getConstraintsElement()
-                target && (stopResize = resize([element, target], onResize))
-                onResize()
+                target && (stopResize = resize([element, target], queue))
+                queue()
             }
             frame.read(measure)
-            const stopWindowResize = resize(onResize)
+            const stopWindowResize = resize(queue)
             element.addEventListener("pointerdown", onPointerDown)
 
             /**
@@ -540,6 +573,7 @@ export const createDragControls = (
 
             return () => {
                 cancelFrame(measure)
+                measureJobs.delete(element)
                 stopLayout()
                 stopResize()
                 stopWindowResize()

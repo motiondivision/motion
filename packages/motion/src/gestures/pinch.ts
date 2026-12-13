@@ -135,10 +135,12 @@ export const pinchGesture = (
         point.x = (a.x + b.x) / 2
         point.y = (a.y + b.y) / 2
         const angle = Math.atan2(b.y - a.y, b.x - a.x) / toRadians
-        if (startDistance === undefined) {
-            startDistance = Math.hypot(b.x - a.x, b.y - a.y)
+        const distance = Math.hypot(b.x - a.x, b.y - a.y)
+        // Touches at one point: measure from the first spread instead
+        if (!startDistance) {
+            startDistance = distance
         } else {
-            scale = Math.hypot(b.x - a.x, b.y - a.y) / startDistance || 1
+            scale = distance / startDistance || 1
             rotate += ((angle - prevAngle + 540) % 360) - 180
         }
         prevAngle = angle
@@ -335,8 +337,10 @@ export const pinchGesture = (
     }
 
     const onPointerUp = (event: PointerEvent) => {
-        if (pointers.delete(event.pointerId)) {
+        if (pointers.has(event.pointerId)) {
+            // A move still pending is measured with both pointers
             input === 1 && end(event)
+            pointers.delete(event.pointerId)
             pointers.size || removeWindowListeners()
         }
     }

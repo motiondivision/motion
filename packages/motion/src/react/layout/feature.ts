@@ -16,6 +16,7 @@ import {
 } from "../render/visual-state"
 import {
     addNode,
+    current,
     disposeLayoutNode,
     flushSnapshots,
     keepSnapshot,
@@ -133,6 +134,7 @@ const LayoutFeature = (ve: LayoutElement) => {
             node.offs_?.forEach((off) => off())
             node.layoutId_ && leaveId(node)
             ve.group_?.remove(node)
+            ve.group_?.dirty(current())
             presenceLayout?.nodes_.delete(node)
             presenceLayout = undefined
             disposeLayoutNode(node, true)
@@ -290,7 +292,7 @@ class Measure extends Component<MeasureProps> {
         ) {
             setOptions(node, props)
             willUpdate(node)
-            group?.dirty()
+            group?.dirty(current())
             /**
              * A mount has no getSnapshotBeforeUpdate: the DOM is unchanged
              * until this render commits.
@@ -336,11 +338,15 @@ class Measure extends Component<MeasureProps> {
          * An exiting child leaves: the rest of its `AnimatePresence` may
          * move.
          */
-        node.exiting_ &&
-            this.props.visualElement.presenceContext?.layout_?.nodes_.forEach(
-                (other: Node) => other.willUpdate?.()
-            )
-        this.props.group?.remove(node)
+        const flush = current()
+        const presence = this.props.visualElement.presenceContext?.layout_
+        if (node.exiting_ && presence && presence.at_ !== flush) {
+            presence.at_ = flush
+            presence.nodes_.forEach((other: Node) => other.willUpdate?.())
+        }
+        const { group } = this.props
+        group?.remove(node)
+        group?.dirty(flush)
         flushSnapshots()
         leaveNode(node)
     }

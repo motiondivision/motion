@@ -64,7 +64,8 @@ export const isSame = (a?: any[], b?: any[]) =>
  */
 export const fillSlots = (values: any[], shown: any[], order: any[]) => {
     let i = 0
-    return values.map((value) => (shown.includes(value) ? order[i++] : value))
+    const isShown = new Set(shown)
+    return values.map((value) => (isShown.has(value) ? order[i++] : value))
 }
 
 /**

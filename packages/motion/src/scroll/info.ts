@@ -45,6 +45,8 @@ interface Root {
     trackers_: number
     poll_: VoidFunction
     stop_: VoidFunction
+    /** Watches an element container and the targets for size changes. */
+    observer_?: ResizeObserver
 }
 
 const axes = ["x", "y"] as const
@@ -258,6 +260,11 @@ export const scrollInfo = (
         }
         key.addEventListener("scroll", onChange, { passive: true })
         addEventListener("resize", onResize)
+        const observer =
+            typeof ResizeObserver !== "undefined"
+                ? new ResizeObserver(onResize)
+                : undefined
+        page || observer?.observe(container as Element)
 
         roots.set(
             key,
@@ -269,6 +276,7 @@ export const scrollInfo = (
                 metrics_: [],
                 time_: 0,
                 trackers_: 0,
+                observer_: observer,
                 poll_: () => {
                     const { element_: element, metrics_: metrics } = root
                     if (
@@ -282,6 +290,7 @@ export const scrollInfo = (
                 stop_: () => {
                     key.removeEventListener("scroll", onChange)
                     removeEventListener("resize", onResize)
+                    observer?.disconnect()
                     cancelFrame(root.poll_)
                     roots.delete(key)
                     dirty.delete(root)
@@ -290,9 +299,12 @@ export const scrollInfo = (
         )
     }
 
-    const { targets_: targets } = root
+    const { targets_: targets, observer_: observer } = root
     let box = target && targets.get(target)
-    target && (box ? box[4]++ : targets.set(target, (box = [0, 0, 0, 0, 1])))
+    if (target && !(box && box[4]++)) {
+        targets.set(target, (box = [0, 0, 0, 0, 1]))
+        observer?.observe(target)
+    }
     const sub: Subscription = {
         callback_: bindToScope(onScroll),
         info_: { time: 0, x: createAxis(), y: createAxis() },
@@ -309,7 +321,10 @@ export const scrollInfo = (
 
     return addToScope(() => {
         root.subs_.delete(sub)
-        target && (--box![4] || targets.delete(target))
+        if (target && !--box![4]) {
+            targets.delete(target)
+            observer?.unobserve(target)
+        }
         trackContentSize && (--root.trackers_ || cancelFrame(root.poll_))
         root.subs_.size || root.stop_()
     })
