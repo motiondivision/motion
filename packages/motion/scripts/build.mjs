@@ -82,6 +82,43 @@ const syncSwap = {
     },
 }
 
+/**
+ * One `import { ... } from "react"` per file (and per other external).
+ * esbuild keeps one statement per source module, and bundlers keep every
+ * import statement of an external module, used or not.
+ */
+const mergeExternalImports = (file) => {
+    const code = fs.readFileSync(file, "utf8")
+    const specs = new Map()
+    let first = -1
+    let out = code.replace(
+        /^import \{([^}]*)\} from "([^".][^"]*)";\n/gm,
+        (_, names, source, offset) => {
+            if (first < 0) first = offset
+            const set = specs.get(source) || new Set()
+            for (const name of names.split(","))
+                name.trim() && set.add(name.trim())
+            specs.set(source, set)
+            return ""
+        }
+    )
+    let merged = ""
+    specs.forEach((set, source) => {
+        merged += `import { ${[...set].join(", ")} } from "${source}";\n`
+    })
+    if (first >= 0) out = out.slice(0, first) + merged + out.slice(first)
+    out === code || fs.writeFileSync(file, out)
+}
+
+const walk = (d) =>
+    fs
+        .readdirSync(d, { withFileTypes: true })
+        .flatMap((f) =>
+            f.isDirectory()
+                ? walk(path.join(d, f.name))
+                : [path.join(d, f.name)]
+        )
+
 const prependUseClient = (file) => {
     const code = fs.readFileSync(file, "utf8")
     if (!code.startsWith('"use client"'))
@@ -99,6 +136,7 @@ async function buildEsm(outdir, plugins = []) {
         outExtension: { ".js": ".mjs" },
         plugins,
     })
+    walk(outdir).forEach(mergeExternalImports)
 }
 
 async function main() {
@@ -113,14 +151,6 @@ async function main() {
     // 2. CommonJS, from a sync ESM build
     const tmp = path.join(dist, ".cjs-src")
     await buildEsm(tmp, [syncSwap])
-    const walk = (d) =>
-        fs
-            .readdirSync(d, { withFileTypes: true })
-            .flatMap((f) =>
-                f.isDirectory()
-                    ? walk(path.join(d, f.name))
-                    : [path.join(d, f.name)]
-            )
     for (const file of walk(tmp)) {
         const relPath = path.relative(tmp, file)
         let code = fs.readFileSync(file, "utf8")
