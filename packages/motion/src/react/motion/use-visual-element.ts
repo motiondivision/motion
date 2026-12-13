@@ -136,6 +136,15 @@ export const useVisualElement = (
         return () => {
             listeners?.delete(arrive)
             instance.mounted_ = false
+            /**
+             * Without an element (`Fragment`) no ref unmounts the visual
+             * element: it is unmounted here, unless the effects mount
+             * again first (strict mode).
+             */
+            instance.element_ === undefined &&
+                queueMicrotask(
+                    () => instance.mounted_ || instance.ve_?.unmount()
+                )
         }
     }, [])
 

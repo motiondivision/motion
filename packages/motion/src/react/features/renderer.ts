@@ -88,15 +88,29 @@ const update = (instance: MotionInstance) => {
  * Without an element, it is unmounted, unless an element comes back
  * before the next microtask (React swaps the ref when the given ref
  * changes, and React 19's strict mode detaches and attaches it again).
+ * A component that never gets an element (`Fragment`) is unmounted by
+ * `useVisualElement` instead.
  */
 const mount = (instance: MotionInstance) => {
     const { ve_, element_ } = instance
     if (!element_) {
         queueMicrotask(() => instance.element_ || ve_!.unmount())
     } else if (element_.style) {
-        // A new element: its values are written after the commit
-        ve_!.current !== element_ &&
-            (ve_!.mount(element_), (instance.wroteStyle_ = 0))
+        /**
+         * A new element: its values are written after the commit. If it
+         * replaces another, the features (gesture listeners...) move to it.
+         */
+        const ve = ve_!
+        const { current, features } = ve
+        if (current !== element_) {
+            if (current) {
+                for (const key in features) features[key].unmount?.()
+                ve.features = {}
+            }
+            ve.mount(element_)
+            instance.wroteStyle_ = 0
+            current && ve.updateFeatures()
+        }
     } else if (process.env.NODE_ENV !== "production") {
         invariant(
             false,
