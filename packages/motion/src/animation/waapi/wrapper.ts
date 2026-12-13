@@ -183,7 +183,14 @@ export class NativeAnimationWrapper<_T = any>
     complete() {
         if (this.isStopped_ || this.isDone_) return
         this.listen_()
-        this.each_((a) => a.finish())
+        this.each_((a) => {
+            try {
+                a.finish()
+            } catch (e) {
+                // An infinite animation can't finish: it ends as if it did.
+                ;(a.onfinish as any)?.()
+            }
+        })
     }
 
     cancel() {
