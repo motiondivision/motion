@@ -59,11 +59,7 @@ const createFollow =
         source: FollowSource<V>,
         options: FollowValueOptions = {}
     ): VoidFunction => {
-        const { driver = batchDriver, duration } = options
-        const generatorOptions = {
-            ...options,
-            duration: duration && duration * 1000,
-        }
+        const { driver = batchDriver } = options
         let skip = options.skipInitialAnimation
         let set: (v: V) => void
         let target: number
@@ -87,7 +83,9 @@ const createFollow =
             generator?.retarget
                 ? generator.retarget([from, target], velocity)
                 : (generator = makeGenerator({
-                      ...generatorOptions,
+                      // Read now: a new spring takes the latest options
+                      ...options,
+                      duration: options.duration && options.duration * 1000,
                       keyframes: [from, target],
                       velocity,
                   }))

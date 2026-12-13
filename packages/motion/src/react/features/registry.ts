@@ -32,11 +32,14 @@ const request = (key: string) =>
 
 /**
  * Loads the features `props` need that aren't loaded yet, and calls
- * `onLoad` when they arrive.
+ * `onLoad` when they arrive (once for each `onLoad` and file, however
+ * often requested).
  */
-export const requestFeatures = (props: any, onLoad: VoidFunction) => {
+export const requestFeatures = (props: any, onLoad: any) => {
     for (const key in triggers) {
-        !registry[key] && triggers[key](props) && request(key).then(onLoad)
+        !registry[key] &&
+            triggers[key](props) &&
+            (onLoad[key] ||= request(key).then(onLoad))
     }
 }
 

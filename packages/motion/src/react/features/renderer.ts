@@ -88,15 +88,26 @@ const update = (instance: MotionInstance) => {
  * Without an element, it is unmounted, unless an element comes back
  * before the next microtask (React swaps the ref when the given ref
  * changes, and React 19's strict mode detaches and attaches it again).
+ * A component that never gets an element (`Fragment`) is unmounted by
+ * `useVisualElement` instead.
  */
 const mount = (instance: MotionInstance) => {
     const { ve_, element_ } = instance
     if (!element_) {
         queueMicrotask(() => instance.element_ || ve_!.unmount())
     } else if (element_.style) {
-        // A new element: its values are written after the commit
-        ve_!.current !== element_ &&
-            (ve_!.mount(element_), (instance.wroteStyle_ = 0))
+        /**
+         * A new element: its values are written after the commit. If it
+         * replaces another, the visual element and its features (gesture
+         * listeners...) are mounted again on it.
+         */
+        const { current } = ve_!
+        if (current !== element_) {
+            current && ve_!.unmount()
+            ve_!.mount(element_)
+            instance.wroteStyle_ = 0
+            current && ve_!.updateFeatures()
+        }
     } else if (process.env.NODE_ENV !== "production") {
         invariant(
             false,
@@ -168,8 +179,11 @@ export const renderer: Renderer = {
          * are those of the last write (SVG attributes aren't compared).
          * Values the new props changed are written at once.
          */
-        const style = !instance.isSVG_ && JSON.stringify(instance.style_)
-        const rewrite = arrived || !style || style !== instance.wroteStyle_
+        const style = !instance.isSVG_ && instance.style_
+        const prev = instance.wroteStyle_
+        let rewrite = arrived || !style || !prev
+        for (const key in style) rewrite ||= style[key] !== prev[key]
+        for (const key in prev) rewrite ||= style[key] !== prev[key]
         instance.wroteStyle_ = style
         ;(rewrite || ve.node_.dirty_.length) &&
             queueMicrotask(() => {

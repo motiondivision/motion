@@ -10,6 +10,12 @@ export type TransformOptions<O> = InterpolateOptions<O>
 
 type Transformer<I, O> = (latest: I) => O
 
+const same = (a: any, b: any) =>
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((v, i) => v === b[i])
+
 /**
  * Maps `input` through the ranges. Where `input` is a scroll progress
  * that can play on a native scroll timeline, so can the result (unless
@@ -21,14 +27,30 @@ const useMapped = <O>(
     outputRange: O[],
     options: TransformOptions<O> = {}
 ): MotionValue<O> => {
-    const map = interpolate(inputRange, outputRange, options)
+    // The mapper is made again only when the ranges or options change.
+    const last = useConstant((): any => ({}))
+    const { ease, mixer, clamp } = options
+    if (
+        !same(last.i_, inputRange) ||
+        !same(last.o_, outputRange) ||
+        last.c_ !== clamp ||
+        last.x_ !== mixer ||
+        (last.e_ !== ease && !same(last.e_, ease))
+    ) {
+        last.i_ = [...inputRange]
+        last.o_ = [...outputRange]
+        last.c_ = clamp
+        last.x_ = mixer
+        last.e_ = Array.isArray(ease) ? [...ease] : ease
+        last.m_ = interpolate(inputRange, outputRange, options)
+    }
+    const map: (v: number) => O = last.m_
     const value = useComputed(() => map(input.get()), true)
 
     useConstant(() => {
         const accelerate: ValueAccelerate | undefined = (input as any)
             .accelerate
-        const { ease, mixer, clamp } = options
-        const last = inputRange.length - 1
+        const end = inputRange.length - 1
         if (
             accelerate &&
             !accelerate.isMapped_ &&
@@ -44,7 +66,7 @@ const useMapped = <O>(
             ;(value as any).accelerate = {
                 ...accelerate,
                 times: [0, ...inputRange, 1],
-                keyframes: [outputRange[0], ...outputRange, outputRange[last]],
+                keyframes: [outputRange[0], ...outputRange, outputRange[end]],
                 ease: ease
                     ? [
                           noop,

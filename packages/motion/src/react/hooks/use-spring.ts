@@ -22,17 +22,29 @@ const createUseFollow =
         const value = useConstant(() =>
             motionValue<V>(isMotionValue(source) ? source.get() : source)
         )
+        /**
+         * One attachment per source motion value (a plain source is only
+         * the first value). New options apply to the next spring started,
+         * and don't stop the running one.
+         */
+        const latest = useConstant((): FollowValueOptions => ({}))
+        const tracked = isMotionValue(source) && source
+
+        useIsomorphicLayoutEffect(() => {
+            for (const key in latest) delete (latest as any)[key]
+            Object.assign(latest, options)
+        })
 
         useIsomorphicLayoutEffect(
             () =>
                 // Static: follow the source without animating.
                 isStatic
-                    ? isMotionValue(source)
-                        ? source.on("change", (v) => value.set(v))
+                    ? tracked
+                        ? tracked.on("change", (v) => value.set(v))
                         : undefined
-                    : attach(value, source, options),
+                    : attach(value, source, latest),
             // eslint-disable-next-line react-hooks/exhaustive-deps
-            [value, source, JSON.stringify(options)]
+            [tracked, isStatic]
         )
 
         return value

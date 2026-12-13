@@ -3,6 +3,7 @@ import {
     useCallback,
     useEffect,
     useId,
+    useInsertionEffect,
     useMemo,
     useRef,
 } from "react"
@@ -59,13 +60,20 @@ export const PresenceChild = ({
     )
     const state = useRef({ isPresent, isDone_: false, onExitComplete })
     const latest = state.current
-    latest.onExitComplete = onExitComplete
 
-    if (latest.isPresent !== isPresent) {
-        latest.isPresent = isPresent
-        latest.isDone_ = false
-        for (const key of children_.keys()) children_.set(key, false)
-    }
+    /**
+     * Commit-phase bookkeeping: a render React discards must not change
+     * the exit state. Insertion effects run before any descendant's
+     * layout effects, so children see the committed state.
+     */
+    useInsertionEffect(() => {
+        latest.onExitComplete = onExitComplete
+        if (latest.isPresent !== isPresent) {
+            latest.isPresent = isPresent
+            latest.isDone_ = false
+            for (const key of children_.keys()) children_.set(key, false)
+        }
+    })
 
     const checkComplete = useCallback(() => {
         if (latest.isPresent || latest.isDone_) return
