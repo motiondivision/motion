@@ -129,11 +129,13 @@ export const animateMotionValue =
             if (skipAnimations || instantAnimations) options.delay = 0
             const animation = createAnimation(options, [last])
             /**
-             * A known value changes before the next frame, so its
-             * completion is heard there, unless it's replaced first.
+             * The value changes before the next frame, so its completion
+             * is heard there, unless it's replaced first. A visual
+             * element's unseen value waits for the frame, so its onUpdate
+             * comes first.
              */
             options.delay ||
-                value.get() === undefined ||
+                (value.get() === undefined && element?.scheduleRender) ||
                 queueMicrotask(
                     () => animation.state === "running" && animation.complete()
                 )
