@@ -139,7 +139,8 @@ export const animateMotionValue =
         }
 
         let animation: AnimationPlaybackControls | undefined
-        let resolveFinished: VoidFunction | undefined
+        let finished: Promise<void> | undefined
+        let resolveFinished: VoidFunction
         const requestedAt = time.now()
         let isSync = true
 
@@ -159,13 +160,12 @@ export const animateMotionValue =
                         ? resolved
                         : [finalKeyframe ?? last]
                 )
-                resolveFinished && animation.finished.then(resolveFinished)
+                finished && animation.finished.then(resolveFinished)
             },
         })
 
         isSync = false
         if (!isPending) return animation!
-        const finished = new Promise<void>((r) => (resolveFinished = r))
 
         /**
          * Controls for an animation that starts once its keyframes are
@@ -174,8 +174,14 @@ export const animateMotionValue =
         return new Proxy({} as AnimationPlaybackControls, {
             get: (_, key) => {
                 if (!animation) {
-                    if (key === "finished") return finished
-                    if (key === "then") return finished.then.bind(finished)
+                    if (key === "finished" || key === "then") {
+                        finished ||= new Promise<void>(
+                            (r) => (resolveFinished = r)
+                        )
+                        return key === "then"
+                            ? finished.then.bind(finished)
+                            : finished
+                    }
                     flushKeyframeResolvers()
                 }
                 const v = (animation as any)[key]

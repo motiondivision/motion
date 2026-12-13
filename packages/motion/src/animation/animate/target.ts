@@ -31,18 +31,15 @@ const last = (v: any) => (Array.isArray(v) ? v[v.length - 1] : v)
  */
 export const animateTarget = (
     owner: any,
-    {
-        transition: ownTransition,
-        transitionEnd: ownEnd,
-        ...target
-    }: TargetAndTransition,
-    {
-        transition = ownTransition,
-        delay = 0,
-        transitionEnd = ownEnd,
-    }: AnimateTargetOptions = {},
+    target: TargetAndTransition,
+    options: AnimateTargetOptions = {},
     group?: AnimateGroup
 ): AnimateGroup => {
+    // Read without object rest, which is slow before code is optimised.
+    const transition = options.transition ?? target.transition
+    const transitionEnd = options.transitionEnd ?? target.transitionEnd
+    const delay = options.delay ?? 0
+    let pathed: boolean | undefined
     accelerator.start_ ||= startAccelerated
     const isOwn = !group
     const animations = group || (group = new AnimateGroup())
@@ -78,6 +75,7 @@ export const animateTarget = (
     }
 
     if (path && ("x" in target || "y" in target)) {
+        pathed = true
         /**
          * A path bends the movement of x and y: one progress animation
          * drives both, and the tangent's turn.
@@ -105,13 +103,18 @@ export const animateTarget = (
         })
         const { path: _, ...rest } = getValueTransition(transition, "x")!
         start("", progress, [0, 1], { delay, ...rest })
-        delete target.x
-        delete target.y
     }
 
     for (const key in target) {
-        const keyframes = target[key]
-        if (keyframes === undefined) continue
+        const keyframes = (target as any)[key]
+        if (
+            keyframes === undefined ||
+            key === "transition" ||
+            key === "transitionEnd" ||
+            (pathed && (key === "x" || key === "y"))
+        ) {
+            continue
+        }
         const valueTransition: any = {
             delay,
             ...getValueTransition(transition, key),
