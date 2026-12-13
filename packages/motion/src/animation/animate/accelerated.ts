@@ -83,30 +83,20 @@ class AcceleratedAnimation extends WaapiAnimation {
              */
             const sampler = new JSAnimation({
                 ...options_,
-                /**
-                 * On a timeline, it may play as a linear tween (see
-                 * attachTimeline).
-                 */
-                ...(this.isAttached_ &&
-                    (options_.allowFlatten ??
-                        !(options_.type || options_.ease)) && {
-                        type: "keyframes",
-                        ease: "linear",
-                    }),
                 autoplay: false,
                 onUpdate: undefined,
-                onComplete: undefined,
             })
             const prev = sampler.sample(Math.max(0, t - 10)).value
-            const v = sampler.sample(t).value
+            // On a timeline, it may play with another easing.
+            const v = this.isAttached_
+                ? this.liveValue()
+                : sampler.sample(t).value
             this.isStopped_ = true
             this.cancel()
             setStyle(element, name, v)
-            if (t) {
-                typeof v === "number" && typeof prev === "number"
-                    ? motionValue?.setWithVelocity(prev, v, 10)
-                    : motionValue?.set(v)
-            }
+            // Unless it showed nothing yet. Values that aren't numbers
+            // track no velocity.
+            t && motionValue?.setWithVelocity(prev, v, 10)
         }
     }
 }
