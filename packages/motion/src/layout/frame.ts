@@ -18,6 +18,7 @@ import { Axis, axes, Box, LayoutTrack, length, ProjectionNode } from "./node"
  */
 const active = /* @__PURE__ */ new Set<ProjectionNode>()
 const updated: ProjectionNode[] = []
+const toWrite: ProjectionNode[] = []
 let stamp = 0
 
 export const progressOf = (track?: LayoutTrack) =>
@@ -154,14 +155,40 @@ const updateTree = (node: ProjectionNode) => {
     node.follows_.forEach(updateTree)
 }
 
+/**
+ * Whether the visual element shows transform values of its own, which it
+ * writes in its render before the projection is written over them.
+ */
+const hasOwnTransform = (node: ProjectionNode) => {
+    for (const key in node.ve_.latestValues) {
+        if (isTransformKey(key)) return true
+    }
+}
+
+/**
+ * Writes the projections of the nodes updated this frame that no render
+ * of their visual element has written yet.
+ */
+const writeUpdated = () => {
+    for (let i = 0; i < toWrite.length; i++) {
+        const node = toWrite[i]
+        node.written_ === stamp || writeProjection(node)
+    }
+    toWrite.length = 0
+}
+
 const tick = () => {
     stamp++
     active.forEach((node) => {
         updateTree(node)
         if (!node.track_ || node.track_.stopped_) active.delete(node)
     })
-    for (let i = 0; i < updated.length; i++) updated[i].ve_.scheduleRender()
+    for (let i = 0; i < updated.length; i++) {
+        const node = updated[i]
+        hasOwnTransform(node) ? node.ve_.scheduleRender() : toWrite.push(node)
+    }
     updated.length = 0
+    toWrite.length && frame.render(writeUpdated)
     active.size || cancelFrame(tick)
 }
 
@@ -251,6 +278,7 @@ const own = (latest: any, key: string) =>
  */
 export const writeProjection = (node: ProjectionNode) => {
     const { element_: element, ve_: ve } = node
+    node.written_ = stamp
     const style = element.style as any
     const latest = ve.latestValues as any
 

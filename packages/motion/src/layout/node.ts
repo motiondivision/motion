@@ -165,6 +165,8 @@ export class ProjectionNode {
 
     /** Frame stamps */
     stamp_ = 0
+    /** The frame stamp of the last projection write. */
+    written_ = 0
     tree_ = 0
     measure_ = 0
     projecting_?: boolean
