@@ -171,7 +171,7 @@ export const renderer: Renderer = {
         const style = !instance.isSVG_ && JSON.stringify(instance.style_)
         const rewrite = arrived || !style || style !== instance.wroteStyle_
         instance.wroteStyle_ = style
-        ;(rewrite || ve.node_.dirty_.size) &&
+        ;(rewrite || ve.node_.dirty_.length) &&
             queueMicrotask(() => {
                 const { latestValues } = ve
                 for (const key in latestValues) {
