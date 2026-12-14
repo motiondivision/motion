@@ -284,3 +284,68 @@ describe("animateLayout() through the shared commit", () => {
         expect(translateX(element)).toBeCloseTo(-90, 0)
     })
 })
+
+describe("the element's own transform in a layout animation, as in Motion 15", () => {
+    beforeEach(() => {
+        MotionGlobalConfig.useManualTiming = true
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+            function (this: HTMLElement) {
+                const size = Number(this.dataset.size || 100)
+                return {
+                    x: 0,
+                    y: 0,
+                    left: 0,
+                    top: 0,
+                    width: size,
+                    height: 100,
+                    right: size,
+                    bottom: 100,
+                    toJSON() {},
+                } as DOMRect
+            }
+        )
+    })
+    afterEach(() => {
+        MotionGlobalConfig.useManualTiming = false
+        vi.restoreAllMocks()
+        document.body.innerHTML = ""
+    })
+
+    let grow: VoidFunction
+
+    function Rotated({ style }: { style: any }) {
+        const [big, setBig] = useState(false)
+        grow = () => setBig(true)
+        return (
+            <motion.div
+                id="box"
+                layout
+                transition={{ duration: 1, ease: () => 0.5 }}
+                data-size={big ? 300 : 100}
+                style={style}
+            />
+        )
+    }
+
+    const midway = async (style: any) => {
+        render(<Rotated style={style} />)
+        await frames(2)
+        await act(async () => grow())
+        await act(async () => {
+            await Promise.resolve()
+            await Promise.resolve()
+        })
+        step(100)
+        return document.getElementById("box")!.style.transform
+    }
+
+    test("rotates the box at the size it's shown at: the rotation goes before the projection's scale", async () => {
+        const transform = await midway({ rotate: 45 })
+        expect(transform).toMatch(/^translate\(-50px, 0px\) rotate\(45deg\) scale\(0\.666\d*, 1\)$/)
+    })
+
+    test("its own translate is in page pixels, not scaled by the projection", async () => {
+        const transform = await midway({ x: 10 })
+        expect(transform).toMatch(/^translate\(-50px, 0px\) translateX\(10px\) scale\(0\.666\d*, 1\)$/)
+    })
+})

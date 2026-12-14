@@ -323,17 +323,17 @@ export const writeProjection = (node: ProjectionNode) => {
     const sx = unit(x.s_)
     const sy = unit(y.s_)
     const scaled = sx !== 1 || sy !== 1
-    let transform =
-        tx || ty || scaled
-            ? "translate(" +
-              tx +
-              "px, " +
-              ty +
-              "px)" +
-              (scaled ? " scale(" + sx + ", " + sy + ")" : "")
-            : ""
+    /**
+     * The element's own transform goes between the projection's translate
+     * and scale: its translate is in page px, and it rotates and skews the
+     * box at the size it is shown at, not stretched by the scale.
+     */
     const t = ownTransform(node)
-    if (t) transform = transform ? transform + " " + t : t
+    const transform = (
+        (tx || ty ? "translate(" + tx + "px, " + ty + "px) " : "") +
+        (t ? t + " " : "") +
+        (scaled ? "scale(" + sx + ", " + sy + ")" : "")
+    ).trim()
     style.transform = ve.transform_(transform || "none", transform) || "none"
 
     const layer = !!node.layer_
