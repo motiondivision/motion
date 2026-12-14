@@ -58,6 +58,27 @@ const scrollParent = (target: Element) => {
     return isPage(element) || element === body ? undefined : element
 }
 
+/**
+ * Native timelines by source (or subject) and axis: one for every
+ * animation that follows the same scroll, which the browser then updates
+ * once per frame.
+ */
+const nativeTimelines = /* @__PURE__ */ new WeakMap<Element, any>()
+
+const nativeTimeline = (
+    type: string,
+    key: Element,
+    axis: string,
+    options: object
+) => {
+    let cache = nativeTimelines.get(key)
+    nativeTimelines.set(key, (cache ||= {}))
+    return (cache[type + axis] ||= new (globalThis as any)[type]({
+        ...options,
+        axis,
+    }))
+}
+
 const attachAnimation = (
     animation: AnimationPlaybackControls,
     axis: "x" | "y",
@@ -77,17 +98,17 @@ const attachAnimation = (
         !offset &&
         (supportsFlags.scrollTimeline ?? !!timelines.ScrollTimeline)
     ) {
-        timeline = new timelines.ScrollTimeline({
-            source: page ? pageElement() : container,
-            axis,
-        })
+        const source = page ? pageElement() : container
+        timeline = nativeTimeline("ScrollTimeline", source, axis, { source })
     } else if (
         range &&
         (supportsFlags.viewTimeline ?? !!timelines.ViewTimeline) &&
         // It tracks the nearest scroll container, which must be `container`
         scrollParent(target) === (page ? undefined : container)
     ) {
-        timeline = new timelines.ViewTimeline({ subject: target, axis })
+        timeline = nativeTimeline("ViewTimeline", target, axis, {
+            subject: target,
+        })
 
         /**
          * Which edge comes first depends on whether the target is longer

@@ -20,6 +20,7 @@ import { spring } from "../../../generators/spring"
 import { noop } from "../../../utils/noop"
 import { getGenerator, JSAnimation, setValue } from "../../JSAnimation"
 import type { Driver, ValueAnimationOptions } from "../../types"
+import type { TimelineAttachment } from "../../waapi/wrapper"
 
 /**
  * The independent transforms of one element: while every one of its
@@ -34,6 +35,7 @@ interface Compositor {
     leave_(track: Track): void
     change_(track: Track, isSeek?: boolean): void
     own_: Set<string>
+    node_: RenderNode
 }
 
 const compositors = /* @__PURE__ */ new WeakMap<Element, Compositor>()
@@ -165,6 +167,9 @@ export class Track extends JSAnimation {
     sync_?: unknown
     sampling_?: boolean
     speeding_?: boolean
+    /** The native scroll timeline it plays on, through its compositor. */
+    scroll_?: TimelineAttachment
+    unobserve_?: VoidFunction
 
     constructor(
         options: ValueAnimationOptions,
@@ -203,6 +208,37 @@ export class Track extends JSAnimation {
         this.sampling_ = false
         this.current_ = current
         return v
+    }
+
+    /**
+     * On a native scroll timeline, it holds while the WAAPI animation
+     * plays it with the other tracks; its time is where that has got to.
+     */
+    attachTimeline(timeline: TimelineAttachment) {
+        // A native timeline is only made where the browser supports it.
+        if (timeline.timeline && !this.sync_) {
+            this.scroll_ = timeline
+            timeline = {
+                observe: () => (this.pause(), () => this.unobserve_?.()),
+            }
+        }
+        return super.attachTimeline(timeline)
+    }
+
+    /** Follows its scroll timeline from JS instead. */
+    follow_() {
+        const timeline = this.scroll_
+        if (timeline) {
+            this.unobserve_ = timeline.observe(this)
+            this.scroll_ = undefined
+        }
+    }
+
+    time_() {
+        const p =
+            this.scroll_ &&
+            this.comp_.node_.waapi_?.effect?.getComputedTiming().progress
+        return p != null ? p * (this.delay_ + this.duration_) : super.time_()
     }
 
     /** Animation time at wall time `w`. */
@@ -368,10 +404,15 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
 
     /**
      * The transform at wall time `w`, or with every running track at its
-     * keyframe `i`. `parts` are the tracks and the other values' functions
-     * in transform order.
+     * keyframe `i`, or as `at` gives them. `parts` are the tracks and the
+     * other values' functions in transform order.
      */
-    const sample = (parts: (Track | string)[], w: number, i = -1) => {
+    const sample = (
+        parts: (Track | string)[],
+        w: number,
+        i = -1,
+        at?: (t: Track) => any
+    ) => {
         let transform = ""
         for (let j = 0; j < parts.length; j++) {
             const t = parts[j]
@@ -380,7 +421,10 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
                     ? t
                     : fn(
                           t.key_,
-                          i < 0 || t.hold_ !== null || !t.speed_
+                          at
+                              ? at(t)
+                              : i < 0 ||
+                                ((t.hold_ !== null || !t.speed_) && !t.scroll_)
                               ? t.at_(t.local_(w))
                               : t.options_.keyframes[i]
                       )
@@ -485,6 +529,22 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             }
         })
 
+        /**
+         * Tracks that all hold on one native scroll timeline play on it.
+         * Otherwise, or on the main thread, they follow it from JS.
+         */
+        let timeline = list[0].scroll_
+        list.forEach((t) => {
+            if (
+                isSync ||
+                t.scroll_ !== timeline ||
+                t.hold_ === null ||
+                t.repeat_
+            )
+                timeline = undefined
+        })
+        timeline || list.forEach((t) => t.follow_())
+
         if (isSync) {
             const isNew = !animation && !isTicking
             handOver(now)
@@ -512,9 +572,10 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
          */
         let lead: Track | undefined
         let native: ReturnType<typeof nativeOf>
-        let isNative = isRunning
+        let isNative = isRunning || timeline
         tracks.forEach((t) => {
-            if (!isNative || t.hold_ !== null || !t.speed_) return
+            if (!isNative || ((t.hold_ !== null || !t.speed_) && !timeline))
+                return
             const n = nativeOf(t)
             if (
                 !n ||
@@ -530,9 +591,10 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
          * Long delays wait off the compositor: until they end the tracks
          * show their first keyframes, as they would on the main thread.
          */
-        const wait = isNative
-            ? lead!.startTime! + lead!.delay_ / lead!.speed_ - now
-            : 0
+        const wait =
+            isNative && !timeline
+                ? lead!.startTime! + lead!.delay_ / lead!.speed_ - now
+                : 0
         if (wait > 50) {
             handOver(now)
             tracks.forEach((t) => {
@@ -577,7 +639,24 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
                 fill: "both",
             })
             next.playbackRate = lead!.speed_
-            next.startTime = builtAt = lead!.startTime!
+            timeline || (next.startTime = builtAt = lead!.startTime!)
+        } else if (timeline) {
+            /**
+             * Sampled over the timeline, which each track spans, delay
+             * included, as one followed from JS does.
+             */
+            const transform: string[] = []
+            for (let i = 0; i <= 100; i++) {
+                transform.push(
+                    sample(parts, 0, 0, (t) =>
+                        t.at_((i / 100) * (t.delay_ + t.duration_))
+                    )
+                )
+            }
+            next = (element as HTMLElement).animate(
+                { transform },
+                { duration: 1000, fill: "both" }
+            )
         } else {
             let iterations = 1
             if (end === Infinity) {
@@ -600,7 +679,10 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         // Only an animation of playing tracks can pause and play with them
         built = list.every((t) => t.hold_ === null) ? list : []
         speeds = list.map((t) => t.speed_)
-        next.onfinish = schedule
+        if (timeline) {
+            next.timeline = timeline.timeline!
+            timeline.onAttach?.(next)
+        } else next.onfinish = schedule
         next.oncancel = () => {
             // Cancelled from outside: carry on on the main thread, from now.
             isBusy = true
