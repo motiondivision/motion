@@ -7,6 +7,7 @@ import type { VisualElement } from "../../render/VisualElement"
 import { warnOnce } from "../../utils/errors"
 import { prefersReducedMotion } from "../hooks/use-reduced-motion"
 import { isVariantLabel, resolveVariantFromProps } from "../render/visual-state"
+import type { MotionInstance } from "../motion/use-visual-element"
 import { optimizedAppearDataAttribute } from "./optimized-appear"
 
 /**
@@ -31,7 +32,18 @@ export interface AnimateOptions {
 export interface AnimatedElement extends VisualElement {
     animationState_?: AnimationState
     variantChildren_?: Set<AnimatedElement>
+    instance_?: MotionInstance
 }
+
+/**
+ * The element's variant children whose components are mounted. One React
+ * removed stays in the set until its visual element unmounts, a microtask
+ * after the commit, but takes no part in the parent's animations.
+ */
+export const getVariantChildren = (ve: AnimatedElement) =>
+    [...(ve.variantChildren_ || [])].filter(
+        (child) => child.instance_!.mounted_
+    )
 
 export interface TypeState {
     isActive_: boolean
@@ -350,11 +362,10 @@ const animateVariant = (
         {}
     const self = (): Promise<any> =>
         resolved ? animateValues(ve, resolved, options) : Promise.resolve()
-    const children = ve.variantChildren_
     const label = isVariantLabel(definition)
     const forChildren = (delay = 0): Promise<any> => {
-        if (!label || !children?.size) return Promise.resolve()
-        let list = [...children]
+        const list = getVariantChildren(ve)
+        if (!label || !list.length) return Promise.resolve()
         isOrdered(transition) && sortByPosition(list)
         const total = list.length
         return Promise.all(

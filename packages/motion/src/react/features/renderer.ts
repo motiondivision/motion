@@ -142,6 +142,7 @@ export const renderer: Renderer = {
             blockInitialAnimation_: presence_?.initial === false,
         }))
         instance.r_ = renderer
+        ;(ve as any).instance_ = instance
 
         /**
          * Motion values in props start at the rendered values (for

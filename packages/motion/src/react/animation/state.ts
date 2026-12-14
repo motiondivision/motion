@@ -13,6 +13,7 @@ import {
     getBaseTarget,
     getChildDelay,
     getOut,
+    getVariantChildren,
     isOrdered,
     resolveVariant,
     sortByPosition,
@@ -329,7 +330,7 @@ export const createAnimationState = (ve: AnimatedElement): AnimationState => {
         getState: () => states,
         setActive: (type, isActive) => {
             if (states[type].isActive_ === isActive) return Promise.resolve()
-            ve.variantChildren_?.forEach((child) =>
+            getVariantChildren(ve).forEach((child) =>
                 child.animationState_?.setActive(type, isActive)
             )
             states[type].isActive_ = isActive
