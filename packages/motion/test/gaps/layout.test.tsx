@@ -1,0 +1,233 @@
+import "../ported/helpers/preload-features"
+import { act, useState } from "react"
+import {
+    animateLayout,
+    frameData,
+    MotionConfig,
+    MotionGlobalConfig,
+    motion,
+    processFrame,
+} from "motion/react"
+import { render } from "../ported/helpers/jest-setup"
+
+/**
+ * Layout transitions, as Motion 15 resolves them for both `animateLayout()`
+ * and `motion.div layout` (one projection node serves both there):
+ *
+ * - Reduced motion makes a layout animation instant. An element without a
+ *   motion component follows the device setting (Motion 15's HTMLNode).
+ * - `mass: "auto"` gives a spring a mass from the element's size: 1 for a
+ *   300px square, 0.25 to 2, with damping scaled by its square root, and
+ *   the stiffness and damping its spring has with a mass of 1 (so a
+ *   `visualDuration` or `duration` spring keeps its own).
+ *
+ * JSDOM has no layout: boxes come from `data-left`, `data-size`.
+ */
+const rect = function (this: HTMLElement) {
+    const left = Number(this.dataset.left || 0)
+    const size = Number(this.dataset.size || 100)
+    return {
+        x: left,
+        y: 0,
+        left,
+        top: 0,
+        width: size,
+        height: size,
+        right: left + size,
+        bottom: size,
+        toJSON() {},
+    } as DOMRect
+}
+
+const step = (ms: number) => processFrame(frameData.timestamp + ms)
+
+const frames = async (count: number) => {
+    for (let i = 0; i < count; i++) await act(async () => step(1000 / 60))
+}
+
+const translateX = (element: HTMLElement) => {
+    const match = /translate(?:X|3d)?\((-?[\d.e+-]+)px/.exec(
+        element.style.transform
+    )
+    return match ? Number(match[1]) : 0
+}
+
+const mockReducedMotion = (matches: boolean) => {
+    ;(window as any).matchMedia = (query: string) => ({
+        matches: matches && !query.includes("no-preference"),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+    })
+}
+
+/**
+ * Where a 0 -> 100px layout change of an element of `size` is shown
+ * after 100ms, with `transition`, through `animateLayout()`.
+ */
+const vanillaAt100ms = async (size: number, transition: any) => {
+    const element = document.createElement("div")
+    element.setAttribute("data-layout", "")
+    element.dataset.size = String(size)
+    document.body.appendChild(element)
+    await animateLayout(() => {
+        element.dataset.left = "100"
+    }, transition)
+    step(0)
+    step(100)
+    const x = translateX(element)
+    element.remove()
+    return x
+}
+
+let move: VoidFunction
+
+function Box({ size, transition }: { size: number; transition: any }) {
+    const [moved, setMoved] = useState(false)
+    move = () => setMoved(true)
+    return (
+        <motion.div
+            id="box"
+            layout
+            transition={transition}
+            data-size={size}
+            data-left={moved ? 100 : 0}
+        />
+    )
+}
+
+/**
+ * The same, through `motion.div layout`.
+ */
+const reactAt100ms = async (
+    size: number,
+    transition: any,
+    reducedMotion?: "user" | "always"
+) => {
+    const { unmount } = render(
+        <MotionConfig reducedMotion={reducedMotion ?? "never"}>
+            <Box size={size} transition={transition} />
+        </MotionConfig>
+    )
+    await frames(2)
+    await act(async () => move())
+    await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+    })
+    step(0)
+    step(100)
+    const x = translateX(document.getElementById("box")!)
+    unmount()
+    return x
+}
+
+const physics = { type: "spring", stiffness: 400, damping: 30 }
+const visual = { type: "spring", visualDuration: 0.45, bounce: 0.2 }
+const timed = { type: "spring", duration: 0.5, bounce: 0.2 }
+
+describe.each([
+    ["animateLayout()", vanillaAt100ms],
+    ["motion.div layout", reactAt100ms],
+])("layout transitions through %s, as in Motion 15", (_, at100ms) => {
+    beforeEach(() => {
+        MotionGlobalConfig.useManualTiming = true
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+            rect
+        )
+    })
+    afterEach(() => {
+        MotionGlobalConfig.useManualTiming = false
+        vi.restoreAllMocks()
+        delete (window as any).matchMedia
+        document.body.innerHTML = ""
+    })
+
+    test("animates (the comparisons below need a moving element)", async () => {
+        const x = await at100ms(100, { duration: 1, ease: "linear" })
+        expect(x).toBeCloseTo(-90, 0)
+    })
+
+    test('mass: "auto" is 1 for a 300px square', async () => {
+        const auto = await at100ms(300, { ...physics, mass: "auto" })
+        const one = await at100ms(300, { ...physics, mass: 1 })
+        expect(auto).not.toBe(0)
+        expect(auto).toBeCloseTo(one, 3)
+    })
+
+    test('mass: "auto" is 0.25 for small elements, with damping scaled by its square root', async () => {
+        const auto = await at100ms(30, { ...physics, mass: "auto" })
+        const quarter = await at100ms(30, {
+            ...physics,
+            damping: 15,
+            mass: 0.25,
+        })
+        expect(auto).toBeCloseTo(quarter, 3)
+    })
+
+    test('mass: "auto" is 2 for big elements', async () => {
+        const auto = await at100ms(2000, { ...physics, mass: "auto" })
+        const two = await at100ms(2000, {
+            ...physics,
+            damping: 30 * Math.SQRT2,
+            mass: 2,
+        })
+        expect(auto).toBeCloseTo(two, 3)
+    })
+
+    test('mass: "auto" keeps the stiffness and damping of a visualDuration spring', async () => {
+        const auto = await at100ms(300, { ...visual, mass: "auto" })
+        const one = await at100ms(300, visual)
+        expect(auto).not.toBe(0)
+        expect(auto).toBeCloseTo(one, 3)
+    })
+
+    test('mass: "auto" keeps the stiffness and damping of a duration spring', async () => {
+        const auto = await at100ms(300, { ...timed, mass: "auto" })
+        const one = await at100ms(300, timed)
+        expect(auto).not.toBe(0)
+        expect(auto).toBeCloseTo(one, 1)
+    })
+})
+
+describe("reduced motion in layout animations, as in Motion 15", () => {
+    beforeEach(() => {
+        MotionGlobalConfig.useManualTiming = true
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+            rect
+        )
+    })
+    afterEach(() => {
+        MotionGlobalConfig.useManualTiming = false
+        vi.restoreAllMocks()
+        delete (window as any).matchMedia
+        document.body.innerHTML = ""
+    })
+
+    const linear = { duration: 1, ease: "linear" }
+
+    test("animateLayout() follows the device setting", async () => {
+        mockReducedMotion(true)
+        expect(await vanillaAt100ms(100, linear)).toBe(0)
+        mockReducedMotion(false)
+        expect(await vanillaAt100ms(100, linear)).toBeCloseTo(-90, 0)
+    })
+
+    test('motion.div layout follows MotionConfig reducedMotion="user"', async () => {
+        mockReducedMotion(true)
+        expect(await reactAt100ms(100, linear, "user")).toBe(0)
+        mockReducedMotion(false)
+        expect(await reactAt100ms(100, linear, "user")).toBeCloseTo(-90, 0)
+    })
+
+    test('motion.div layout with reducedMotion="always" is instant', async () => {
+        expect(await reactAt100ms(100, linear, "always")).toBe(0)
+    })
+
+    test("motion.div layout ignores the device setting by default", async () => {
+        mockReducedMotion(true)
+        expect(await reactAt100ms(100, linear)).toBeCloseTo(-90, 0)
+    })
+})

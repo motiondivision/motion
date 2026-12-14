@@ -58,25 +58,12 @@ const solveRemaining = (zeta: number, target: number) => {
 const maxCreepingDamping = 20
 
 /**
- * A damped spring between two numbers.
- *
- * - Physics: `stiffness`, `damping`, `mass` (any of them set).
- * - `visualDuration` (s) + `bounce`: reaches its target visually at
- *   `visualDuration` and keeps the value's velocity.
- * - `duration` (ms) + `bounce`: starts from rest and lands exactly at
- *   `duration`.
- *
- * Also callable as `spring(visualDuration, bounce)`.
+ * The natural frequency (rad/s), damping ratio and, for a `duration`
+ * spring, duration (ms) of a spring's options.
  */
-export function spring(
-    optionsOrVisualDuration: SpringGeneratorOptions | number = {},
-    bounce?: number
-): KeyframeGenerator<number> {
-    const options: SpringGeneratorOptions =
-        typeof optionsOrVisualDuration === "object"
-            ? optionsOrVisualDuration
-            : { visualDuration: optionsOrVisualDuration, bounce }
-
+export const springParams = (
+    options: SpringGeneratorOptions
+): [number, number, number | undefined] => {
     let invalid = false
     const physics = (key: string, allowZero?: boolean) => {
         const v = options[key]
@@ -146,6 +133,30 @@ export function spring(
         omega = Math.sqrt(k / m)
         zeta = (damping ?? 10) / (2 * Math.sqrt(k * m))
     }
+    return [omega, zeta, duration]
+}
+
+/**
+ * A damped spring between two numbers.
+ *
+ * - Physics: `stiffness`, `damping`, `mass` (any of them set).
+ * - `visualDuration` (s) + `bounce`: reaches its target visually at
+ *   `visualDuration` and keeps the value's velocity.
+ * - `duration` (ms) + `bounce`: starts from rest and lands exactly at
+ *   `duration`.
+ *
+ * Also callable as `spring(visualDuration, bounce)`.
+ */
+export function spring(
+    optionsOrVisualDuration: SpringGeneratorOptions | number = {},
+    bounce?: number
+): KeyframeGenerator<number> {
+    const options: SpringGeneratorOptions =
+        typeof optionsOrVisualDuration === "object"
+            ? optionsOrVisualDuration
+            : { visualDuration: optionsOrVisualDuration, bounce }
+
+    const [omega, zeta, duration] = springParams(options)
 
     let from: number
     let to: number
