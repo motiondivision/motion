@@ -20,7 +20,6 @@ import { spring } from "../../../generators/spring"
 import { noop } from "../../../utils/noop"
 import { getGenerator, JSAnimation, setValue } from "../../JSAnimation"
 import type { Driver, ValueAnimationOptions } from "../../types"
-import { supportsScrollTimeline } from "../../waapi/supports"
 import type { TimelineAttachment } from "../../waapi/wrapper"
 
 /**
@@ -36,6 +35,7 @@ interface Compositor {
     leave_(track: Track): void
     change_(track: Track, isSeek?: boolean): void
     own_: Set<string>
+    node_: RenderNode
 }
 
 const compositors = /* @__PURE__ */ new WeakMap<Element, Compositor>()
@@ -169,8 +169,6 @@ export class Track extends JSAnimation {
     speeding_?: boolean
     /** The native scroll timeline it plays on, through its compositor. */
     scroll_?: TimelineAttachment
-    /** The WAAPI animation that plays it there. */
-    native_?: Animation
     unobserve_?: VoidFunction
 
     constructor(
@@ -217,14 +215,14 @@ export class Track extends JSAnimation {
      * plays it with the other tracks; its time is where that has got to.
      */
     attachTimeline(timeline: TimelineAttachment) {
-        const isNative =
-            timeline.timeline && !this.sync_ && supportsScrollTimeline()
-        if (isNative) this.scroll_ = timeline
-        return super.attachTimeline(
-            isNative
-                ? { observe: () => (this.pause(), () => this.unobserve_?.()) }
-                : timeline
-        )
+        // A native timeline is only made where the browser supports it.
+        if (timeline.timeline && !this.sync_) {
+            this.scroll_ = timeline
+            timeline = {
+                observe: () => (this.pause(), () => this.unobserve_?.()),
+            }
+        }
+        return super.attachTimeline(timeline)
     }
 
     /** Follows its scroll timeline from JS instead. */
@@ -238,7 +236,8 @@ export class Track extends JSAnimation {
 
     time_() {
         const p =
-            this.scroll_ && this.native_?.effect?.getComputedTiming().progress
+            this.scroll_ &&
+            this.comp_.node_.waapi_?.effect?.getComputedTiming().progress
         return p != null ? p * (this.delay_ + this.duration_) : super.time_()
     }
 
@@ -683,7 +682,6 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         if (timeline) {
             next.timeline = timeline.timeline!
             timeline.onAttach?.(next)
-            tracks.forEach((t) => (t.native_ = next))
         } else next.onfinish = schedule
         next.oncancel = () => {
             // Cancelled from outside: carry on on the main thread, from now.
