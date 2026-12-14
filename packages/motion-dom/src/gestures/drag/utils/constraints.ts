@@ -1,7 +1,6 @@
-import { calcLength } from "../../../projection/geometry/delta-calc"
+import { Axis, BoundingBox, Box, clamp, progress } from "motion-utils"
 import { mixNumber } from "../../../utils/mix/number"
 import type { DragElastic } from "../types"
-import { Axis, Box, progress as calcProgress, clamp } from "motion-utils"
 
 /**
  * Apply constraints to a point. These constraints are both physical along an
@@ -14,15 +13,10 @@ export function applyConstraints(
     elastic?: Axis
 ): number {
     if (min !== undefined && point < min) {
-        // If we have a min point defined, and this is outside of that, constrain
-        point = elastic
-            ? mixNumber(min, point, elastic.min)
-            : Math.max(point, min)
-    } else if (max !== undefined && point > max) {
-        // If we have a max point defined, and this is outside of that, constrain
-        point = elastic
-            ? mixNumber(max, point, elastic.max)
-            : Math.min(point, max)
+        return elastic ? mixNumber(min, point, elastic.min) : min
+    }
+    if (max !== undefined && point > max) {
+        return elastic ? mixNumber(max, point, elastic.max) : max
     }
 
     return point
@@ -51,19 +45,11 @@ export function calcViewportAxisConstraints(
     layoutAxis: Axis,
     constraintsAxis: Axis
 ) {
-    let min = constraintsAxis.min - layoutAxis.min
-    let max = constraintsAxis.max - layoutAxis.max
+    const min = constraintsAxis.min - layoutAxis.min
+    const max = constraintsAxis.max - layoutAxis.max
 
-    // If the constraints axis is actually smaller than the layout axis then we can
-    // flip the constraints
-    if (
-        constraintsAxis.max - constraintsAxis.min <
-        layoutAxis.max - layoutAxis.min
-    ) {
-        ;[min, max] = [max, min]
-    }
-
-    return { min, max }
+    // When the draggable is larger than its container, the edges swap.
+    return min > max ? { min: max, max: min } : { min, max }
 }
 
 /**
@@ -77,21 +63,12 @@ export function calcViewportConstraints(layoutBox: Box, constraintsBox: Box) {
 }
 
 /**
- * Calculate a transform origin relative to the source axis, between 0-1, that results
- * in an aesthetically pleasing scale/transform needed to project from source to target.
+ * Keep the dragged point at the same fraction of its travel on resize.
+ * With no travel on this axis, start from the middle of the new range.
  */
-export function calcOrigin(source: Axis, target: Axis): number {
-    let origin = 0.5
-    const sourceLength = calcLength(source)
-    const targetLength = calcLength(target)
-
-    if (targetLength > sourceLength) {
-        origin = calcProgress(target.min, target.max - sourceLength, source.min)
-    } else if (sourceLength > targetLength) {
-        origin = calcProgress(source.min, source.max - targetLength, target.min)
-    }
-
-    return clamp(0, 1, origin)
+export function calcDragProgress(value: number, { min, max }: Partial<Axis>) {
+    if (min === undefined || max === undefined || min === max) return 0.5
+    return clamp(0, 1, progress(min, max, value))
 }
 
 export const defaultElastic = 0.35
@@ -107,28 +84,12 @@ export function resolveDragElastic(
         dragElastic = defaultElastic
     }
 
-    return {
-        x: resolveAxisElastic(dragElastic, "left", "right"),
-        y: resolveAxisElastic(dragElastic, "top", "bottom"),
-    }
-}
+    const elastic = dragElastic
+    const edge = (side: keyof BoundingBox) =>
+        typeof elastic === "number" ? elastic : elastic[side] || 0
 
-export function resolveAxisElastic(
-    dragElastic: DragElastic,
-    minLabel: string,
-    maxLabel: string
-): Axis {
     return {
-        min: resolvePointElastic(dragElastic, minLabel),
-        max: resolvePointElastic(dragElastic, maxLabel),
+        x: { min: edge("left"), max: edge("right") },
+        y: { min: edge("top"), max: edge("bottom") },
     }
-}
-
-export function resolvePointElastic(
-    dragElastic: DragElastic,
-    label: string
-): number {
-    return typeof dragElastic === "number"
-        ? dragElastic
-        : dragElastic[label as keyof typeof dragElastic] || 0
 }

@@ -5,12 +5,12 @@ import { cancelFrame, frame } from "../../frameloop/frame"
 import { time } from "../../frameloop/sync-time"
 import type { EventInfo } from "../../node/types"
 import { isPrimaryPointer } from "../utils/is-primary-pointer"
-import type { PanHandler } from "./types"
+import type { PanHandler, PanInfo } from "./types"
 import {
     millisecondsToSeconds,
+    noop,
     pipe,
     Point,
-    secondsToMilliseconds,
     TransformPoint,
 } from "motion-utils"
 
@@ -55,8 +55,6 @@ export class PanSession {
      */
     history: TimestampedPoint[]
 
-    private startEvent?: PointerEvent
-
     /**
      * The latest pointermove, which may not have been processed yet. Public,
      * with handlePointerMove, so Reorder.Board can pass one this session
@@ -64,59 +62,14 @@ export class PanSession {
      */
     lastMoveEvent?: PointerEvent
 
-    private lastMoveEventInfo?: EventInfo
+    handlePointerMove: (
+        event: PointerEvent,
+        info: EventInfo,
+        preventSelection?: boolean
+    ) => void
 
-    /**
-     * Raw (untransformed) event info, re-transformed each frame
-     * so transformPagePoint sees the current parent matrix.
-     */
-    private lastRawMoveEventInfo?: EventInfo
-
-    /**
-     * Whether a pointermove has arrived since the last updatePoint.
-     */
-    private hasPendingMove?: boolean
-
-    private transformPagePoint?: TransformPoint
-
-    private handlers: Partial<PanSessionHandlers> = {}
-
-    private removeListeners?: Function
-
-    /**
-     * For determining if an animation should resume after it is interrupted
-     */
-    private dragSnapToOrigin: boolean | "x" | "y"
-
-    /**
-     * The distance after which panning should start.
-     */
-    private distanceThreshold: number
-
-    /**
-     * Scroll positions of scrollable ancestors and window.
-     */
-    private scrollPositions: Map<Element | Window, Point> = new Map()
-
-    /**
-     * The pointer that started the session. Touch and mouse can each be
-     * primary at once, so another pointer's moves and release are ignored.
-     */
-    private pointerId?: number
-
-    /**
-     * Events without a pointerId (e.g. a MouseEvent passed to
-     * dragControls.start) can't be matched, so they count as the same.
-     */
-    private isOtherPointer = ({ pointerId }: PointerEvent) =>
-        this.pointerId != null &&
-        pointerId != null &&
-        pointerId !== this.pointerId
-
-    /**
-     * Cleanup function for scroll listeners.
-     */
-    private removeScrollListeners?: Function
+    private handlers: Partial<PanSessionHandlers>
+    private removeListeners?: VoidFunction
 
     constructor(
         event: PointerEvent,
@@ -124,25 +77,39 @@ export class PanSession {
         {
             transformPagePoint,
             contextWindow,
-            dragSnapToOrigin = false,
+            dragSnapToOrigin,
             distanceThreshold = 3,
             element,
             immediate,
         }: PanSessionOptions = {}
     ) {
-        // If we have more than one touch, don't start detecting this gesture
-        if (!isPrimaryPointer(event)) return
-
-        this.pointerId = event.pointerId
-        this.dragSnapToOrigin = dragSnapToOrigin
         this.handlers = handlers
-        this.transformPagePoint = transformPagePoint
-        this.distanceThreshold = immediate ? 0 : distanceThreshold
+        if (!isPrimaryPointer(event)) {
+            this.handlePointerMove = noop
+            return
+        }
+
+        if (immediate) distanceThreshold = 0
         const target = contextWindow || window
 
+        /**
+         * Touch and mouse can each be primary at once. Events without a
+         * pointerId (e.g. a MouseEvent passed to dragControls.start) can't
+         * be matched, so they count as the same pointer.
+         */
+        const { pointerId } = event
+        const isOtherPointer = (e: PointerEvent) =>
+            pointerId != null &&
+            e.pointerId != null &&
+            e.pointerId !== pointerId
+
+        const transform = (info: EventInfo) =>
+            transformPagePoint
+                ? { point: transformPagePoint(info.point) }
+                : info
+
         const info = extractEventInfo(event)
-        const initialInfo = transformPoint(info, this.transformPagePoint)
-        const { point } = initialInfo
+        const initialInfo = transform(info)
 
         /**
          * Stamp the origin with time.now(), not frameData.timestamp: when
@@ -150,212 +117,120 @@ export class PanSession {
          * that ran, which can be seconds old, and a fast flick from a
          * standstill would then report near-zero velocity. See #1747.
          */
-        this.history = [{ ...point, timestamp: time.now() }]
+        this.history = [{ ...initialInfo.point, timestamp: time.now() }]
 
         const { onSessionStart } = handlers
         onSessionStart &&
             onSessionStart(event, getPanInfo(initialInfo, this.history))
 
-        if (element) {
-            // Store initial scroll positions for scrollable ancestors
-            let current = element.parentElement
-            while (current) {
-                const style = getComputedStyle(current)
-                if (
-                    overflowStyles.has(style.overflowX) ||
-                    overflowStyles.has(style.overflowY)
-                ) {
-                    this.scrollPositions.set(current, getScroll(current))
-                }
-                current = current.parentElement
-            }
+        let started = false
+        let hasPendingMove = false
+        let rawMove: EventInfo | undefined
+        let lastMove: EventInfo | undefined
 
-            // Track window scroll
-            this.scrollPositions.set(window, getScroll(window))
+        const updatePoint = () => {
+            if (!this.lastMoveEvent || !rawMove) return
+            hasPendingMove = false
 
-            this.removeScrollListeners = pipe(
-                // Capture listener catches element scroll events as they bubble
-                addDomEvent(
-                    window,
-                    "scroll",
-                    (event) => this.handleScroll(event.target as Element),
-                    {
-                        capture: true,
-                    }
-                ),
-                // Direct window scroll listener (window scroll doesn't bubble)
-                addDomEvent(
-                    window,
-                    "scroll",
-                    () => this.handleScroll(window),
-                    {}
-                )
+            // Re-transform each frame to pick up animated parent transforms.
+            lastMove = transform(rawMove)
+            const info = getPanInfo(lastMove, this.history)
+            const { point, offset } = info
+            if (
+                !started &&
+                !(Math.sqrt(offset.x ** 2 + offset.y ** 2) >= distanceThreshold)
             )
+                return
+
+            this.history.push({ ...point, timestamp: time.now() })
+            const { onStart, onMove } = this.handlers
+            if (!started) {
+                onStart?.(this.lastMoveEvent, info)
+                started = true
+            }
+            onMove?.(this.lastMoveEvent, info)
+        }
+
+        const scroll =
+            element &&
+            trackScroll(element, (target, delta) => {
+                if (target === window) {
+                    // Window scroll changes pageX/pageY, so move the latest point.
+                    if (lastMove) {
+                        lastMove.point.x += delta.x
+                        lastMove.point.y += delta.y
+                    }
+                } else {
+                    // Element scroll leaves pageX/pageY unchanged. Move the origin.
+                    this.history[0].x -= delta.x
+                    this.history[0].y -= delta.y
+                }
+                frame.update(updatePoint, true)
+            })
+
+        this.handlePointerMove = (event, info, preventSelection) => {
+            if (isOtherPointer(event)) return
+            if (preventSelection) event.preventDefault()
+
+            // pageX/pageY already include any pending window scroll. Settle
+            // it before the new point so the scroll event won't add it twice.
+            scroll?.update(window)
+            this.lastMoveEvent = event
+            rawMove = info
+            lastMove = transform(info)
+            hasPendingMove = true
+            frame.update(updatePoint, true)
+        }
+
+        const handlePointerUp = (event: PointerEvent, info: EventInfo) => {
+            if (isOtherPointer(event)) return
+
+            // Browsers can flush a coalesced pointermove just before pointerup.
+            if (hasPendingMove) updatePoint()
+            this.end()
+
+            const { onEnd, onSessionEnd, resumeAnimation } = this.handlers
+            if (dragSnapToOrigin || !started) resumeAnimation?.()
+            if (!this.lastMoveEvent || !lastMove) return
+
+            const panInfo = getPanInfo(
+                event.type === "pointercancel" ? lastMove : transform(info),
+                this.history
+            )
+            if (started) onEnd?.(event, panInfo)
+            onSessionEnd?.(event, panInfo)
         }
 
         // WebKit can scroll a selection into the dragged item's growing
         // overflow. Cancel native mouse moves from the first one, leaving
-        // pointerdown focus and touch scrolling alone. The window is
-        // always tracked for drags, so a second entry means a scroller.
+        // pointerdown focus and touch scrolling alone. See #4053.
         const preventSelection =
-            event.pointerType === "mouse" && this.scrollPositions.size > 1
+            event.pointerType === "mouse" && scroll?.hasScrollableAncestor
 
-        // Listen in the capture phase so a descendant calling
-        // stopPropagation() (e.g. in its own pointerup handler) can't
-        // prevent the gesture from ending. See #2794.
-        const eventOptions = { passive: !preventSelection, capture: true }
-        this.removeListeners = pipe(
+        // Capture so a descendant calling stopPropagation() can't prevent
+        // the gesture from ending. See #2794.
+        const options = { passive: !preventSelection, capture: true }
+        const removePointerListeners = pipe(
             addPointerEvent(
                 target,
                 "pointermove",
                 (event, info) =>
                     this.handlePointerMove(event, info, preventSelection),
-                eventOptions
+                options
             ),
-            addPointerEvent(
-                target,
-                "pointerup",
-                this.handlePointerUp,
-                eventOptions
-            ),
-            addPointerEvent(
-                target,
-                "pointercancel",
-                this.handlePointerUp,
-                eventOptions
-            )
+            addPointerEvent(target, "pointerup", handlePointerUp, options),
+            addPointerEvent(target, "pointercancel", handlePointerUp, options)
         )
+        this.removeListeners = () => {
+            removePointerListeners()
+            scroll?.stop()
+            cancelFrame(updatePoint)
+        }
 
         if (immediate) {
             this.handlePointerMove(event, info)
-            this.updatePoint()
+            updatePoint()
         }
-    }
-
-    /**
-     * Handle scroll compensation during drag.
-     *
-     * For element scroll: adjusts history origin since pageX/pageY doesn't change.
-     * For window scroll: adjusts lastMoveEventInfo since pageX/pageY would change.
-     */
-    private handleScroll(target: Element | Window): void {
-        const initial = this.scrollPositions.get(target)
-        if (!initial) return
-
-        const isWindow = target === window
-        const current = getScroll(target)
-
-        const delta = { x: current.x - initial.x, y: current.y - initial.y }
-        if (delta.x === 0 && delta.y === 0) return
-
-        if (isWindow) {
-            // Window scroll: pageX/pageY changes, so update lastMoveEventInfo
-            if (this.lastMoveEventInfo) {
-                this.lastMoveEventInfo.point.x += delta.x
-                this.lastMoveEventInfo.point.y += delta.y
-            }
-        } else {
-            // Element scroll: pageX/pageY unchanged, so adjust history origin
-            this.history[0].x -= delta.x
-            this.history[0].y -= delta.y
-        }
-
-        this.scrollPositions.set(target, current)
-        frame.update(this.updatePoint, true)
-    }
-
-    private updatePoint = () => {
-        if (!(this.lastMoveEvent && this.lastMoveEventInfo)) return
-        this.hasPendingMove = false
-
-        // Re-transform raw point through current transformPagePoint so
-        // animated parent transforms (e.g. rotation) are picked up each frame
-        if (this.lastRawMoveEventInfo) {
-            this.lastMoveEventInfo = transformPoint(
-                this.lastRawMoveEventInfo,
-                this.transformPagePoint
-            )
-        }
-
-        const info = getPanInfo(this.lastMoveEventInfo, this.history)
-        const isPanStarted = !!this.startEvent
-
-        // Only start panning if the offset is larger than 3 pixels. If we make it
-        // any larger than this we'll want to reset the pointer history
-        // on the first update to avoid visual snapping to the cursor.
-        const { point, offset } = info
-
-        if (
-            !isPanStarted &&
-            !(
-                Math.sqrt(offset.x ** 2 + offset.y ** 2) >=
-                this.distanceThreshold
-            )
-        )
-            return
-
-        this.history.push({ ...point, timestamp: time.now() })
-
-        const { onStart, onMove } = this.handlers
-
-        if (!isPanStarted) {
-            onStart?.(this.lastMoveEvent, info)
-            this.startEvent = this.lastMoveEvent
-        }
-
-        onMove?.(this.lastMoveEvent, info)
-    }
-
-    handlePointerMove = (
-        event: PointerEvent,
-        info: EventInfo,
-        preventSelection?: boolean
-    ) => {
-        if (this.isOtherPointer(event)) return
-        if (preventSelection) event.preventDefault()
-
-        /**
-         * This event's pageX/pageY already include any window scroll that
-         * hasn't fired its scroll event yet. Settle it now, so that scroll
-         * event doesn't add it to the new point a second time.
-         */
-        this.handleScroll(window)
-
-        this.lastMoveEvent = event
-        this.lastRawMoveEventInfo = info
-        this.lastMoveEventInfo = transformPoint(info, this.transformPagePoint)
-        this.hasPendingMove = true
-
-        // Throttle mouse move event to once per frame
-        frame.update(this.updatePoint, true)
-    }
-
-    private handlePointerUp = (event: PointerEvent, info: EventInfo) => {
-        if (this.isOtherPointer(event)) return
-
-        // Browsers flush a coalesced pointermove immediately before
-        // pointerup, so the final move can still be waiting for a frame.
-        this.hasPendingMove && this.updatePoint()
-        this.end()
-
-        const { onEnd, onSessionEnd, resumeAnimation } = this.handlers
-
-        // Resume animation if dragSnapToOrigin is set OR if no drag started (user just clicked)
-        // This ensures constraint animations continue when interrupted by a click
-        if (this.dragSnapToOrigin || !this.startEvent) {
-            resumeAnimation?.()
-        }
-        if (!(this.lastMoveEvent && this.lastMoveEventInfo)) return
-
-        const panInfo = getPanInfo(
-            event.type === "pointercancel"
-                ? this.lastMoveEventInfo
-                : transformPoint(info, this.transformPagePoint),
-            this.history
-        )
-
-        this.startEvent && onEnd?.(event, panInfo)
-        onSessionEnd?.(event, panInfo)
     }
 
     updateHandlers(handlers: Partial<PanSessionHandlers>) {
@@ -364,9 +239,52 @@ export class PanSession {
 
     end() {
         this.removeListeners?.()
-        this.removeScrollListeners?.()
-        this.scrollPositions.clear()
-        cancelFrame(this.updatePoint)
+    }
+}
+
+/**
+ * Track scroll changes on the window and scrollable ancestors of a drag.
+ */
+function trackScroll(
+    element: HTMLElement,
+    onScroll: (target: Element | Window, delta: Point) => void
+) {
+    const positions = new Map<Element | Window, Point>()
+    for (
+        let parent = element.parentElement;
+        parent;
+        parent = parent.parentElement
+    ) {
+        const { overflowX, overflowY } = getComputedStyle(parent)
+        if (overflowStyles.has(overflowX) || overflowStyles.has(overflowY)) {
+            positions.set(parent, getScroll(parent))
+        }
+    }
+    const hasScrollableAncestor = positions.size > 0
+    positions.set(window, getScroll(window))
+
+    const update = (target: Element | Window) => {
+        const initial = positions.get(target)
+        if (!initial) return
+
+        const current = getScroll(target)
+        const delta = subtractPoint(current, initial)
+        if (delta.x === 0 && delta.y === 0) return
+
+        positions.set(target, current)
+        onScroll(target, delta)
+    }
+
+    return {
+        hasScrollableAncestor,
+        update,
+        stop: pipe(
+            addDomEvent(window, "scroll", (e) => update(e.target as Element), {
+                capture: true,
+            }),
+            addDomEvent(window, "scroll", () => update(window), {}),
+            () => positions.clear()
+        ),
     }
 }
 
@@ -378,87 +296,47 @@ const getScroll = (target: Element | Window): Point =>
               y: (target as Element).scrollTop,
           }
 
-function transformPoint(
-    info: EventInfo,
-    transformPagePoint?: (point: Point) => Point
-) {
-    return transformPagePoint ? { point: transformPagePoint(info.point) } : info
-}
-
 function subtractPoint(a: Point, b: Point): Point {
     return { x: a.x - b.x, y: a.y - b.y }
 }
 
-function getPanInfo({ point }: EventInfo, history: TimestampedPoint[]) {
+function getPanInfo(
+    { point }: EventInfo,
+    history: TimestampedPoint[]
+): PanInfo {
     return {
         point,
-        delta: subtractPoint(point, lastDevicePoint(history)),
-        offset: subtractPoint(point, startDevicePoint(history)),
-        velocity: getVelocity(history, 0.1),
+        delta: subtractPoint(point, history[history.length - 1]),
+        offset: subtractPoint(point, history[0]),
+        velocity: getVelocity(history),
     }
 }
 
-function startDevicePoint(history: TimestampedPoint[]): TimestampedPoint {
-    return history[0]
-}
-
-function lastDevicePoint(history: TimestampedPoint[]): TimestampedPoint {
-    return history[history.length - 1]
-}
-
-function getVelocity(history: TimestampedPoint[], timeDelta: number): Point {
-    if (history.length < 2) {
-        return { x: 0, y: 0 }
+/**
+ * Measure velocity over the last 100ms of movement, using the point
+ * just before that window or the oldest available point.
+ */
+function getVelocity(history: TimestampedPoint[]): Point {
+    const last = history[history.length - 1]
+    let from = last
+    for (let i = history.length - 2; i >= 0; i--) {
+        from = history[i]
+        if (last.timestamp - from.timestamp > 100) break
     }
 
-    let i = history.length - 1
-    let timestampedPoint!: TimestampedPoint
-    const lastPoint = lastDevicePoint(history)
-    while (i >= 0) {
-        timestampedPoint = history[i]
-        if (
-            lastPoint.timestamp - timestampedPoint.timestamp >
-            secondsToMilliseconds(timeDelta)
-        ) {
-            break
-        }
-        i--
-    }
-
-    /**
-     * If the selected point is the pointer-down origin (history[0]),
-     * there are better movement points available, and the time gap
-     * is suspiciously large (>2x timeDelta), use the next point instead.
-     * This prevents stale pointer-down points from diluting velocity
-     * in hold-then-flick gestures.
-     */
+    // A long hold before the first move shouldn't dilute a flick.
     if (
-        timestampedPoint === history[0] &&
+        from === history[0] &&
         history.length > 2 &&
-        lastPoint.timestamp - timestampedPoint.timestamp >
-            secondsToMilliseconds(timeDelta) * 2
+        last.timestamp - from.timestamp > 200
     ) {
-        timestampedPoint = history[1]
+        from = history[1]
     }
 
-    const seconds = millisecondsToSeconds(
-        lastPoint.timestamp - timestampedPoint.timestamp
-    )
-    if (seconds === 0) {
-        return { x: 0, y: 0 }
-    }
+    const seconds = millisecondsToSeconds(last.timestamp - from.timestamp)
+    if (!seconds) return { x: 0, y: 0 }
 
-    const currentVelocity = {
-        x: (lastPoint.x - timestampedPoint.x) / seconds,
-        y: (lastPoint.y - timestampedPoint.y) / seconds,
-    }
-
-    if (currentVelocity.x === Infinity) {
-        currentVelocity.x = 0
-    }
-    if (currentVelocity.y === Infinity) {
-        currentVelocity.y = 0
-    }
-
-    return currentVelocity
+    const x = (last.x - from.x) / seconds
+    const y = (last.y - from.y) / seconds
+    return { x: x === Infinity ? 0 : x, y: y === Infinity ? 0 : y }
 }

@@ -32,7 +32,7 @@ import { setDragLock } from "./state/set-active"
 import type { DragPointConstraint, ResolvedConstraints } from "./types"
 import {
     applyConstraints,
-    calcOrigin,
+    calcDragProgress,
     calcRelativeAxisConstraints,
     calcViewportConstraints,
     defaultElastic,
@@ -128,13 +128,9 @@ export class VisualElementDragControls {
     elastic = createBox()
 
     /**
-     * The latest pointer event. Used as fallback when the `cancel` and `stop` functions are called without arguments.
+     * Fallbacks for a programmatic stop() without a pointer event.
      */
     private latestPointerEvent?: PointerEvent | null
-
-    /**
-     * The latest pan info. Used as fallback when the `cancel` and `stop` functions are called without arguments.
-     */
     private latestPanInfo?: PanInfo | null
 
     /**
@@ -396,7 +392,7 @@ export class VisualElementDragControls {
         this.panSession = undefined
     }
 
-    private updateAxis(axis: DragDirection, offset?: Point) {
+    private updateAxis(axis: DragDirection, offset: Point) {
         /**
          * Read drag per axis: a callback fired while updating the x axis
          * can synchronously re-render with new props.
@@ -404,7 +400,7 @@ export class VisualElementDragControls {
         const { drag } = this.readProps()
 
         // If we're not dragging this axis, do an early return.
-        if (!offset || !shouldDrag(axis, drag, this.currentDirection)) return
+        if (!shouldDrag(axis, drag, this.currentDirection)) return
 
         const axisValue = this.getAxisMotionValue(axis)
         let next = this.originPoint[axis] + offset[axis]
@@ -541,10 +537,11 @@ export class VisualElementDragControls {
             ...dragTransition,
         }
 
+        const axes = dragAxes || drag
         const axisVelocity = (axis: DragDirection) =>
             dragMomentum &&
             !(this.point && dragSnapToOrigin) &&
-            shouldDrag(axis, dragAxes || drag, this.currentDirection)
+            shouldDrag(axis, axes, this.currentDirection)
                 ? velocity[axis]
                 : 0
 
@@ -560,53 +557,31 @@ export class VisualElementDragControls {
         const constraints: Partial<ResolvedConstraints> = this.constraints || {}
 
         const momentumAnimations = eachAxis((axis) => {
-            if (!shouldDrag(axis, dragAxes || drag, this.currentDirection)) {
-                return
-            }
+            if (!shouldDrag(axis, axes, this.currentDirection)) return
 
-            let transition = constraints[axis] || {}
-
-            if (
-                dragSnapToOrigin === true ||
-                (dragSnapToOrigin as unknown) === axis
-            )
-                transition = { min: 0, max: 0 }
-
+            const snap = dragSnapToOrigin === true || dragSnapToOrigin === axis
             const inertia: Transition = {
                 type: "inertia",
                 velocity: axisVelocity(axis),
                 ...options,
-                ...transition,
+                ...(snap ? { min: 0, max: 0 } : constraints[axis]),
             }
 
-            // If we're not animating on an externally-provided `MotionValue` we can use the
-            // component's animation controls which will handle interactions with whileHover (etc),
-            // otherwise we just have to animate the `MotionValue` itself.
-            return this.startAxisValueAnimation(axis, inertia)
+            const axisValue = this.getAxisMotionValue(axis)
+            addValueToWillChange(this.visualElement, axis)
+            return axisValue.start(
+                animateMotionValue(
+                    axis,
+                    axisValue,
+                    0,
+                    inertia,
+                    this.visualElement,
+                    false
+                )
+            )
         })
 
-        // Run all animations and then resolve the new drag constraints.
         return Promise.all(momentumAnimations).then(onDragTransitionEnd)
-    }
-
-    private startAxisValueAnimation(
-        axis: DragDirection,
-        transition: Transition
-    ) {
-        const axisValue = this.getAxisMotionValue(axis)
-
-        addValueToWillChange(this.visualElement, axis)
-
-        return axisValue.start(
-            animateMotionValue(
-                axis,
-                axisValue,
-                0,
-                transition,
-                this.visualElement,
-                false
-            )
-        )
     }
 
     stopAnimation() {
@@ -620,17 +595,13 @@ export class VisualElementDragControls {
      * - Otherwise, we apply the delta to the x/y motion values.
      */
     getAxisMotionValue(axis: DragDirection) {
-        const dragKey =
-            `_drag${axis.toUpperCase()}` as `_drag${Uppercase<DragDirection>}`
         const props = this.readProps()
-        const externalMotionValue = props[dragKey]
-
-        return externalMotionValue
-            ? externalMotionValue
-            : this.visualElement.getValue(
-                  axis,
-                  this.visualElement.latestValues[axis] ?? 0
-              )
+        const external = axis === "x" ? props._dragX : props._dragY
+        const { visualElement } = this
+        return (
+            external ||
+            visualElement.getValue(axis, visualElement.latestValues[axis] ?? 0)
+        )
     }
 
     /**
@@ -683,14 +654,11 @@ export class VisualElementDragControls {
          * Record the relative position of the dragged element relative to the
          * constraints box and save as a progress value.
          */
-        const constraints = this.constraints as ResolvedConstraints
+        const constraints = this.constraints
         const boxProgress = { x: 0, y: 0 }
         eachAxis((axis) => {
             const latest = this.getAxisMotionValue(axis).get()
-            boxProgress[axis] = calcOrigin(
-                { min: latest, max: latest },
-                constraints[axis] as Axis
-            )
+            boxProgress[axis] = calcDragProgress(latest, constraints[axis])
         })
 
         /**
@@ -766,9 +734,9 @@ export class VisualElementDragControls {
     }
 
     addListeners() {
-        if (!this.visualElement.current) return
-        elementDragControls.set(this.visualElement, this)
         const element = this.visualElement.current
+        if (!element) return
+        elementDragControls.set(this.visualElement, this)
 
         /**
          * Attach a pointerdown event listener on this DOM element to initiate drag tracking.
@@ -787,6 +755,7 @@ export class VisualElementDragControls {
          */
         let stopResizeObservers: VoidFunction | undefined
 
+        const onResize = () => this.scalePositionWithinConstraints()
         const measureDragConstraints = () => {
             const { dragConstraints } = this.getProps()
             const constraintsElement =
@@ -800,7 +769,7 @@ export class VisualElementDragControls {
                     stopResizeObservers = startResizeObservers(
                         element,
                         constraintsElement as HTMLElement,
-                        () => this.scalePositionWithinConstraints()
+                        onResize
                     )
                 }
             }
@@ -824,9 +793,7 @@ export class VisualElementDragControls {
          * Attach a window resize listener to scale the draggable target within its defined
          * constraints as the window resizes.
          */
-        const stopResizeListener = addDomEvent(window, "resize", () =>
-            this.scalePositionWithinConstraints()
-        )
+        const stopResizeListener = addDomEvent(window, "resize", onResize)
 
         /**
          * If the element's layout changes, calculate the delta and apply that to
