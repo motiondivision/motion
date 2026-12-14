@@ -223,7 +223,7 @@ let id = 0
  */
 const demoteTransforms = (node: IProjectionNode) =>
     node.instance &&
-    transformGroups.get(node.instance)?.demote() &&
+    transformGroups.get(node.instance)?.demote_() &&
     node.resetSkewAndRotation()
 
 function cancelTreeOptimisedTransformAnimations(

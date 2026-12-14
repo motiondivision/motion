@@ -25,10 +25,10 @@ import { groupSupport } from "./waapi/transforms/TransformAnimation"
  * it's played or seeked again.
  */
 function revive(anim: MultiValueAnimation) {
-    for (const track of anim.tracks) {
-        if (track.isDone) {
-            track.isDone = false
-            anim.numDone--
+    for (const track of anim.tracks_) {
+        if (track.isDone_) {
+            track.isDone_ = false
+            anim.numDone_--
             track.updateFinished()
         }
     }
@@ -43,16 +43,16 @@ function setTime(anim: MultiValueAnimation, ms: number, isSeek?: boolean) {
      */
     if (anim.state === "finished") anim.updateFinished()
 
-    anim.currentTime = ms
-    const { driver, playbackSpeed } = anim
+    anim.currentTime_ = ms
+    const { driver_: driver, playbackSpeed_: playbackSpeed } = anim
 
     if (driver) {
         if (
             anim.startTime === null ||
-            anim.holdTime !== null ||
+            anim.holdTime_ !== null ||
             !playbackSpeed
         ) {
-            anim.holdTime = ms
+            anim.holdTime_ = ms
         } else {
             anim.startTime = driver.now() - ms / playbackSpeed
         }
@@ -60,14 +60,14 @@ function setTime(anim: MultiValueAnimation, ms: number, isSeek?: boolean) {
     } else {
         anim.startTime = 0
         anim.state = "paused"
-        anim.holdTime = ms
+        anim.holdTime_ = ms
         anim.tick(ms)
     }
 
     natives(anim, (native, track) => {
         watch(native, track)
         native.currentTime = ms
-        anim.holdTime === null && native.play()
+        anim.holdTime_ === null && native.play()
     })
     isSeek && regroup(anim, true)
 }
@@ -77,23 +77,23 @@ function setTime(anim: MultiValueAnimation, ms: number, isSeek?: boolean) {
  */
 const animationPlayback: ThisType<MultiValueAnimation> = {
     get duration() {
-        this.numPending && flushKeyframeResolvers()
-        return millisecondsToSeconds(this.calculatedDuration)
+        this.numPending_ && flushKeyframeResolvers()
+        return millisecondsToSeconds(this.calculatedDuration_)
     },
 
     get iterationDuration() {
-        this.numPending && flushKeyframeResolvers()
+        this.numPending_ && flushKeyframeResolvers()
         let max = 0
-        for (const { calculatedDuration, options } of this.tracks) {
+        for (const { calculatedDuration_: calculatedDuration, options } of this.tracks_) {
             max = Math.max(max, calculatedDuration + (options.delay || 0))
         }
         return millisecondsToSeconds(max)
     },
 
     play() {
-        if (this.isStopped) return
+        if (this.isStopped_) return
         if (this.state === "finished") revive(this)
-        this.isCancelled = false
+        this.isCancelled_ = false
         run(this)
         natives(this, (native, track) => {
             watch(native, track)
@@ -114,20 +114,20 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
         }
 
         this.state = "finished"
-        this.holdTime = null
-        this.js?.start()
+        this.holdTime_ = null
+        this.js_?.start()
         natives(this, (native) => native.finish())
     },
 
     cancel() {
-        this.isCancelling = this.isCancelled = true
-        this.holdTime = null
+        this.isCancelling_ = this.isCancelled_ = true
+        this.holdTime_ = null
         this.startTime = 0
         this.tick(0)
         teardown(this)
         fire(this, "onCancel")
         endValues(this)
-        this.isCancelling = false
+        this.isCancelling_ = false
         natives(
             this,
             (native) => {
@@ -140,8 +140,8 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     },
 
     get time() {
-        this.isOffloaded && this.tick(time.now())
-        return millisecondsToSeconds(this.currentTime)
+        this.isOffloaded_ && this.tick(time.now())
+        return millisecondsToSeconds(this.currentTime_)
     },
 
     set time(newTime: number) {
@@ -149,14 +149,14 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     },
 
     get speed() {
-        return this.playbackSpeed
+        return this.playbackSpeed_
     },
 
     set speed(newSpeed: number) {
-        const hasChanged = this.playbackSpeed !== newSpeed && this.driver
-        if (hasChanged) this.updateTime(time.now())
-        this.playbackSpeed = newSpeed
-        if (hasChanged) setTime(this, this.currentTime)
+        const hasChanged = this.playbackSpeed_ !== newSpeed && this.driver_
+        if (hasChanged) this.updateTime_(time.now())
+        this.playbackSpeed_ = newSpeed
+        if (hasChanged) setTime(this, this.currentTime_)
         natives(this, (native) => (native.playbackRate = newSpeed))
         regroup(this)
     },
@@ -171,7 +171,7 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     },
 
     follow(timeline: TimelineWithFallback) {
-        this.unfollow ||= (this.driver?.stop(), timeline.observe(this))
+        this.unfollow_ ||= (this.driver_?.stop(), timeline.observe(this))
     },
 }
 
@@ -181,15 +181,15 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
  */
 const trackPlayback: ThisType<ValueTrack> = {
     observe() {
-        const timeline = this.scrollTimeline
-        this.scrollTimeline = undefined
-        this.canAccelerate = false
-        timeline && this.parent.follow(timeline)
+        const timeline = this.scrollTimeline_
+        this.scrollTimeline_ = undefined
+        this.canAccelerate_ = false
+        timeline && this.parent_.follow(timeline)
     },
 
     get duration() {
-        this.isReady || flushKeyframeResolvers()
-        return millisecondsToSeconds(this.calculatedDuration)
+        this.isReady_ || flushKeyframeResolvers()
+        return millisecondsToSeconds(this.calculatedDuration_)
     },
 
     get iterationDuration() {
@@ -197,27 +197,27 @@ const trackPlayback: ThisType<ValueTrack> = {
     },
 
     get time() {
-        return this.parent.time
+        return this.parent_.time
     },
 
     set time(newTime: number) {
-        this.parent.time = newTime
+        this.parent_.time = newTime
     },
 
     play() {
-        this.parent.play()
+        this.parent_.play()
     },
 
     pause() {
-        this.parent.pause()
+        this.parent_.pause()
     },
 
     cancel() {
-        this.parent.cancel()
+        this.parent_.cancel()
     },
 
     attachTimeline(timeline: TimelineWithFallback) {
-        return this.parent.attachTimeline(timeline)
+        return this.parent_.attachTimeline(timeline)
     },
 }
 

@@ -15,7 +15,7 @@ function attachTimeline(
     animation: MultiValueAnimation,
     timeline: TimelineWithFallback
 ): VoidFunction {
-    animation.numPending && flushKeyframeResolvers()
+    animation.numPending_ && flushKeyframeResolvers()
 
     /**
      * WAAPI values follow a native scroll timeline. Without one, they
@@ -30,17 +30,17 @@ function attachTimeline(
      */
     let needsFollow = false
 
-    for (const track of animation.tracks) {
+    for (const track of animation.tracks_) {
         const { options } = track
-        if (track.isStopped) continue
+        if (track.isStopped_) continue
 
         /**
          * A `transform` held on the main thread while too many elements
          * repaint joins a native timeline on the compositor.
          */
-        isNative && track.schedule()
-        const { native } = track
-        if (track.plan.base.allowFlatten) {
+        isNative && track.schedule_()
+        const { native_: native } = track
+        if (track.plan_.base.allowFlatten) {
             native
                 ? native.effect?.updateTiming({ easing: "linear" })
                 : ((options.type = "keyframes" as any),
@@ -48,12 +48,12 @@ function attachTimeline(
                   /**
                    * Not that of a spring made into an easing.
                    */
-                  (options.duration = track.plan.base.duration),
-                  track.isReady && initTrack(track))
+                  (options.duration = track.plan_.base.duration),
+                  track.isReady_ && initTrack(track))
         }
         if (native && isNative) {
             watch(native)
-            track.isScrolling = true
+            track.isScrolling_ = true
             native.timeline = timeline.timeline as any
             timeline.onAttach?.(native)
         }
@@ -61,21 +61,21 @@ function attachTimeline(
         /**
          * Transforms follow a native timeline on the compositor too.
          */
-        if (track.isTransform) {
-            isNative && track.canAccelerate
-                ? (track.scrollTimeline = timeline)
+        if (track.isTransform_) {
+            isNative && track.canAccelerate_
+                ? (track.scrollTimeline_ = timeline)
                 : track.observe()
-            track.group?.schedule(true)
+            track.group_?.schedule_(true)
         }
 
-        if (!track.isScrolling && !track.scrollTimeline) needsFollow = true
+        if (!track.isScrolling_ && !track.scrollTimeline_) needsFollow = true
     }
 
     /**
      * Only values off the native timeline follow it from JS.
      */
     needsFollow && animation.follow(timeline)
-    return () => animation.unfollow?.()
+    return () => animation.unfollow_?.()
 }
 
 /**

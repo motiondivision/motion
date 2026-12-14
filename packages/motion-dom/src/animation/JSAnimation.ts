@@ -46,27 +46,27 @@ export class JSAnimation<
         const { autoplay, startTime, onUpdate } = options
         Object.assign(this.options, { autoplay, startTime })
 
-        const track = (this.track = this.add(
+        const track = (this.track = this.add_(
             options,
             this.output as unknown as MotionValue<T>,
             { transition: { onUpdate }, base: options } as any,
             () => {}
         ))
-        track.init()
+        track.init_()
         this.start()
     }
 
     /**
      * An inspector is given this animation, not its track.
      */
-    onTrackReady(track: ValueTrack) {
-        super.onTrackReady(track, this)
+    onTrackReady_(track: ValueTrack) {
+        super.onTrackReady_(track, this)
     }
 
-    updateTime(timestamp: number) {
+    updateTime_(timestamp: number) {
         this.sampled === undefined
-            ? super.updateTime(timestamp)
-            : (this.currentTime = this.sampled)
+            ? super.updateTime_(timestamp)
+            : (this.currentTime_ = this.sampled)
     }
 
     /**
@@ -82,7 +82,7 @@ export class JSAnimation<
             value: output.latest,
             done:
                 this.state === "finished" ||
-                generateTrack(track, this.currentTime, false).done,
+                generateTrack(track, this.currentTime_, false).done,
         }
     }
 
@@ -111,7 +111,7 @@ export class JSAnimation<
     getGeneratorVelocity(): number {
         return calcGeneratorVelocity(
             this.track.generator,
-            this.currentTime,
+            this.currentTime_,
             this.track.options.velocity
         )
     }

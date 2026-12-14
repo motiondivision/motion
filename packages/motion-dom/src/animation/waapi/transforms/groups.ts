@@ -13,7 +13,7 @@ export interface TransformGroupHooks {
      * A transform value may have been set by something other than one of
      * the group's animations.
      */
-    check(): void
+    check_(): void
 
     /**
      * Hand every animation in the group back to the main thread, with
@@ -21,18 +21,18 @@ export interface TransformGroupHooks {
      * this wrote the element's transform. If it can return, it moves back
      * to the compositor when it next builds.
      */
-    demote(canReturn?: boolean): true | void
+    demote_(canReturn?: boolean): true | void
 
     /**
      * Rebuild or retime the WAAPI animation.
      */
-    schedule(needsBuild: boolean): void
+    schedule_(needsBuild: boolean): void
 
     /**
      * Whether it's on a native scroll timeline. Only the compositor moves
      * it with the scroll, so it's never held on the main thread.
      */
-    isScrolling?: boolean
+    isScrolling_?: boolean
 }
 
 export const transformGroups = new WeakMap<object, TransformGroupHooks>()
@@ -50,7 +50,7 @@ export const repaintHook: { mark?: typeof markRepaint } = {}
  */
 export type Layer = Pick<
     TransformGroupHooks,
-    "demote" | "schedule" | "isScrolling"
+    "demote_" | "schedule_" | "isScrolling_"
 >
 
 /**
@@ -192,7 +192,7 @@ let wait = 0
 let calm = 0
 let calmFrames = 30
 
-const release = (layer: Layer) => layer.schedule(true)
+const release = (layer: Layer) => layer.schedule_(true)
 
 const move = (away: boolean) => {
     isAway = away
@@ -267,7 +267,7 @@ export const holdTransforms = (layer: Layer) =>
     !!held.add(layer)
 
 const holdLayer = (layer: Layer) =>
-    layer.isScrolling || (holdTransforms(layer) && layer.demote(true))
+    layer.isScrolling_ || (holdTransforms(layer) && layer.demote_(true))
 
 /**
  * A transform that ended while it was held has nothing to return to the

@@ -75,37 +75,37 @@ interface TransformOwner extends Owner {
 export type TransformMember = ValueTrack
 
 export interface TransformGroup extends TransformGroupHooks {
-    tracks: Set<TransformMember>
+    tracks_: Set<TransformMember>
 
     /**
      * Whether the group's animations are running on the main thread.
      */
-    isJS: boolean
+    isJS_: boolean
 
     /**
      * Whether animations are finishing because they reached their end,
      * which the WAAPI animation has already rendered.
      */
-    isFinishing: boolean
+    isFinishing_: boolean
 
     /**
      * Rebuild or retime the WAAPI animation. A churn is a change it may
      * not be able to follow, like a seek or an outside write.
      */
-    schedule(needsBuild: boolean, isChurn?: boolean): void
+    schedule_(needsBuild: boolean, isChurn?: boolean): void
 
     /**
      * An animation was stopped. Rebuild without it or, if it was the last,
      * end the group.
      */
-    release(track: TransformMember): void
-    demote(canReturn?: boolean): true | void
+    release_(track: TransformMember): void
+    demote_(canReturn?: boolean): true | void
 
     /**
      * A track's time, from the WAAPI animation's progress while the group
      * runs on a scroll timeline.
      */
-    scrollTime(track: TransformMember): number | undefined
+    scrollTime_(track: TransformMember): number | undefined
 }
 
 /**
@@ -251,14 +251,14 @@ const hasEnded = ({ state }: TransformMember) =>
  * timeline.
  */
 export const isHeld = (track: TransformMember) =>
-    !track.scrollTimeline && (track.parent.holdTime !== null || !track.speed)
+    !track.scrollTimeline_ && (track.parent_.holdTime_ !== null || !track.speed)
 
 /**
  * When a track stops moving, in document time (Infinity if it repeats forever).
  */
 const endTime = (track: TransformMember) =>
     track.startTime! +
-    ((track.options.delay || 0) + track.totalDuration) / track.speed
+    ((track.options.delay || 0) + track.totalDuration_) / track.speed
 
 /**
  * A motion value holds where an animation left it. A value that starts
@@ -338,9 +338,9 @@ function nativeOf(
 ): NativeKeyframes | undefined {
     const {
         startTime,
-        calculatedDuration,
-        resolvedDuration,
-        totalDuration,
+        calculatedDuration_: calculatedDuration,
+        resolvedDuration_: resolvedDuration,
+        totalDuration_: totalDuration,
         options,
     } = track
     let { speed } = track
@@ -393,7 +393,7 @@ function nativeOf(
             generateLinearEasing(
                 (p) =>
                     (parseFloat(
-                        track.sampleTime(
+                        track.sampleTime_(
                             delay! + p * calculatedDuration,
                             true
                         ) as string
@@ -502,7 +502,7 @@ const buildSoon = (build: VoidFunction) => {
 export function joinGroup(track: TransformMember) {
     const owner = getOwner(track.options)
     const group = getGroup(owner.current) || createGroup(owner)
-    group.tracks.add(track)
+    group.tracks_.add(track)
     return group
 }
 
@@ -615,7 +615,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             native.onfinish = native.oncancel = null
             native.cancel()
             native = scrollAnimation = undefined
-            group.isScrolling = false
+            group.isScrolling_ = false
             setCompositorLayer(group, false)
         }
     }
@@ -634,14 +634,14 @@ function createGroup(owner: TransformOwner): TransformGroup {
             if (!transformProps.has(name)) {
                 extras.push(name)
                 committed.add(name)
-                isHeld(track) && (statics[name] = track.sampleAt(now))
+                isHeld(track) && (statics[name] = track.sampleAt_(now))
             }
         }
         keys = transformPropOrder.filter((key) => {
             const track = byKey[key]
             if (track && !isHeld(track)) return true
             const value = (statics[key] = track
-                ? track.sampleAt(now)
+                ? track.sampleAt_(now)
                 : read(owner, key))
             return value !== undefined && !isDefaultTransform(key, value)
         })
@@ -922,7 +922,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         (isSample || kfOffsets[index] !== offset)
                     ) {
                         const own = value
-                        value = byKey[key].sampleAt(timeAt(offset))
+                        value = byKey[key].sampleAt_(timeAt(offset))
                         if (typeof value !== typeof own) return true
                     }
                 }
@@ -978,7 +978,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             if (track && !isHeld(track)) {
                 const { delay, velocity, times, keyframes } = track.options
                 inputs.push(
-                    track.plan,
+                    track.plan_,
                     track.startTime,
                     track.speed,
                     delay,
@@ -1042,7 +1042,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         times.push(end)
 
         for (const track of moving) {
-            const { startTime, speed, resolvedDuration, options } = track
+            const { startTime, speed, resolvedDuration_: resolvedDuration, options } = track
             const { delay, repeat, repeatType } = options
             if (!repeat || repeatType !== "loop") continue
             const start = startTime! + delay! / speed
@@ -1059,7 +1059,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         const at = (key: string, t: number) => {
             const track = byKey[key]
-            return track && !isHeld(track) ? track.sampleAt(t) : statics[key]!
+            return track && !isHeld(track) ? track.sampleAt_(t) : statics[key]!
         }
         const props = listsFor()
         for (const t of times) {
@@ -1088,7 +1088,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         isStale = false
         built.clear()
         for (const track of tracks) {
-            built.set(track, [track.at(now), track.speed, isHeld(track)])
+            built.set(track, [track.at_(now), track.speed, isHeld(track)])
         }
 
         const byKey = readStatics(now)
@@ -1157,7 +1157,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                     Math.floor((start - buildAhead) / buildAhead) * buildAhead -
                     now
                 if (wait > 0) {
-                    tracks.forEach((track) => track.sync())
+                    tracks.forEach((track) => track.sync_())
                     sleep((buildAt = wait))
                     return true
                 }
@@ -1223,7 +1223,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         animation.timeline = timeline.timeline as AnimationTimeline
         timeline.onAttach ? timeline.onAttach(animation) : animation.play()
         scrollAnimation = animation
-        group.isScrolling = true
+        group.isScrolling_ = true
 
         /**
          * If it was held before it joined its timeline, the end of that
@@ -1246,7 +1246,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * (see handOffElementState).
          */
         getGroup(element) === group && transformGroups.delete(element)
-        group.isJS || stop()
+        group.isJS_ || stop()
         return true
     }
 
@@ -1257,10 +1257,10 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * Finish the animations that have reached their end, which the
          * WAAPI animation has already rendered.
          */
-        if (!group.isJS) {
-            group.isFinishing = true
+        if (!group.isJS_) {
+            group.isFinishing_ = true
             tracks.forEach((track) => {
-                if (track.state !== "running" || track.scrollTimeline) return
+                if (track.state !== "running" || track.scrollTimeline_) return
 
                 const { speed } = track
 
@@ -1270,7 +1270,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 if (
                     !(speed > 0
                         ? endTime(track) <= now + 1
-                        : speed < 0 && track.at(now) <= 1)
+                        : speed < 0 && track.at_(now) <= 1)
                 ) {
                     return
                 }
@@ -1285,7 +1285,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 statics[track.name] = read(owner, track.name)
                 built.has(track) || (needsBuild = true)
             })
-            group.isFinishing = false
+            group.isFinishing_ = false
         }
 
         isScheduled = false
@@ -1298,9 +1298,9 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         let timeline: TimelineWithFallback | undefined | false = false
         for (const track of tracks) {
-            const { scrollTimeline } = track
+            const { scrollTimeline_: scrollTimeline } = track
             if (
-                !track.canAccelerate ||
+                !track.canAccelerate_ ||
                 (timeline !== false && scrollTimeline !== timeline)
             ) {
                 return demote(true)
@@ -1318,8 +1318,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * Everything that kept the group on the main thread has finished,
          * so move the remaining animations back to the compositor.
          */
-        if (group.isJS) {
-            group.isJS = false
+        if (group.isJS_) {
+            group.isJS_ = false
             needsBuild = true
         }
 
@@ -1375,7 +1375,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * they're held, as a JSAnimation would on its next tick. Pausing
          * and seeking schedule this, so it's once however many there are.
          */
-        tracks.forEach((track) => isHeld(track) && track.sync())
+        tracks.forEach((track) => isHeld(track) && track.sync_())
     }
 
     /**
@@ -1401,11 +1401,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
             }))
     }
 
-    const schedule = (build_: boolean, isChurn?: boolean) => {
+    const schedule = (rebuild: boolean, isChurn?: boolean) => {
         if (isEnded) return
         isEndOnly = false
 
-        needsBuild ||= build_
+        needsBuild ||= rebuild
         hasChurned ||= !!isChurn
 
         /**
@@ -1422,18 +1422,18 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     const demote = (canReturn?: boolean): true | void => {
-        if (group.isJS || isEnded) return
+        if (group.isJS_ || isEnded) return
 
         /**
          * Unless only another animation is holding the group on the
          * main thread, these animations stay there until they end.
          */
         tracks.forEach((track) => {
-            track.isAccelerated() && track.sync()
-            canReturn || (track.canAccelerate = false)
+            track.isAccelerated_() && track.sync_()
+            canReturn || (track.canAccelerate_ = false)
         })
 
-        group.isJS = true
+        group.isJS_ = true
         built.clear()
 
         stop()
@@ -1442,26 +1442,26 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * Paused animations tick too, as a JSAnimation does, so one
          * paused before its first frame still renders it.
          */
-        tracks.forEach((track) => hasEnded(track) || track.parent.js?.start())
+        tracks.forEach((track) => hasEnded(track) || track.parent_.js_?.start())
 
         /**
          * Values on a native scroll timeline follow it from JS instead.
          */
-        tracks.forEach((track) => track.scrollTimeline && track.observe())
+        tracks.forEach((track) => track.scrollTimeline_ && track.observe())
 
         return true
     }
 
     const group: TransformGroup = {
-        tracks,
-        isJS: false,
-        isFinishing: false,
-        schedule,
-        demote,
+        tracks_: tracks,
+        isJS_: false,
+        isFinishing_: false,
+        schedule_: schedule,
+        demote_: demote,
 
-        scrollTime(track) {
+        scrollTime_(track) {
             const progress =
-                !group.isJS &&
+                !group.isJS_ &&
                 scrollAnimation?.effect?.getComputedTiming().progress
 
             return typeof progress === "number"
@@ -1474,7 +1474,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * element's transform is the caller's again as soon as its last
          * animation is stopped.
          */
-        release(track) {
+        release_(track) {
             /**
              * Only drop the stopped animation. Others can be idle because
              * they're part way through play(), and are about to run.
@@ -1487,8 +1487,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * An outside write. Rebuild once, but if it keeps happening, move
          * to the main thread.
          */
-        check() {
-            if (group.isJS) return
+        check_() {
+            if (group.isJS_) return
 
             for (const key in statics) {
                 if (read(owner, key) !== statics[key] && !has(key)) {

@@ -126,7 +126,7 @@ export function adoptElement(element: Element, to: MotionNode) {
          */
         const group = transformGroups.get(element)
         if (group) {
-            group.demote()
+            group.demote_()
             transformGroups.delete(element)
         }
 

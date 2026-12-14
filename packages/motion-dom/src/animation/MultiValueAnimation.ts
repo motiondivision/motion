@@ -78,49 +78,49 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     implements Track<T>, AnimationPlaybackControlsWithThen
 {
     generator!: KeyframeGenerator<T>
-    mirroredGenerator: KeyframeGenerator<T> | undefined
-    mixKeyframes: Mixer<T> | undefined
-    calculatedDuration: number
-    resolvedDuration: number
-    totalDuration: number
-    delayState?: AnimationState<T>
+    mirroredGenerator_: KeyframeGenerator<T> | undefined
+    mixKeyframes_: Mixer<T> | undefined
+    calculatedDuration_: number
+    resolvedDuration_: number
+    totalDuration_: number
+    delayState_?: AnimationState<T>
     name: string
 
-    isDone?: boolean
-    isStopped?: boolean
-    isReady?: boolean
-    canAccelerate?: boolean
+    isDone_?: boolean
+    isStopped_?: boolean
+    isReady_?: boolean
+    canAccelerate_?: boolean
 
     /**
      * Reads this value's keyframes from its subject, until they're read.
      */
-    resolver?: { cancel(): void }
+    resolver_?: { cancel(): void }
 
     /**
      * The WAAPI animation playing this value, controlled by the shared animation with
      * the others it pools. The track still samples the value when it's
      * read or interrupted.
      */
-    native?: Animation
+    native_?: Animation
 
     /**
      * What it was pooled with, so a `transform` that moved to the main
      * thread can be pooled again.
      */
-    pooled?: [Element, [KeyframeAnimationOptions, string[] | undefined]]
+    pooled_?: [Element, [KeyframeAnimationOptions, string[] | undefined]]
 
     /**
      * On WAAPI, following a native scroll timeline.
      */
-    isScrolling?: boolean
+    isScrolling_?: boolean
 
     /**
      * A transform, composed with its element's other transforms into one
      * WAAPI animation by its group while it can be.
      */
-    isTransform?: boolean
-    group?: TransformGroup
-    scrollTimeline?: TimelineWithFallback
+    isTransform_?: boolean
+    group_?: TransformGroup
+    scrollTimeline_?: TimelineWithFallback
 
     /**
      * Interrupted by another animation of the same value.
@@ -128,59 +128,59 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     stop: VoidFunction
 
     constructor(
-        public parent: MultiValueAnimation,
+        public parent_: MultiValueAnimation,
         public options: ValueAnimationOptions<T>,
         public value: MotionValue<T>,
-        public plan: ValuePlan,
+        public plan_: ValuePlan,
         /** @internal */
-        public onDone: VoidFunction
+        public onDone_: VoidFunction
     ) {
         super()
         this.name = options.name!
-        this.calculatedDuration = this.resolvedDuration = this.totalDuration = 0
+        this.calculatedDuration_ = this.resolvedDuration_ = this.totalDuration_ = 0
         this.stop = () => stopTrack(this)
     }
 
     /**
      * Set the value, and call the transition's onUpdate.
      */
-    update(latest: T) {
+    update_(latest: T) {
         this.value.set(latest)
-        this.plan.transition.onUpdate?.(latest)
+        this.plan_.transition.onUpdate?.(latest)
     }
 
     /**
      * Keyframes are resolved: work out the generator and durations.
      */
-    init() {
-        this.resolver = undefined
-        if (this.isStopped) return
-        this.isReady = true
+    init_() {
+        this.resolver_ = undefined
+        if (this.isStopped_) return
+        this.isReady_ = true
 
         /**
          * Before its type is replaced with its generator.
          */
-        if (this.isTransform) {
-            this.canAccelerate = canAccelerateTransform(this.options)
+        if (this.isTransform_) {
+            this.canAccelerate_ = canAccelerateTransform(this.options)
         }
-        initTrack(this, this.canAccelerate)
-        this.parent.onTrackReady(this)
-        this.isTransform && this.parent.state === "running" && joinTrack(this)
+        initTrack(this, this.canAccelerate_)
+        this.parent_.onTrackReady_(this)
+        this.isTransform_ && this.parent_.state === "running" && joinTrack(this)
     }
 
     /**
      * Its time in ms, delay included: the shared clock's, or where a
      * native scroll timeline has it.
      */
-    at(timestamp: number): number {
+    at_(timestamp: number): number {
         return (
-            (this.scrollTimeline && this.group?.scrollTime(this)) ??
-            timeOf(this.parent, this, at(this.parent, timestamp))
+            (this.scrollTimeline_ && this.group_?.scrollTime_(this)) ??
+            timeOf(this.parent_, this, at(this.parent_, timestamp))
         )
     }
 
-    sampleAt(timestamp: number, resolved?: boolean) {
-        return this.sampleTime(this.at(timestamp), resolved)
+    sampleAt_(timestamp: number, resolved?: boolean) {
+        return this.sampleTime_(this.at_(timestamp), resolved)
     }
 
     /**
@@ -188,9 +188,9 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * final keyframe, unless `sampled`, which reads its generator there
      * too.
      */
-    sampleTime(t: number, resolved?: boolean, sampled?: boolean) {
+    sampleTime_(t: number, resolved?: boolean, sampled?: boolean) {
         this.generator || initTrack(this)
-        const { options, totalDuration } = this
+        const { options, totalDuration_: totalDuration } = this
         t -= options.delay || 0
         return !sampled && t >= totalDuration && options.type !== inertia
             ? getFinalKeyframe(
@@ -204,14 +204,14 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     /**
      * Whether its group runs it on the compositor.
      */
-    isAccelerated(): boolean | undefined {
-        const { group } = this
+    isAccelerated_(): boolean | undefined {
+        const { group_: group } = this
         return (
             group &&
-            !group.isJS &&
-            this.canAccelerate &&
-            !this.isDone &&
-            group.tracks.has(this)
+            !group.isJS_ &&
+            this.canAccelerate_ &&
+            !this.isDone_ &&
+            group.tracks_.has(this)
         )
     }
 
@@ -219,33 +219,33 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * A `transform` moves from WAAPI to the main thread, while too many
      * elements repaint.
      */
-    demote() {
-        const { parent } = this
-        if (!this.native) return
+    demote_() {
+        const { parent_: parent } = this
+        if (!this.native_) return
         release(parent, this)
         this.generator || initTrack(this)
-        parent.state === "running" && parent.driver?.start()
+        parent.state === "running" && parent.driver_?.start()
     }
 
     /**
      * And back, from where the clock has it. One that follows a timeline
      * from the main thread stays there, as WAAPI would run it on a clock.
      */
-    schedule() {
-        const { parent, pooled } = this
+    schedule_() {
+        const { parent_: parent, pooled_: pooled } = this
         if (
-            this.native ||
-            this.isDone ||
-            this.isStopped ||
-            parent.isStopped ||
-            parent.isCancelled ||
-            parent.unfollow ||
+            this.native_ ||
+            this.isDone_ ||
+            this.isStopped_ ||
+            parent.isStopped_ ||
+            parent.isCancelled_ ||
+            parent.unfollow_ ||
             !pooled
         )
             return
         try {
             const native = playPooled(this, ...pooled)
-            native.playbackRate = parent.playbackSpeed
+            native.playbackRate = parent.playbackSpeed_
             syncNative(parent, native)
         } catch {}
     }
@@ -253,8 +253,8 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     /**
      * Write where the compositor has it, and its velocity, to the value.
      */
-    sync() {
-        setNow(this, (timestamp) => this.sampleAt(timestamp, true))
+    sync_() {
+        setNow(this, (timestamp) => this.sampleAt_(timestamp, true))
     }
 
     /**
@@ -262,36 +262,36 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * the value plays in it.
      */
     get grouped(): AnimationPlaybackControls {
-        return this.parent
+        return this.parent_
     }
 
     /**
      * The value now, while WAAPI plays it and doesn't set it.
      */
     liveValue() {
-        return (this.native && !this.isDone) || this.isAccelerated()
-            ? this.sampleAt(time.now())
+        return (this.native_ && !this.isDone_) || this.isAccelerated_()
+            ? this.sampleAt_(time.now())
             : undefined
     }
 
     get state() {
-        return this.isDone
+        return this.isDone_
             ? "finished"
-            : this.isStopped
+            : this.isStopped_
             ? "idle"
-            : this.parent.state
+            : this.parent_.state
     }
 
     get startTime() {
-        return this.parent.startTime
+        return this.parent_.startTime
     }
 
     get speed() {
-        return this.parent.playbackSpeed
+        return this.parent_.playbackSpeed_
     }
 
     set speed(newSpeed: number) {
-        this.parent.speed = newSpeed
+        this.parent_.speed = newSpeed
     }
 
     /**
@@ -299,10 +299,10 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * Inertia has no target to end at, only where it is by now.
      */
     complete() {
-        if (this.isDone) return
-        this.update(
+        if (this.isDone_) return
+        this.update_(
             this.options.type === inertia
-                ? this.sampleAt(time.now())
+                ? this.sampleAt_(time.now())
                 : endTrack(this)
         )
         finishTrack(this)
@@ -313,21 +313,21 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
  * Join its element's transform group, which composes it from now.
  */
 function joinTrack(track: ValueTrack) {
-    anchor(track.parent, time.now())
-    const group = (track.group = joinGroup(track))
-    group.isJS || group.schedule(false)
+    anchor(track.parent_, time.now())
+    const group = (track.group_ = joinGroup(track))
+    group.isJS_ || group.schedule_(false)
 }
 
 function finishTrack(track: ValueTrack) {
-    const { parent, group } = track
-    track.isDone || parent.numDone++
-    track.isDone = true
+    const { parent_: parent, group_: group } = track
+    track.isDone_ || parent.numDone_++
+    track.isDone_ = true
     track.notifyFinished()
-    track.onDone()
-    track.pooled && forgetLayer(track)
-    track.plan.transition.onComplete?.()
-    group && !group.isFinishing && group.release(track)
-    ;(track.native || group) && check(parent)
+    track.onDone_()
+    track.pooled_ && forgetLayer(track)
+    track.plan_.transition.onComplete?.()
+    group && !group.isFinishing_ && group.release_(track)
+    ;(track.native_ || group) && check(parent)
 }
 
 /**
@@ -339,17 +339,17 @@ function endTrack(track: ValueTrack) {
         options.keyframes,
         options,
         (options as any).finalKeyframe,
-        track.parent.playbackSpeed
+        track.parent_.playbackSpeed_
     )
 }
 
 function stopTrack(track: ValueTrack) {
-    if (track.isStopped) return
-    track.parent.state === "idle" || track.options.onStop?.()
-    track.isStopped = true
-    track.resolver?.cancel()
+    if (track.isStopped_) return
+    track.parent_.state === "idle" || track.options.onStop?.()
+    track.isStopped_ = true
+    track.resolver_?.cancel()
     endValue(track)
-    removeTrack(track.parent, track)
+    removeTrack(track.parent_, track)
 }
 
 /**
@@ -381,22 +381,22 @@ export class MultiValueAnimation
      * but in tests we can pass in a synchronous loop.
      */
     /** @internal */
-    driver?: DriverControls
+    driver_?: DriverControls
 
     /** @internal */
-    isStopped?: boolean
+    isStopped_?: boolean
 
     /**
      * The start time this animation picked for itself, until its first tick.
      */
     /** @internal */
-    pendingStartTime?: number
+    pendingStartTime_?: number
 
     /** @internal */
-    calculatedDuration: number
+    calculatedDuration_: number
 
     /** @internal */
-    totalDuration: number
+    totalDuration_: number
 
     /** @internal */
     options: ValueAnimationOptions<any>
@@ -405,39 +405,39 @@ export class MultiValueAnimation
      * The current time of the animation.
      */
     /** @internal */
-    currentTime: number
+    currentTime_: number
 
     /**
      * The time at which the animation was paused.
      */
     /** @internal */
-    holdTime: number | null
+    holdTime_: number | null
 
     /**
      * Playback speed as a factor. 0 would be stopped, -1 reverse and 2 double speed.
      */
     /** @internal */
-    playbackSpeed = 1
+    playbackSpeed_ = 1
 
-    tracks: ValueTrack[] = []
+    tracks_: ValueTrack[] = []
 
     /**
      * Tracks still waiting on their keyframes.
      */
     /** @internal */
-    numPending: number
+    numPending_: number
 
     /**
      * A stopped track's animation never finishes, so neither does the
      * animation's, as with a group of animations.
      */
     /** @internal */
-    isInterrupted?: boolean
+    isInterrupted_?: boolean
 
     /**
      * Values that have finished.
      */
-    numDone: number
+    numDone_: number
 
     /**
      * Every value is on WAAPI, which plays and finishes it, so the clock
@@ -445,29 +445,29 @@ export class MultiValueAnimation
      * the main thread.
      */
     /** @internal */
-    isOffloaded?: boolean
+    isOffloaded_?: boolean
 
     /**
      * Stopped tracks still in `tracks`, until the next tick drops them.
      */
     /** @internal */
-    numOut: number
+    numOut_: number
 
     /**
      * Cancelled, every value is set back to its start, the composed
      * transforms included.
      */
     /** @internal */
-    isCancelled?: boolean
+    isCancelled_?: boolean
 
     /**
      * Cancelling, so values on WAAPI are set back to their start from JS.
      */
     /** @internal */
-    isCancelling?: boolean
+    isCancelling_?: boolean
 
     /** @internal */
-    unfollow?: VoidFunction
+    unfollow_?: VoidFunction
 
     /**
      * This method is bound to the instance to fix a pattern where
@@ -477,55 +477,55 @@ export class MultiValueAnimation
 
     constructor(driver?: Driver) {
         super()
-        this.startTime = this.holdTime = null
-        this.calculatedDuration =
-            this.totalDuration =
-            this.currentTime =
-            this.numPending =
-            this.numDone =
-            this.numOut =
+        this.startTime = this.holdTime_ = null
+        this.calculatedDuration_ =
+            this.totalDuration_ =
+            this.currentTime_ =
+            this.numPending_ =
+            this.numDone_ =
+            this.numOut_ =
                 0
         this.options = { driver } as any
         this.stop = () => this.stopAnimation()
     }
 
-    updateTime(timestamp: number) {
+    updateTime_(timestamp: number) {
         // Rounding the time because floating point arithmetic is not always accurate, e.g. 3000.367 - 1000.367 =
         // 2000.0000000000002. This is a problem when we are comparing the currentTime with the duration, for
         // example.
-        this.currentTime =
-            this.holdTime ??
-            Math.round(timestamp - this.startTime!) * this.playbackSpeed
+        this.currentTime_ =
+            this.holdTime_ ??
+            Math.round(timestamp - this.startTime!) * this.playbackSpeed_
     }
 
     /**
      * Add a value. Its track joins the clock once init() is called with
      * its keyframes resolved.
      */
-    add<T extends AnyResolvedKeyframe>(
+    add_<T extends AnyResolvedKeyframe>(
         options: ValueAnimationOptions<T>,
         value: MotionValue<T>,
         plan: ValuePlan,
         onComplete: VoidFunction
     ) {
         const track = new ValueTrack<T>(this, options, value, plan, onComplete)
-        this.tracks.push(track)
-        this.numPending++
+        this.tracks_.push(track)
+        this.numPending_++
         return track
     }
 
-    onTrackReady(track: ValueTrack, handle: unknown = track) {
+    onTrackReady_(track: ValueTrack, handle: unknown = track) {
         notifyAnimationStart(handle, track.options)
-        this.numPending--
-        this.js?.start()
-        const { calculatedDuration, totalDuration, options } = track
+        this.numPending_--
+        this.js_?.start()
+        const { calculatedDuration_: calculatedDuration, totalDuration_: totalDuration, options } = track
 
-        if (calculatedDuration > this.calculatedDuration) {
-            this.calculatedDuration = calculatedDuration
+        if (calculatedDuration > this.calculatedDuration_) {
+            this.calculatedDuration_ = calculatedDuration
         }
 
         const end = totalDuration + (options.delay || 0)
-        if (end > this.totalDuration) this.totalDuration = end
+        if (end > this.totalDuration_) this.totalDuration_ = end
     }
 
     /**
@@ -544,7 +544,7 @@ export class MultiValueAnimation
      * the shared animation controls each one directly, with timing worked out once
      * for the plan.
      */
-    pool(
+    pool_(
         track: ValueTrack,
         element: Element,
         timing: [KeyframeAnimationOptions, string[] | undefined]
@@ -554,11 +554,11 @@ export class MultiValueAnimation
          * it follows the same rule while too many elements repaint.
          */
         if (track.name === "transform" && !timing[0].pseudoElement) {
-            track.pooled = [element, timing]
-            if (holdTransforms(track)) return track.init()
+            track.pooled_ = [element, timing]
+            if (holdTransforms(track)) return track.init_()
         }
 
-        track.resolver = undefined
+        track.resolver_ = undefined
 
         /**
          * Values of an element that share timing, as one call's
@@ -576,9 +576,9 @@ export class MultiValueAnimation
             last[2] === key
         ) {
             last[4][track.name] = track.options.keyframes as any
-            ;(last[3] as any).shares++
+            ;(last[3] as any).shares_++
             ;((native = last[3]).effect as KeyframeEffect).setKeyframes(last[4])
-            watch((track.native = native), track)
+            watch((track.native_ = native), track)
         } else {
             native = playPooled(track, element, timing)
             /**
@@ -595,18 +595,18 @@ export class MultiValueAnimation
          * Its generator is only made if it's read or interrupted.
          */
         const { duration, iterations } = timing[0] as any
-        track.calculatedDuration = track.resolvedDuration = duration
-        track.totalDuration = duration * iterations
-        track.isReady = true
-        this.onTrackReady(track)
+        track.calculatedDuration_ = track.resolvedDuration_ = duration
+        track.totalDuration_ = duration * iterations
+        track.isReady_ = true
+        this.onTrackReady_(track)
         syncNative(this, native)
     }
 
     /**
      * Run the clock again, for values that move to the main thread.
      */
-    get js() {
-        return this.isOffloaded ? this.driver : undefined
+    get js_() {
+        return this.isOffloaded_ ? this.driver_ : undefined
     }
 
     tick(timestamp: number): AnimationState<any> {
@@ -614,7 +614,7 @@ export class MultiValueAnimation
 
         anchor(this, timestamp)
 
-        const { playbackSpeed: speed, holdTime, totalDuration, tracks } = this
+        const { playbackSpeed_: speed, holdTime_: holdTime, totalDuration_: totalDuration, tracks_: tracks } = this
 
         if (speed) {
             this.startTime = Math.min(
@@ -623,25 +623,25 @@ export class MultiValueAnimation
             )
         }
 
-        this.updateTime(timestamp)
+        this.updateTime_(timestamp)
 
-        const clockTime = this.currentTime
+        const clockTime = this.currentTime_
         const isForwards = speed >= 0
         const isUnheld = holdTime === null
         const isFinished = this.state === "finished" && isUnheld
         const isRunning = this.state === "running" && isUnheld
         const currentSpan = span(this)
-        let numActive = this.numPending
+        let numActive = this.numPending_
         let numOff = 0
         let hasTime = false
 
         for (let i = 0; i < tracks.length; i++) {
             const track = tracks[i]
-            if (track.isDone || track.isStopped || !track.isReady) continue
+            if (track.isDone_ || track.isStopped_ || !track.isReady_) continue
 
             const { options } = track
             const delay = options.delay || 0
-            const trackDuration = track.totalDuration
+            const trackDuration = track.totalDuration_
 
             const timeWithoutDelay =
                 timeOf(this, track, clockTime, currentSpan) -
@@ -657,15 +657,15 @@ export class MultiValueAnimation
              */
             if (!hasTime) {
                 hasTime = true
-                this.currentTime = t
+                this.currentTime_ = t
             }
 
             /**
              * WAAPI plays it, and finishes it.
              */
             if (
-                track.native ||
-                (!isFinished && !this.isCancelling && track.isAccelerated())
+                track.native_ ||
+                (!isFinished && !this.isCancelling_ && track.isAccelerated_())
             ) {
                 numActive++
                 numOff++
@@ -681,7 +681,7 @@ export class MultiValueAnimation
                 isInDelayPhase &&
                 !isFinished &&
                 (track.value as any).get?.() === options.keyframes[0] &&
-                !track.plan.transition.onUpdate &&
+                !track.plan_.transition.onUpdate &&
                 !(track.value as any).passiveEffect
             ) {
                 numActive++
@@ -694,7 +694,7 @@ export class MultiValueAnimation
             const done =
                 !isInDelayPhase &&
                 (isForwards
-                    ? track.calculatedDuration < Infinity
+                    ? track.calculatedDuration_ < Infinity
                         ? t >= trackDuration
                         : state.done
                     : t <= 0)
@@ -705,7 +705,7 @@ export class MultiValueAnimation
                 value = endTrack(track)
             }
 
-            track.update(value)
+            track.update_(value)
 
             if (isTrackFinished) {
                 finishTrack(track)
@@ -714,12 +714,12 @@ export class MultiValueAnimation
             }
         }
 
-        if (this.numOut) {
-            this.tracks = tracks.filter((track) => !track.isStopped)
-            this.numOut = 0
+        if (this.numOut_) {
+            this.tracks_ = tracks.filter((track) => !track.isStopped_)
+            this.numOut_ = 0
         }
 
-        this.isOffloaded = numActive > 0 && numActive === numOff
+        this.isOffloaded_ = numActive > 0 && numActive === numOff
         if (!numActive && (isRunning || isFinished)) this.finish()
 
         return undefined as any
@@ -734,11 +734,11 @@ export class MultiValueAnimation
         /**
          * Values not yet set this frame are caught up to now.
          */
-        for (const track of this.tracks) {
-            track.isStopped || leave(this, track)
+        for (const track of this.tracks_) {
+            track.isStopped_ || leave(this, track)
         }
 
-        this.isStopped = true
+        this.isStopped_ = true
         endValues(this)
         if (this.state !== "idle") {
             teardown(this)
@@ -753,8 +753,8 @@ export class MultiValueAnimation
  */
 function at(anim: MultiValueAnimation, timestamp: number) {
     return (
-        anim.holdTime ??
-        Math.round((timestamp - anim.startTime!) * anim.playbackSpeed * 10000) /
+        anim.holdTime_ ??
+        Math.round((timestamp - anim.startTime!) * anim.playbackSpeed_ * 10000) /
             10000
     )
 }
@@ -766,8 +766,8 @@ export function fire(
     anim: MultiValueAnimation,
     key: "onPlay" | "onStop" | "onCancel"
 ) {
-    for (const track of anim.tracks) {
-        track.isStopped || track.options[key]?.()
+    for (const track of anim.tracks_) {
+        track.isStopped_ || track.options[key]?.()
     }
 }
 
@@ -795,7 +795,7 @@ let played: PropertyIndexedKeyframes | undefined
  * easings, or one on a pseudo-element.
  */
 const poolKey = (
-    { name, plan, options: { delay, times, keyframes } }: ValueTrack,
+    { name, plan_: plan, options: { delay, times, keyframes } }: ValueTrack,
     [timing, easing]: Timing
 ) =>
     (name !== "transform" && name !== "opacity") ||
@@ -834,8 +834,8 @@ function playPooled(
     if (easing) frames.easing = easing
 
     const native = animateStyle(element, frames, { ...timing, delay })
-    ;(native as any).shares = 1
-    watch((track.native = native), track)
+    ;(native as any).shares_ = 1
+    watch((track.native_ = native), track)
     return native
 }
 
@@ -843,11 +843,11 @@ function playPooled(
  * Start a WAAPI animation from the animation's start time and state.
  */
 export function syncNative(anim: MultiValueAnimation, native: Animation) {
-    if (anim.isCancelled) return native.cancel()
+    if (anim.isCancelled_) return native.cancel()
     if (anim.startTime === null) return
     if (anim.state === "paused") {
         native.pause()
-        native.currentTime = anim.holdTime ?? 0
+        native.currentTime = anim.holdTime_ ?? 0
     } else {
         native.startTime = anchor(anim, time.now())
 
@@ -855,7 +855,7 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
          * At a speed of 0 it's running, but held. A start time alone
          * would leave it at 0.
          */
-        anim.holdTime === null || (native.currentTime = anim.holdTime)
+        anim.holdTime_ === null || (native.currentTime = anim.holdTime_)
     }
 }
 
@@ -867,10 +867,10 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
  * values WAAPI plays and the clock run from the same time.
  */
 function anchor(anim: MultiValueAnimation, now: number) {
-    if (anim.startTime === anim.pendingStartTime) {
+    if (anim.startTime === anim.pendingStartTime_) {
         anim.startTime = resolveStartTime(anim.startTime!, now)
     }
-    anim.pendingStartTime = undefined
+    anim.pendingStartTime_ = undefined
     return anim.startTime
 }
 
@@ -883,11 +883,11 @@ export function natives(
     control: (native: Animation, track: ValueTrack) => void,
     all?: boolean
 ) {
-    for (const track of anim.tracks) {
-        const { native } = track
+    for (const track of anim.tracks_) {
+        const { native_: native } = track
         native &&
-            !track.isStopped &&
-            (all || !track.isScrolling) &&
+            !track.isStopped_ &&
+            (all || !track.isScrolling_) &&
             control(native, track)
     }
 }
@@ -898,7 +898,7 @@ export function natives(
  */
 function setNow(track: ValueTrack, sample: (timestamp: number) => any) {
     const now = time.now()
-    const { state, playbackSpeed } = track.parent
+    const { state, playbackSpeed_: playbackSpeed } = track.parent_
     const current = sample(now)
     track.value.setWithVelocity(
         state === "running" && playbackSpeed
@@ -914,7 +914,7 @@ function setNow(track: ValueTrack, sample: (timestamp: number) => any) {
  * A track's value at a timestamp, from the animation's time.
  */
 const valueAt = (track: ValueTrack, timestamp: number) =>
-    track.sampleTime(track.at(timestamp), false, true)
+    track.sampleTime_(track.at_(timestamp), false, true)
 
 /**
  * A track's time, delay included, at a time of the clock. Following a
@@ -923,7 +923,7 @@ const valueAt = (track: ValueTrack, timestamp: number) =>
  */
 function timeOf(
     anim: MultiValueAnimation,
-    { calculatedDuration, options }: ValueTrack,
+    { calculatedDuration_: calculatedDuration, options }: ValueTrack,
     clockTime: number,
     currentSpan = span(anim)
 ) {
@@ -937,7 +937,7 @@ function timeOf(
  * The time the clock runs over while it follows a timeline from JS.
  */
 function span(anim: MultiValueAnimation) {
-    return anim.unfollow && secondsToMilliseconds(anim.iterationDuration)
+    return anim.unfollow_ && secondsToMilliseconds(anim.iterationDuration)
 }
 
 /**
@@ -945,16 +945,16 @@ function span(anim: MultiValueAnimation) {
  * style where it was.
  */
 function release(anim: MultiValueAnimation, track: ValueTrack) {
-    const native = track.native!
+    const native = track.native_!
     const isPseudo = (track.options as any).pseudoElement
-    track.native = undefined
+    track.native_ = undefined
     watch(native, track, false)
     if (last?.[3] === native) last = undefined
 
     /**
      * Values it shares the WAAPI animation with play on without it.
      */
-    const isShared = --(native as any).shares > 0
+    const isShared = --(native as any).shares_ > 0
     isShared &&
         (native.effect as KeyframeEffect).setKeyframes(
             (native.effect as KeyframeEffect)
@@ -962,7 +962,7 @@ function release(anim: MultiValueAnimation, track: ValueTrack) {
                 .map(({ [track.name]: _, ...keyframe }) => keyframe)
         )
 
-    if (!track.isDone && anim.startTime !== null) {
+    if (!track.isDone_ && anim.startTime !== null) {
         const current = setNow(track, (timestamp) => valueAt(track, timestamp))
         isPseudo || commit(track, current)
     }
@@ -976,15 +976,15 @@ function release(anim: MultiValueAnimation, track: ValueTrack) {
  * group of animations.
  */
 function check(anim: MultiValueAnimation) {
-    if (anim.numDone < anim.tracks.length - anim.numOut) return
+    if (anim.numDone_ < anim.tracks_.length - anim.numOut_) return
     /**
      * WAAPI finished its last values before the animation's next frame.
      */
     if (anim.startTime !== null) {
-        anim.currentTime = anim.playbackSpeed < 0 ? 0 : anim.totalDuration
+        anim.currentTime_ = anim.playbackSpeed_ < 0 ? 0 : anim.totalDuration_
         teardown(anim, "finished")
     }
-    anim.isInterrupted || anim.notifyFinished()
+    anim.isInterrupted_ || anim.notifyFinished()
 }
 
 /**
@@ -993,28 +993,28 @@ function check(anim: MultiValueAnimation) {
 export function run(anim: MultiValueAnimation) {
     const { driver = frameloopDriver, startTime } = anim.options
 
-    if (!anim.driver) {
-        anim.driver = driver((timestamp) => {
+    if (!anim.driver_) {
+        anim.driver_ = driver((timestamp) => {
             anim.tick(timestamp)
-            anim.isOffloaded && anim.driver?.stop()
+            anim.isOffloaded_ && anim.driver_?.stop()
         })
     }
 
     fire(anim, "onPlay")
 
-    const now = anim.driver.now()
+    const now = anim.driver_.now()
 
     if (anim.state === "finished") {
         anim.updateFinished()
         anim.startTime =
-            now + (anim.playbackSpeed < 0 ? anim.calculatedDuration : 0)
-    } else if (anim.holdTime !== null) {
-        anim.startTime = now - anim.holdTime / (anim.playbackSpeed || 1)
+            now + (anim.playbackSpeed_ < 0 ? anim.calculatedDuration_ : 0)
+    } else if (anim.holdTime_ !== null) {
+        anim.startTime = now - anim.holdTime_ / (anim.playbackSpeed_ || 1)
     } else if (!anim.startTime) {
-        anim.startTime = startTime ?? (anim.pendingStartTime = now)
+        anim.startTime = startTime ?? (anim.pendingStartTime_ = now)
     }
 
-    anim.holdTime = null
+    anim.holdTime_ = null
 
     /**
      * Set playState to running only after we've used it in
@@ -1022,7 +1022,7 @@ export function run(anim: MultiValueAnimation) {
      */
     anim.state = "running"
 
-    anim.driver.start()
+    anim.driver_.start()
 }
 
 /**
@@ -1030,8 +1030,8 @@ export function run(anim: MultiValueAnimation) {
  */
 export function hold(anim: MultiValueAnimation) {
     anim.state = "paused"
-    anim.updateTime(time.now())
-    anim.holdTime = anim.currentTime
+    anim.updateTime_(time.now())
+    anim.holdTime_ = anim.currentTime_
 }
 
 /**
@@ -1044,20 +1044,20 @@ export function regroup(
     isSeek?: boolean,
     isPlay?: boolean
 ) {
-    for (const track of anim.tracks) {
-        const { group } = track
+    for (const track of anim.tracks_) {
+        const { group_: group } = track
         if (
-            !track.isTransform ||
-            !track.isReady ||
-            track.isStopped ||
-            track.isDone ||
-            track.scrollTimeline
+            !track.isTransform_ ||
+            !track.isReady_ ||
+            track.isStopped_ ||
+            track.isDone_ ||
+            track.scrollTimeline_
         ) {
             continue
         }
         isPlay
             ? joinTrack(track)
-            : group && !group.isJS && group.schedule(false, isSeek)
+            : group && !group.isJS_ && group.schedule_(false, isSeek)
     }
 }
 
@@ -1070,11 +1070,11 @@ function endValue(track: ValueTrack) {
 }
 
 export function endValues(anim: MultiValueAnimation) {
-    anim.tracks.forEach(endValue)
+    anim.tracks_.forEach(endValue)
 }
 
 export function leaveGroups(anim: MultiValueAnimation) {
-    for (const track of anim.tracks) track.group?.release(track)
+    for (const track of anim.tracks_) track.group_?.release_(track)
 }
 
 export function teardown(
@@ -1082,9 +1082,9 @@ export function teardown(
     nextState: AnimationPlayState = "idle"
 ) {
     anim.state = nextState
-    anim.driver?.stop()
-    anim.driver = undefined
-    anim.startTime = anim.holdTime = null
+    anim.driver_?.stop()
+    anim.driver_ = undefined
+    anim.startTime = anim.holdTime_ = null
 }
 
 /**
@@ -1092,16 +1092,16 @@ export function teardown(
  * value is where it was stopped.
  */
 function leave(anim: MultiValueAnimation, track: ValueTrack) {
-    track.pooled && forgetLayer(track)
-    if (track.native) {
+    track.pooled_ && forgetLayer(track)
+    if (track.native_) {
         release(anim, track)
-    } else if (track.isAccelerated()) {
-        track.sync()
+    } else if (track.isAccelerated_()) {
+        track.sync_()
     } else {
         const now = time.now()
         if (
-            track.isReady &&
-            !track.isDone &&
+            track.isReady_ &&
+            !track.isDone_ &&
             anim.startTime !== null &&
             track.value.updatedAt !== now
         ) {
@@ -1112,7 +1112,7 @@ function leave(anim: MultiValueAnimation, track: ValueTrack) {
              * frame since.
              */
             track.value.updatedAt = now
-            track.update(valueAt(track, now))
+            track.update_(valueAt(track, now))
         }
     }
 }
@@ -1123,18 +1123,18 @@ function leave(anim: MultiValueAnimation, track: ValueTrack) {
  */
 function removeTrack(anim: MultiValueAnimation, track: ValueTrack) {
     leave(anim, track)
-    track.group?.release(track)
+    track.group_?.release_(track)
 
-    if (!track.isReady) anim.numPending--
-    if (track.isDone) {
-        track.isDone = false
-        anim.numDone--
+    if (!track.isReady_) anim.numPending_--
+    if (track.isDone_) {
+        track.isDone_ = false
+        anim.numDone_--
     }
 
-    anim.isInterrupted = true
-    anim.numOut++
+    anim.isInterrupted_ = true
+    anim.numOut_++
 
-    if (anim.numOut === anim.tracks.length) teardown(anim)
+    if (anim.numOut_ === anim.tracks_.length) teardown(anim)
 }
 
 /**
@@ -1142,12 +1142,12 @@ function removeTrack(anim: MultiValueAnimation, track: ValueTrack) {
  * as the animation's fill is removed.
  */
 function onNativeFinish(this: Animation) {
-    const tracks: ValueTrack[] = (this as any).tracks
+    const tracks: ValueTrack[] = (this as any).tracks_
     watch(this)
     if (!(tracks[0].options as any).pseudoElement) {
         for (const track of tracks) {
             const keyframe = endTrack(track)
-            track.update(keyframe)
+            track.update_(keyframe)
             commit(track, keyframe)
         }
         this.cancel()
@@ -1155,7 +1155,7 @@ function onNativeFinish(this: Animation) {
     /**
      * Not one that another's completion has since stopped.
      */
-    tracks.forEach((track) => track.isStopped || finishTrack(track))
+    tracks.forEach((track) => track.isStopped_ || finishTrack(track))
 }
 
 /**
@@ -1175,13 +1175,13 @@ const commit = (track: ValueTrack, value: AnyResolvedKeyframe) => {
  * (#4034), so it's left pointing at nothing.
  */
 export function watch(native: Animation, track?: ValueTrack, isOn = true) {
-    let tracks: ValueTrack[] = (native as any).tracks || []
+    let tracks: ValueTrack[] = (native as any).tracks_ || []
     for (const other of track ? [track] : tracks) {
-        other.pooled && setCompositorLayer(other, !!track && isOn)
+        other.pooled_ && setCompositorLayer(other, !!track && isOn)
     }
     tracks = track
         ? tracks.filter((other) => other !== track).concat(isOn ? track : [])
         : []
-    ;(native as any).tracks = tracks
+    ;(native as any).tracks_ = tracks
     native.onfinish = tracks.length ? onNativeFinish : null
 }

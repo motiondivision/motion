@@ -302,7 +302,7 @@ function resolve(
         const canAnimateValue = canAnimate(keyframes, name, type, velocity)
         if (!canAnimateValue) {
             if (MotionGlobalConfig.instantAnimations || !delay) {
-                track.update(
+                track.update_(
                     getFinalKeyframe(keyframes, options, finalKeyframe)
                 )
             }
@@ -318,20 +318,20 @@ function resolve(
 
         if (
             canAnimateValue &&
-            !track.isTransform &&
+            !track.isTransform_ &&
             supportsBrowserAnimation(options as any)
         ) {
             replaceTransitionType(options)
-            const { plan } = track
+            const { plan_: plan } = track
             const timing =
                 options.type === keyframesType
                     ? (plan.waapi ??= waapiTiming(options, plan.base.ease))
                     : waapiTiming(options, plan.base.ease)
 
-            if (track.isStopped || (parent as any).isStopped) return
+            if (track.isStopped_ || (parent as any).isStopped_) return
             if (timing) {
                 try {
-                    return parent.pool(
+                    return parent.pool_(
                         track,
                         value.owner!.current as Element,
                         timing
@@ -340,7 +340,7 @@ function resolve(
             }
         }
 
-        track.init()
+        track.init_()
     }
 
     const KeyframeResolver =
@@ -354,7 +354,7 @@ function resolve(
             value,
             element as any
         )
-        track.resolver = resolver
+        track.resolver_ = resolver
         resolver.scheduleResolve()
     } else {
         onResolved(resolveNow(options.keyframes, value))
@@ -479,8 +479,8 @@ export const startValueAnimation =
             !velocity &&
             (ref.springs ||= {})
 
-        const track = parent.add(options, value, plan, onComplete)
-        track.isTransform = isTransform
+        const track = parent.add_(options, value, plan, onComplete)
+        track.isTransform_ = isTransform
 
         resolve(track, parent, value, element, springs)
 
