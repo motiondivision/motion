@@ -6,10 +6,7 @@ import type { AnyResolvedKeyframe, ValueTransition } from "./types"
  * transition when it sets `inherit: true`), else `transition.default`, else
  * the transition itself.
  */
-export const getValueTransition = (
-    transition: any,
-    key: string
-): any => {
+export const getValueTransition = (transition: any, key: string): any => {
     const valueTransition =
         transition?.[key] ?? transition?.default ?? transition
     if (valueTransition !== transition && valueTransition?.inherit) {
@@ -26,10 +23,7 @@ export const getValueTransition = (
  * A component's transition replaces its parent's (MotionConfig) unless it
  * sets `inherit: true`, which merges it over the parent.
  */
-export const resolveTransition = (
-    transition: any,
-    parent?: any
-): any =>
+export const resolveTransition = (transition: any, parent?: any): any =>
     transition?.inherit ? { ...parent, ...transition } : transition
 
 const orchestrationKeys = /* @__PURE__ */ new Set([

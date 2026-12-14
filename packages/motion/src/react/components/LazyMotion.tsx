@@ -5,11 +5,13 @@ import { useConstant } from "../utils/use-constant"
 type FeatureBundle = Record<string, any>
 type FeatureLoader = () => Promise<FeatureBundle>
 
-export interface LazyProps {
+interface Props {
     children?: ReactNode
     features: FeatureBundle | FeatureLoader
     strict?: boolean
 }
+
+export type { Props as LazyProps }
 
 /**
  * Provides features to the `m` (and `motion`) components inside it.
@@ -20,7 +22,7 @@ export interface LazyProps {
  *
  * `strict`: `motion` components inside throw (they should be `m`).
  */
-export const LazyMotion = ({ children, features, strict = false }: LazyProps) => {
+export const LazyMotion = ({ children, features, strict = false }: Props) => {
     const parent = useContext(LazyContext)
     const context = useConstant<LazyContextProps>(() => ({
         strict,

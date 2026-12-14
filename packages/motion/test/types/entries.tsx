@@ -31,9 +31,9 @@ import {
     type DynamicOption,
 } from "motion"
 
-type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <
-    T
->() => T extends B ? 1 : 2
+type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B
+    ? 1
+    : 2
     ? true
     : false
 const assert = <T extends true>(_?: T) => {}
@@ -70,7 +70,10 @@ export const Tags = () => (
         <client.svg viewBox="0 0 1 1">
             <client.circle cx={1} animate={{ cx: 2 }} />
         </client.svg>
-        <mTags.div whileHover={{ scale: 1.1 }} onHoverStart={(e) => e.clientX} />
+        <mTags.div
+            whileHover={{ scale: 1.1 }}
+            onHoverStart={(e) => e.clientX}
+        />
         <m.span animate="a" onAnimationComplete={(def) => def} />
         <motionSync.div drag onDrag={(e, info) => info.offset.x} />
         <motion.a href="/" whileFocus={{ opacity: 1 }} />
@@ -163,7 +166,11 @@ export function run() {
 
 // Transition delay accepts a function (DynamicOption) for animate
 const delay: DynamicOption<number> = stagger(0.1)
-export const t: Transition = { duration: 1, ease: "easeOut", repeatType: "mirror" }
+export const t: Transition = {
+    duration: 1,
+    ease: "easeOut",
+    repeatType: "mirror",
+}
 // @ts-expect-error ease name typo
 export const bad: Transition = { ease: "easeOutt" }
 animate("div", { x: 1 }, { delay })

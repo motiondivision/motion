@@ -269,7 +269,10 @@ type CSSPropertyKeys = {
 }
 
 export interface CSSStyleDeclarationWithTransform
-    extends Omit<CSSPropertyKeys, "direction" | "transition" | "x" | "y" | "z"> {
+    extends Omit<
+        CSSPropertyKeys,
+        "direction" | "transition" | "x" | "y" | "z"
+    > {
     x: number | string
     y: number | string
     z: number | string
@@ -517,7 +520,12 @@ export interface At {
     at?: SequenceTime
 }
 
-type LifecycleCallbacks = "onUpdate" | "onPlay" | "onComplete" | "onRepeat" | "onStop"
+type LifecycleCallbacks =
+    | "onUpdate"
+    | "onPlay"
+    | "onComplete"
+    | "onRepeat"
+    | "onStop"
 
 type DistributiveOmit<T, K extends string> = T extends any ? Omit<T, K> : never
 

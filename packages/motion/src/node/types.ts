@@ -206,9 +206,7 @@ export interface MotionNodeDraggableOptions {
     dragControls?: any
     dragSnapToOrigin?: boolean | "x" | "y"
     dragListener?: boolean
-    onMeasureDragConstraints?: (
-        constraints: BoundingBox
-    ) => BoundingBox | void
+    onMeasureDragConstraints?: (constraints: BoundingBox) => BoundingBox | void
     _dragX?: MotionValue<number>
     _dragY?: MotionValue<number>
 }
@@ -218,7 +216,10 @@ export interface MotionNodeDragHandlers {
         event: MouseEvent | TouchEvent | PointerEvent,
         info: PanInfo
     ): void
-    onDragEnd?(event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo): void
+    onDragEnd?(
+        event: MouseEvent | TouchEvent | PointerEvent,
+        info: PanInfo
+    ): void
     onDrag?(event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo): void
     onDirectionLock?(axis: "x" | "y"): void
     onDragTransitionEnd?(): void

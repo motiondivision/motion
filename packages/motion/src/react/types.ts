@@ -23,10 +23,7 @@ import type {
 } from "../node/types"
 import type { MotionValue } from "../value"
 
-export type {
-    ResolvedValues,
-    TargetAndTransition,
-} from "../animation/types"
+export type { ResolvedValues, TargetAndTransition } from "../animation/types"
 export type {
     Point,
     BoundingBox,
@@ -69,7 +66,10 @@ export type {
 export type MotionValueString = MotionValue<string>
 export type MotionValueNumber = MotionValue<number>
 export type MotionValueAny = MotionValue<any>
-export type AnyMotionValue = MotionValueNumber | MotionValueString | MotionValueAny
+export type AnyMotionValue =
+    | MotionValueNumber
+    | MotionValueString
+    | MotionValueAny
 
 export type MakeMotion<T> = { [K in keyof T]: T[K] | AnyMotionValue }
 
@@ -99,10 +99,16 @@ type MotionSVGProps = MakeMotion<
  * The `style` prop: CSS, individual transforms and SVG path values, each
  * a value or a motion value.
  */
-export interface MotionStyle extends MotionCSS, MotionTransform, MotionSVGProps {}
+export interface MotionStyle
+    extends MotionCSS,
+        MotionTransform,
+        MotionSVGProps {}
 
 export interface MotionCSSVariables {
-    [key: `--${string}`]: MotionValueNumber | MotionValueString | AnyResolvedKeyframe
+    [key: `--${string}`]:
+        | MotionValueNumber
+        | MotionValueString
+        | AnyResolvedKeyframe
 }
 
 /**
@@ -309,7 +315,7 @@ type AttributesWithoutMotionProps<Attributes> = {
 /**
  * The props of `motion[Tag]`: the element's props and the motion props.
  */
-export type HTMLMotionProps<Tag extends keyof HTMLElements> =
+export type HTMLMotionProps<Tag extends keyof HTMLElements = "div"> =
     AttributesWithoutMotionProps<JSX.IntrinsicElements[Tag]> & MotionProps
 
 export type HTMLMotionComponents = {
@@ -340,7 +346,7 @@ export type UnwrapSVGFactoryElement<F> = F extends React.SVGProps<infer P>
  * The props of `motion[SVGTag]`: SVG attributes (each can be a motion
  * value) and the motion props.
  */
-export interface SVGMotionProps<T>
+export interface SVGMotionProps<T = SVGElement>
     extends SVGAttributesAsMotionValues<T>,
         MotionProps {
     /** The `x` attribute, where `x` is the transform. */
@@ -444,4 +450,3 @@ export interface MotionConfigProps {
     isStatic?: boolean
     skipAnimations?: boolean
 }
-
