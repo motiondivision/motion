@@ -39,7 +39,7 @@ describe("m tree-shaking", () => {
             `export { domDrag } from "../../../dom/features-drag"`
         )
 
-        expect(code.includes("VisualElementDragControls")).toBe(true)
+        expect(code.includes("createDragControls")).toBe(true)
         expect(code.includes("createProjectionNode")).toBe(false)
         expect(code.includes("MeasureLayoutWithContext")).toBe(false)
         expect(code.includes("correctBoxShadow")).toBe(false)
@@ -53,8 +53,8 @@ describe("m tree-shaking", () => {
 
         expect(code.includes("createProjectionNode")).toBe(true)
         expect(findCanaries(code)).toEqual(layoutCorrectorCanaries)
-        expect(code.includes("VisualElementDragControls")).toBe(false)
-        expect(code.includes("PanSession")).toBe(false)
+        expect(code.includes("createDragControls")).toBe(false)
+        expect(code.includes("createPanSession")).toBe(false)
     })
 
     test("domMax includes the layout scale correctors", () => {
@@ -63,7 +63,7 @@ describe("m tree-shaking", () => {
         )
 
         expect(findCanaries(code)).toEqual(layoutCorrectorCanaries)
-        expect(code.includes("VisualElementDragControls")).toBe(true)
+        expect(code.includes("createDragControls")).toBe(true)
         expect(code.includes("createProjectionNode")).toBe(true)
     })
 })

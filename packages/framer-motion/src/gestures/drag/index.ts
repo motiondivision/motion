@@ -1,7 +1,8 @@
 import {
+    createDragControls,
     Feature,
-    VisualElementDragControls,
     type VisualElement,
+    type VisualElementDragControls,
 } from "motion-dom"
 import { noop } from "motion-utils"
 import { earlyPress } from "./early-press"
@@ -14,7 +15,7 @@ export class DragGesture extends Feature<HTMLElement> {
 
     constructor(node: VisualElement<HTMLElement>) {
         super(node)
-        this.controls = new VisualElementDragControls(node)
+        this.controls = createDragControls(node)
     }
 
     mount() {

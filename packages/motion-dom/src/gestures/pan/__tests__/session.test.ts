@@ -1,5 +1,5 @@
 import { nextFrame, pointer } from "../../drag/__tests__/utils"
-import { PanSession } from "../PanSession"
+import { PanSession } from "../session"
 import type { PanInfo } from "../types"
 
 /**

@@ -11,7 +11,7 @@ import {
 } from "../../utils/resolve-elements"
 import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
-import { VisualElementDragControls } from "./VisualElementDragControls"
+import { createDragControls } from "./controls"
 
 /**
  * @public
@@ -200,7 +200,7 @@ export function drag(
          */
         node.setOptions({ alwaysMeasureLayout: true })
 
-        const controls = new VisualElementDragControls(
+        const controls = createDragControls(
             visualElementStore.get(element) as VisualElement<HTMLElement>,
             () => props
         )

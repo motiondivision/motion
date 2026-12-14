@@ -1,5 +1,5 @@
 import type { VisualElement } from "../../../render/VisualElement"
-import type { VisualElementDragControls } from "../VisualElementDragControls"
+import type { VisualElementDragControls } from "../controls"
 
 /**
  * The drag controls of each element that has them.

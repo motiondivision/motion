@@ -16,13 +16,13 @@ import { rollup } from "rollup"
 jest.setTimeout(60000)
 
 const lazyOnly =
-    /create-projection-node|projection\/(geometry\/delta-|animation\/)|VisualElementDragControls|gestures\/pan\/|components\/Reorder\//
+    /create-projection-node|projection\/(geometry\/delta-|animation\/)|gestures\/drag\/controls\.|gestures\/pan\/|components\/Reorder\//
 
 /**
  * The same, for a first load that has Reorder's own files.
  */
 const fetchedOnly =
-    /create-projection-node|projection\/(geometry\/delta-|animation\/)|VisualElementDragControls|gestures\/pan\//
+    /create-projection-node|projection\/(geometry\/delta-|animation\/)|gestures\/drag\/controls\.|gestures\/pan\//
 
 async function firstLoadModules(code: string, env?: string) {
     const bundle = await rollup({

@@ -1,9 +1,10 @@
 import {
     addPointerEvent,
+    createPanSession,
     Feature,
     frame,
-    PanSession,
     type PanInfo,
+    type PanSession,
 } from "motion-dom"
 
 type PanEventHandler = (event: PointerEvent, info: PanInfo) => void
@@ -20,7 +21,7 @@ export class PanGesture extends Feature<Element> {
     private removePointerDownListener!: Function
 
     onPointerDown(pointerDownEvent: PointerEvent) {
-        this.session = new PanSession(
+        this.session = createPanSession(
             pointerDownEvent,
             this.createPanHandlers(),
             {
