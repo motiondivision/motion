@@ -128,7 +128,7 @@ export class NativeAnimation<T extends AnyResolvedKeyframe>
             }
 
             onComplete?.()
-            this.notifyFinished()
+            this.notifyFinished_()
         }
 
         notifyAnimationStart(this, options, transition)
@@ -144,7 +144,7 @@ export class NativeAnimation<T extends AnyResolvedKeyframe>
         this.animation.play()
 
         if (this.state === "finished") {
-            this.updateFinished()
+            this.updateFinished_()
         }
     }
 
@@ -226,7 +226,7 @@ export class NativeAnimation<T extends AnyResolvedKeyframe>
          */
         if (wasFinished) {
             this.animation.pause()
-            this.updateFinished()
+            this.updateFinished_()
         }
     }
 

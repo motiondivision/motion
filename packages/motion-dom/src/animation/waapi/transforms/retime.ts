@@ -37,7 +37,7 @@ export const retime = (
         if (!state) return false
 
         const [builtTime, builtSpeed, wasHeld] = state
-        const trackTime = track.at(now)
+        const trackTime = track.at_(now)
         const trackHeld = isHeld(track)
 
         /**
@@ -72,7 +72,7 @@ export const retime = (
              * Played backwards from before it moves, it never does,
              * so it only finishes, once back at its start.
              */
-            sleep(last!.at(now) / -last!.speed + 16)
+            sleep(last!.at_(now) / -last!.speed + 16)
         } else if (rate) {
             const delay = (buildAt - elapsed) / rate
             if (delay < 1) return false

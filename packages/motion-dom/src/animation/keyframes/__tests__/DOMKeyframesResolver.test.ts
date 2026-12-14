@@ -29,7 +29,7 @@ describe("DOMKeyframesResolver", () => {
             motionValue<number>(undefined as any),
             createElement(20)
         )
-        resolver.scheduleResolve()
+        resolver.scheduleResolve_()
 
         expect(resolver.state).toBe("scheduled")
         expect(onComplete).not.toHaveBeenCalled()
@@ -49,7 +49,7 @@ describe("DOMKeyframesResolver", () => {
             motionValue(50),
             createElement(20)
         )
-        resolver.scheduleResolve()
+        resolver.scheduleResolve_()
 
         expect(resolver.state).toBe("complete")
         expect(onComplete).toHaveBeenCalledWith([50, 100], undefined, false)

@@ -28,7 +28,7 @@ function measureAllKeyframes() {
         const elementsToUntransform = new Set<WithRender>()
 
         toResolve.forEach((resolver) => {
-            if (!resolver.needsMeasurement) return
+            if (!resolver.needsMeasurement_) return
 
             resolversToMeasure.push(resolver)
             elementsToMeasure.add(resolver.element!)
@@ -61,7 +61,9 @@ function measureAllKeyframes() {
         })
 
         // Read
-        resolversToMeasure.forEach((resolver) => resolver.measureInitialState())
+        resolversToMeasure.forEach((resolver) =>
+            resolver.measureInitialState_()
+        )
 
         // Write
         elementsToMeasure.forEach((element: WithRender) => {
@@ -76,12 +78,12 @@ function measureAllKeyframes() {
         })
 
         // Read
-        resolversToMeasure.forEach((resolver) => resolver.measureEndState())
+        resolversToMeasure.forEach((resolver) => resolver.measureEndState_())
 
         // Write
         resolversToMeasure.forEach((resolver) => {
-            if (resolver.suspendedScrollY !== undefined) {
-                window.scrollTo(0, resolver.suspendedScrollY)
+            if (resolver.suspendedScrollY_ !== undefined) {
+                window.scrollTo(0, resolver.suspendedScrollY_)
             }
         })
     }
@@ -96,9 +98,9 @@ function measureAllKeyframes() {
 function readAllKeyframes() {
     batchTransformReads(() =>
         toResolve.forEach((resolver) => {
-            resolver.readKeyframes()
+            resolver.readKeyframes_()
 
-            if (resolver.needsMeasurement) {
+            if (resolver.needsMeasurement_) {
                 anyNeedsMeasurement = true
             }
         })
@@ -158,13 +160,13 @@ function setOrigin<T extends AnyResolvedKeyframe>(
 export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     name?: string
     element?: WithRender
-    finalKeyframe?: T
-    suspendedScrollY?: number
+    finalKeyframe_?: T
+    suspendedScrollY_?: number
 
-    protected unresolvedKeyframes: UnresolvedKeyframes<AnyResolvedKeyframe>
+    protected unresolvedKeyframes_: UnresolvedKeyframes<AnyResolvedKeyframe>
 
-    protected motionValue?: MotionValue<T>
-    private onComplete: OnKeyframesResolved<T>
+    protected motionValue_?: MotionValue<T>
+    private onComplete_: OnKeyframesResolved<T>
 
     state: "pending" | "scheduled" | "complete" = "pending"
 
@@ -173,13 +175,13 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
      * resolver queue and flushed in the next frame. Resolvers that aren't going
      * to trigger read/write thrashing don't need to be async.
      */
-    protected isAsync: boolean
+    protected isAsync_: boolean
 
     /**
      * Track whether this resolver needs to perform a measurement
      * to resolve its keyframes.
      */
-    needsMeasurement = false
+    needsMeasurement_ = false
 
     constructor(
         unresolvedKeyframes: UnresolvedKeyframes<AnyResolvedKeyframe>,
@@ -189,18 +191,18 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
         element?: WithRender,
         isAsync = false
     ) {
-        this.unresolvedKeyframes = [...unresolvedKeyframes]
-        this.onComplete = onComplete
+        this.unresolvedKeyframes_ = [...unresolvedKeyframes]
+        this.onComplete_ = onComplete
         this.name = name
-        this.motionValue = motionValue
+        this.motionValue_ = motionValue
         this.element = element
-        this.isAsync = isAsync
+        this.isAsync_ = isAsync
     }
 
-    scheduleResolve() {
+    scheduleResolve_() {
         this.state = "scheduled"
 
-        if (this.isAsync) {
+        if (this.isAsync_) {
             toResolve.add(this)
 
             if (!isScheduled) {
@@ -209,13 +211,18 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
                 frame.resolveKeyframes(measureAllKeyframes)
             }
         } else {
-            this.readKeyframes()
+            this.readKeyframes_()
             this.complete()
         }
     }
 
-    readKeyframes() {
-        const { unresolvedKeyframes, name, element, motionValue } = this
+    readKeyframes_() {
+        const {
+            unresolvedKeyframes_: unresolvedKeyframes,
+            name,
+            element,
+            motionValue_: motionValue,
+        } = this
 
         // If initial keyframe is null we need to read it from the DOM
         if (unresolvedKeyframes[0] === null) {
@@ -268,15 +275,15 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
         fillWildcards(unresolvedKeyframes)
     }
 
-    measureInitialState() {}
-    measureEndState() {}
+    measureInitialState_() {}
+    measureEndState_() {}
 
     complete(isForcedComplete = false) {
         this.state = "complete"
 
-        this.onComplete(
-            this.unresolvedKeyframes as ResolvedKeyframes<T>,
-            this.finalKeyframe as T,
+        this.onComplete_(
+            this.unresolvedKeyframes_ as ResolvedKeyframes<T>,
+            this.finalKeyframe_ as T,
             isForcedComplete
         )
 
@@ -291,6 +298,6 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     }
 
     resume() {
-        if (this.state === "pending") this.scheduleResolve()
+        if (this.state === "pending") this.scheduleResolve_()
     }
 }

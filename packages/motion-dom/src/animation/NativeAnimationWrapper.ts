@@ -12,7 +12,7 @@ export class NativeAnimationWrapper<
         animation.onfinish = this.onFinish = () => {
             animation.onfinish = null
             this.finishedTime = this.time
-            this.notifyFinished()
+            this.notifyFinished_()
         }
 
         /**

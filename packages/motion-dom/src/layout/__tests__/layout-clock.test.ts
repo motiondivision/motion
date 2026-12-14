@@ -93,8 +93,8 @@ describe("layout animation clocks", () => {
          * The group holds the shared animation, which has a track for each.
          */
         expect(animation.animations).toHaveLength(1)
-        const [a, b] = animation.animations[0].tracks
-        expect(a.parent).toBe(b.parent)
+        const [a, b] = animation.animations[0].tracks_
+        expect(a.parent_).toBe(b.parent_)
 
         /**
          * Stopping one leaves the other running.

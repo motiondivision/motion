@@ -110,7 +110,7 @@ export const getTransformRender = (
             element.tagName !== "svg"
 
         const render = () => {
-            transformGroups.get(element)?.check()
+            transformGroups.get(element)?.check_()
 
             const { latestValues } = node
 

@@ -108,7 +108,7 @@ describe("layout animation clocks", () => {
         const a = projectionOf("a").currentAnimation as any
         const b = projectionOf("b").currentAnimation as any
         expect(a).not.toBe(b)
-        expect(a.parent).toBe(b.parent)
+        expect(a.grouped).toBe(b.grouped)
         expect(started).toEqual({ a: 1, b: 1 })
 
         await frames(300)
@@ -148,7 +148,7 @@ describe("layout animation clocks", () => {
         await act(async () => toggles.a())
         await frames(20)
         const a = projectionOf("a").currentAnimation as any
-        expect(a.parent).not.toBe(b.parent)
+        expect(a.grouped).not.toBe(b.grouped)
         expect(b.state).toBe("running")
         expect(translateX("b")).toBeGreaterThan(halfway)
 

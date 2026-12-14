@@ -20,20 +20,20 @@ import { replaceTransitionType } from "./utils/replace-transition-type"
 export interface Track<T extends AnyResolvedKeyframe = any> {
     options: ValueAnimationOptions<T>
     generator: KeyframeGenerator<T>
-    mirroredGenerator: KeyframeGenerator<T> | undefined
+    mirroredGenerator_: KeyframeGenerator<T> | undefined
     /**
      * If the generator doesn't support mixing numbers, keyframes are
      * replaced with [0, 100] and this maps that to the actual keyframes.
      * 100 is chosen instead of 1 as it works nicer with spring animations.
      */
-    mixKeyframes: Mixer<T> | undefined
-    calculatedDuration: number
-    resolvedDuration: number
-    totalDuration: number
+    mixKeyframes_: Mixer<T> | undefined
+    calculatedDuration_: number
+    resolvedDuration_: number
+    totalDuration_: number
     /**
      * Reusable state for the delay phase, so it isn't made every frame.
      */
-    delayState?: AnimationState<T>
+    delayState_?: AnimationState<T>
 }
 
 export function initTrack<T extends AnyResolvedKeyframe>(
@@ -66,7 +66,7 @@ export function initTrack<T extends AnyResolvedKeyframe>(
     ) {
         setDurations(track, options.duration ?? 300, repeat, repeatDelay)
         track.generator = undefined as any
-        track.mixKeyframes = undefined
+        track.mixKeyframes_ = undefined
         return
     }
 
@@ -85,7 +85,7 @@ export function initTrack<T extends AnyResolvedKeyframe>(
      * This runs again when a spring is flattened to attach it to a
      * timeline, and the keyframes generator blends values itself.
      */
-    track.mixKeyframes = undefined
+    track.mixKeyframes_ = undefined
 
     if (
         generatorFactory !== keyframesGenerator &&
@@ -94,7 +94,7 @@ export function initTrack<T extends AnyResolvedKeyframe>(
         const mixer =
             options.mixer?.(keyframes[0], keyframes[1]) ||
             mix(keyframes[0], keyframes[1])
-        track.mixKeyframes = (t: number) => mixer(t / 100) as T
+        track.mixKeyframes_ = (t: number) => mixer(t / 100) as T
 
         keyframes = [0 as T, 100 as T]
     }
@@ -108,7 +108,7 @@ export function initTrack<T extends AnyResolvedKeyframe>(
      * outputs the mirrored (not reversed) animation.
      */
     if (repeatType === "mirror") {
-        track.mirroredGenerator = generatorFactory({
+        track.mirroredGenerator_ = generatorFactory({
             ...options,
             keyframes: [...keyframes].reverse(),
             velocity: -velocity,
@@ -133,9 +133,9 @@ function setDurations(
     repeat: number,
     repeatDelay: number
 ) {
-    track.calculatedDuration = calculatedDuration
-    track.resolvedDuration = calculatedDuration + repeatDelay
-    track.totalDuration = track.resolvedDuration * (repeat + 1) - repeatDelay
+    track.calculatedDuration_ = calculatedDuration
+    track.resolvedDuration_ = calculatedDuration + repeatDelay
+    track.totalDuration_ = track.resolvedDuration_ * (repeat + 1) - repeatDelay
 }
 
 /**
@@ -148,15 +148,15 @@ export function generateTrack<T extends AnyResolvedKeyframe>(
 ): AnimationState<T> {
     const {
         generator,
-        totalDuration,
-        mixKeyframes,
-        mirroredGenerator,
-        resolvedDuration,
+        totalDuration_: totalDuration,
+        mixKeyframes_: mixKeyframes,
+        mirroredGenerator_: mirroredGenerator,
+        resolvedDuration_: resolvedDuration,
     } = track
     const { keyframes, repeat, repeatType, repeatDelay } = track.options
 
     if (isInDelayPhase) {
-        const state = (track.delayState ||= {
+        const state = (track.delayState_ ||= {
             done: false,
             value: undefined as unknown as T,
         })
