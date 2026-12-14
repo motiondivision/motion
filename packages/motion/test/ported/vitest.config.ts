@@ -100,6 +100,16 @@ export default defineConfig({
                 },
             },
             {
+                // Motion 15 parity tests (test/gaps).
+                extends: true,
+                test: {
+                    name: "gaps",
+                    dir: path.resolve(here, "../gaps"),
+                    include: ["**/*.test.{ts,tsx}"],
+                    setupFiles: [path.join(here, "helpers/setup-react.ts")],
+                },
+            },
+            {
                 // Motion+ contract tests (test/plus).
                 extends: true,
                 test: {
