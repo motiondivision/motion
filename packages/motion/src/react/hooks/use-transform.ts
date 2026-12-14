@@ -105,7 +105,7 @@ export function useTransform<I, O>(
 ): MotionValue<O>
 export function useTransform<I, O>(
     input: MotionValue<I>[] | MotionValue<any>[],
-    transformer: Transformer<I[], O> | Transformer<any, O>
+    transformer: Transformer<I[], O>
 ): MotionValue<O>
 export function useTransform<O>(
     input: MotionValue<number>,

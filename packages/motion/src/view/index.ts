@@ -31,7 +31,7 @@ export type AnimateViewOptions = AnimationOptions & {
 export interface ViewAnimationBuilder
     extends PromiseLike<ViewAnimationControls> {
     add(target: ElementOrSelector, newTarget?: ElementOrSelector): this
-    new (keyframes: DOMKeyframesDefinition, options?: Transition): this
+    "new"(keyframes: DOMKeyframesDefinition, options?: Transition): this
     old(keyframes: DOMKeyframesDefinition, options?: Transition): this
     enter(keyframes: DOMKeyframesDefinition, options?: Transition): this
     exit(keyframes: DOMKeyframesDefinition, options?: Transition): this
