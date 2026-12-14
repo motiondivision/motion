@@ -559,7 +559,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             }
         }
         // A seek the WAAPI animation can't follow: main thread until played.
-        if (seeked) isSeeked = true
+        if (seeked) isSync = isSeeked = true
 
         const byKey: Record<string, Track> = {}
         let end = Infinity
@@ -846,10 +846,12 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
 
         const frames: PropertyIndexedKeyframes = lists
         if (offsets.length > 2) frames.offset = offsets
-        if (easing.some((e) => e !== "linear")) {
+        // One span eases the whole animation, as Motion 15 sets it.
+        if (easing[1] && easing.some((e) => e !== "linear")) {
             frames.easing = [...easing, "linear"]
         }
         const next = (element as HTMLElement).animate(frames, {
+            easing: easing[1] ? undefined : easing[0],
             duration: timeline ? 1000 : duration,
             iterations,
             direction: direction as PlaybackDirection,

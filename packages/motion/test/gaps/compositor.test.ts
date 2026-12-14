@@ -196,3 +196,23 @@ describe("compositor: retiming", () => {
         expect(Math.abs(performance.now() - startTime - 520)).toBeLessThan(30)
     })
 })
+
+describe("compositor: as Motion 15 plays it", () => {
+    test("values with one timing and easing ease the whole animation", async () => {
+        const div = box()
+        animate(div, { x: 100, rotate: 45 }, { duration: 1, ease: "easeOut" })
+        await wait(20)
+        const [call] = transformCalls()
+        expect(call.options.easing).toBe("ease-out")
+        expect(call.keyframes.easing).toBe(undefined)
+    })
+
+    test("paused and seeked before it starts, it shows the seek inline", async () => {
+        const div = box()
+        const animation = animate(div, { x: 100 }, { duration: 1, ease: "linear" })
+        animation.pause()
+        animation.time = 0.5
+        await wait(50)
+        expect(div.style.transform).toBe("translateX(50px)")
+    })
+})
