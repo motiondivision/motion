@@ -1,3 +1,5 @@
+import { clamp } from "../../utils/clamp"
+
 /**
  * Default units for numeric values, by value name. Numbers for these keys
  * get the unit appended when they are written as styles. Keys not listed
@@ -51,12 +53,15 @@ export const getDefaultUnit = (key: string): string | undefined =>
 /**
  * Formats a value for writing as a style: numbers get the default unit of
  * their key, `originX`/`originY` numbers are progress values written as
- * percentages, `zIndex` is rounded. Strings are returned as given.
+ * percentages, `zIndex` is rounded, opacities are clamped to 0-1. Strings
+ * are returned as given.
  */
 export const formatValue = (key: string, value: any): any => {
     if (typeof value !== "number") return value
     if (key === "originX" || key === "originY") return value * 100 + "%"
     if (key === "zIndex") return Math.round(value)
+    // opacity, fillOpacity, strokeOpacity
+    if (key.endsWith("pacity")) return clamp(0, 1, value)
     const unit = getUnits()[key]
     return unit ? value + unit : value
 }

@@ -1,4 +1,5 @@
 import { buildHTMLStyles } from "./html"
+import { formatValue } from "./units"
 import { TransformTemplate } from "./transform"
 
 /**
@@ -64,18 +65,18 @@ export const buildSVGAttrs = (
         } else if (isSVGTag || svgStyleKeys.has(key) || key[0] === "-") {
             style[key] = value
         } else if (!svgSpecialKeys.has(key)) {
-            attrs[key] = latest[key]
+            attrs[key] = value
         }
     }
 
     if (!isSVGTag) {
         if (style.transform) {
-            style.transformBox = styleProp?.transformBox ?? "fill-box"
             style.transformOrigin ??= "50% 50%"
+            style.transformBox = styleProp?.transformBox ?? "fill-box"
         }
 
-        if (attrX !== undefined) attrs.x = attrX
-        if (attrY !== undefined) attrs.y = attrY
+        if (attrX !== undefined) attrs.x = formatValue("x", attrX)
+        if (attrY !== undefined) attrs.y = formatValue("y", attrY)
         if (attrScale !== undefined) attrs.scale = attrScale
 
         if (pathLength !== undefined) {
