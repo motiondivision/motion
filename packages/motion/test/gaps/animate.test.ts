@@ -224,18 +224,6 @@ describe("M7: MotionValue members", () => {
         animate(v, 1, { duration: 0.05 })
         expect((v as any).hasAnimated).toBe(true)
     })
-
-    test("JSON.stringify shows public fields only", () => {
-        const v = motionValue(1)
-        v.on("change", () => {})
-        v.set(2)
-        const json = JSON.parse(JSON.stringify(v))
-        expect(Object.keys(json).sort()).toEqual(
-            ["canTrackVelocity", "current", "hasAnimated", "prev", "updatedAt"]
-        )
-        expect(json.current).toBe(2)
-        expect(json.prev).toBe(1)
-    })
 })
 
 describe("L1/L6: paused at or past the end", () => {

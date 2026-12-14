@@ -310,15 +310,6 @@ export class MotionValue<V = any> {
             this.events[event as MotionValueEvent]!.clear()
         }
     }
-
-    /**
-     * Public state only, as private fields are renamed in builds.
-     */
-    toJSON() {
-        const { canTrackVelocity, hasAnimated, current, updatedAt, prev } =
-            this
-        return { canTrackVelocity, hasAnimated, current, updatedAt, prev }
-    }
 }
 
 export const motionValue = <V>(init: V, options?: MotionValueOptions) =>

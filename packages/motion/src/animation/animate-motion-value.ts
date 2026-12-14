@@ -85,7 +85,7 @@ export const animateMotionValue =
         isHandoff?: boolean
     ): StartAnimation =>
     (onComplete) => {
-        const valueTransition: any = getValueTransition(transition, name) || {}
+        const valueTransition = getValueTransition(transition, name) || {}
         // value.start() sets this before it starts the animation.
         const token = value.done_
         const delay = valueTransition.delay ?? transition.delay ?? 0
@@ -117,14 +117,8 @@ export const animateMotionValue =
          * Stopped or cancelled, the value isn't animating any more (no
          * event: the animation ended without completing).
          */
-        for (const key of ["onStop", "onCancel"]) {
-            const callback = valueTransition[key]
-            ;(options as any)[key] = () => {
-                value.done_ === token &&
-                    (value.done_ = value.animation = undefined)
-                callback?.()
-            }
-        }
+        options.onStop ??= options.onCancel ??= () =>
+            value.done_ === token && (value.done_ = value.animation = undefined)
 
         if (!isTransitionDefined(valueTransition)) {
             Object.assign(options, getDefaultTransition(name, options))
