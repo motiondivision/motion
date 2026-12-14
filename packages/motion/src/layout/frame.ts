@@ -8,8 +8,10 @@ import {
     correctedKeys,
     correctRadius,
     correctShadow,
+    mixAngles,
     mixRadius,
 } from "./correct"
+import { buildTransform } from "../render/build/transform"
 import {
     aspectChanged,
     Axis,
@@ -110,6 +112,15 @@ const update = (node: ProjectionNode) => {
             const lt = lead.target_[key]
             target.min = lt.min
             target.max = own ? lt.min + length(layout) : lt.max
+            /**
+             * From the scroll containers above the lead to those above it.
+             */
+            const from = (lead as any).layoutScroll_
+            const to = (node as any).layoutScroll_
+            if (from && to) {
+                target.min += to[i] - from[i]
+                target.max += to[i] - from[i]
+            }
             mapAxis(target, i, (lead as any).shown_, (node as any).shown_)
         } else if (rel || track) {
             const from = rel ? node.relFrom_[key] : node.from_[key]
@@ -323,17 +334,37 @@ export const writeProjection = (node: ProjectionNode) => {
     const sx = unit(x.s_)
     const sy = unit(y.s_)
     const scaled = sx !== 1 || sy !== 1
-    let transform =
-        tx || ty || scaled
-            ? "translate(" +
-              tx +
-              "px, " +
-              ty +
-              "px)" +
-              (scaled ? " scale(" + sx + ", " + sy + ")" : "")
-            : ""
-    const t = ownTransform(node)
-    if (t) transform = transform ? transform + " " + t : t
+    /**
+     * The element's own transform goes between the projection's translate
+     * and scale: its translate is in page px, and it rotates and skews the
+     * box at the size it is shown at, not stretched by the scale.
+     */
+    const { fade_: fade, hidden_: hidden, lead_: follows } = node
+    const lead = follows || node
+    const from = lead.mixFrom_
+    const p = progressOf(lead.track_)
+    const values = lead.ve_.latestValues as any
+    const fromValues =
+        from && from !== lead && p < 1
+            ? (from.ve_.latestValues as any)
+            : undefined
+    let t = ownTransform(node)
+    /**
+     * In a shared animation, it shows the lead's transform with the
+     * rotations and skews blended from the element taken over.
+     */
+    if (fromValues) {
+        const mixed = { ...values }
+        if (mixAngles(mixed, fromValues, values, p)) {
+            t = buildTransform(mixed)
+            t === "none" && (t = "")
+        }
+    }
+    const transform = (
+        (tx || ty ? "translate(" + tx + "px, " + ty + "px) " : "") +
+        (t ? t + " " : "") +
+        (scaled ? "scale(" + sx + ", " + sy + ")" : "")
+    ).trim()
     style.transform = ve.transform_(transform || "none", transform) || "none"
 
     const layer = !!node.layer_
@@ -342,10 +373,6 @@ export const writeProjection = (node: ProjectionNode) => {
         style.willChange = layer ? "transform" : ""
     }
 
-    const { fade_: fade, hidden_: hidden, lead_: follows } = node
-    const lead = follows || node
-    const from = lead.mixFrom_
-    const p = progressOf(lead.track_)
     const base = +(latest.opacity ?? 1)
     let opacity: number | undefined
     if (hidden === 1) opacity = 0
@@ -382,17 +409,12 @@ export const writeProjection = (node: ProjectionNode) => {
     const { target_: target, layout_: layout } = node
     const width = length(target.x)
     const height = length(target.y)
-    const values = lead.ve_.latestValues as any
-    const fromValues =
-        from && from !== lead && p < 1
-            ? (from.ve_.latestValues as any)
-            : undefined
     for (let i = 0; i < correctedKeys.length; i++) {
         const key = correctedKeys[i]
         let value = values[key]
         const start = fromValues?.[key]
-        if (i < 5 && start !== undefined) {
-            value = mixRadius(start, value ?? 0, p)
+        if (i < 5 && fromValues && (start ?? value) !== undefined) {
+            value = mixRadius(start, value, p)
         }
         if (value === undefined) continue
         const corrected =

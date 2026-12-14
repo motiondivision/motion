@@ -49,7 +49,15 @@ const toSrc = (specifier) =>
         ? path.join(pkg, "src", entries[specifier] + ".ts")
         : specifier
 
+/**
+ * Motion 15's internal projection node API, for its projection test pages
+ * (public/projection): a test-only adapter over this package's layout
+ * core, served from source. It is not part of the package.
+ */
+const projectionAdapter = path.join(pkg, "test/projection/adapter.ts")
+
 export const motionAliases = [
+    { find: exact("framer-motion/projection"), replacement: projectionAdapter },
     ...Object.entries(legacy).map(([from, to]) => ({
         find: exact(from),
         replacement: toSrc(to),

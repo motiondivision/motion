@@ -42,14 +42,39 @@ export const correctRadius = (
 const isPercent = (v: any) => typeof v === "string" && v.includes("%")
 
 /**
- * Blends two radii (px, or percentages when both are), as a shared
- * animation goes from one element's radius to the other's.
+ * Blends two radii (px, or percentages when either is and the other is 0
+ * or a percentage), as a shared animation goes from one element's radius
+ * to the other's. A missing radius is 0.
  */
 export const mixRadius = (from: any, to: any, p: number) => {
-    const percentFrom = isPercent(from)
-    if (percentFrom !== isPercent(to)) return to
-    const v = mixNumber(parseFloat(from) || 0, parseFloat(to) || 0, p)
-    return percentFrom ? v + "%" : v
+    const a = parseFloat(from) || 0
+    const b = parseFloat(to) || 0
+    const percent = isPercent(from) || isPercent(to)
+    if (a && b && isPercent(from) !== isPercent(to)) return to
+    const v = Math.max(mixNumber(a, b, p), 0)
+    return percent ? v + "%" : v
+}
+
+const angles = ["rotate", "rotateX", "rotateY", "rotateZ", "skewX", "skewY"]
+
+/**
+ * Sets the rotations and skews of `target` to those of `from` blended
+ * into `to`'s: a projection can't show them, so a shared animation blends
+ * them each frame. Returns whether there were any.
+ */
+export const mixAngles = (target: any, from: any, to: any, p: number) => {
+    let found = false
+    for (const key of angles) {
+        if (from[key] || to[key]) {
+            found = true
+            target[key] = mixNumber(
+                parseFloat(from[key]) || 0,
+                parseFloat(to[key]) || 0,
+                p
+            )
+        }
+    }
+    return found
 }
 
 /**
