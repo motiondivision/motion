@@ -3,6 +3,7 @@ import type {
     MotionValueAnimation,
 } from "../animation/types"
 import { time } from "../frame/time"
+import { warnOnce } from "../utils/errors"
 import { SubscriptionManager } from "../utils/subscription-manager"
 
 export interface MotionValueEventCallbacks<V> {
@@ -86,7 +87,12 @@ export class MotionValue<V = any> {
     /** Subscribers per event, created on demand. */
     events?: { [K in MotionValueEvent]?: SubscriptionManager }
 
-    updatedAt_ = NaN
+    /** Whether an animation was ever started on it. */
+    hasAnimated = false
+
+    /** When the value last changed (`time.now()`). */
+    updatedAt = NaN
+
     /** NaN without a previous frame (new or jumped value). */
     prevUpdatedAt_ = NaN
     prevFrameValue_?: V
@@ -105,12 +111,12 @@ export class MotionValue<V = any> {
         const prev = this.current
         // The first change in a new frame keeps the last frame's value for
         // velocity, so several sets in one frame count as one change.
-        if (this.updatedAt_ !== now) {
+        if (this.updatedAt !== now) {
             this.prevFrameValue_ = prev
-            this.prevUpdatedAt_ = this.updatedAt_
+            this.prevUpdatedAt_ = this.updatedAt
         }
         this.current = v
-        this.updatedAt_ = now
+        this.updatedAt = now
         if (this.canTrackVelocity === null && v !== undefined) {
             this.canTrackVelocity = !isNaN(parseFloat(v as any))
         }
@@ -180,6 +186,23 @@ export class MotionValue<V = any> {
         this.setter_ = (v) => this.update_(v)
     }
 
+    /**
+     * @deprecated Use `value.on("change", callback)`.
+     */
+    onChange(callback: (latest: V) => void): VoidFunction {
+        if (process.env.NODE_ENV !== "production") {
+            warnOnce(
+                false,
+                `value.onChange(callback) is deprecated. Switch to value.on("change", callback).`
+            )
+        }
+        return this.on("change", callback)
+    }
+
+    getPrevious(): V | undefined {
+        return this.prev
+    }
+
     get(): V {
         collector?.add(this)
         return this.current
@@ -198,7 +221,7 @@ export class MotionValue<V = any> {
     setWithVelocity(prev: V, current: V, delta: number) {
         this.set(current)
         this.prevFrameValue_ = prev
-        this.prevUpdatedAt_ = this.updatedAt_ - delta
+        this.prevUpdatedAt_ = this.updatedAt - delta
     }
 
     /**
@@ -217,12 +240,12 @@ export class MotionValue<V = any> {
      */
     getVelocity(): number {
         const delta = Math.min(
-            this.updatedAt_ - this.prevUpdatedAt_,
+            this.updatedAt - this.prevUpdatedAt_,
             MAX_VELOCITY_DELTA
         )
         // No previous frame (new or jumped value): delta is NaN.
         return !this.canTrackVelocity ||
-            time.now() - this.updatedAt_ > MAX_VELOCITY_DELTA ||
+            time.now() - this.updatedAt > MAX_VELOCITY_DELTA ||
             !delta
             ? 0
             : ((parseFloat(this.current as any) -
@@ -237,6 +260,7 @@ export class MotionValue<V = any> {
      */
     start(startAnimation: StartAnimation): Promise<void> {
         this.stop()
+        this.hasAnimated = true
         return new Promise<void>((resolve) => {
             const done = () => {
                 // A stopped or replaced animation completes silently.
@@ -276,11 +300,18 @@ export class MotionValue<V = any> {
      */
     destroy() {
         this.notify_("destroy")
+        this.clearListeners()
+        this.stop()
+    }
+
+    /**
+     * Removes every subscriber.
+     */
+    clearListeners() {
         this.changeSubscriber = undefined
         for (const event in this.events) {
             this.events[event as MotionValueEvent]!.clear()
         }
-        this.stop()
     }
 }
 

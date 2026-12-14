@@ -21,36 +21,46 @@ import type {
 } from "./types"
 
 /**
- * Numbers, colours and strings with them, but not references such as
- * "url(#a1)", whose digits are part of a name.
+ * Numbers, "0", and strings with numbers or colours, but not references
+ * such as "url(#a1)", whose digits are part of a name.
  */
 const isAnimatable = (v: unknown) =>
     typeof v === "number" ||
+    v === "0" ||
     (complex.test(v) && !(v as string).startsWith("url("))
 
-const isInvisible = (v: unknown) => v === "none" || v === "hidden"
-
 /**
- * Whether keyframes can be blended: all contain numbers or colours, or
- * none do but one hides (display "none", visibility "hidden"), which the
- * mixer switches at the right end.
+ * Whether keyframes can play: their ends are animatable (or the value is
+ * `display` or `visibility`, which switch), and they change, or a spring
+ * starts with velocity. Inertia given its own keyframes (a drag release)
+ * always plays, as it may start out of bounds.
  */
-const canAnimate = (keyframes: any[], name: string) => {
-    const animatable = keyframes.filter(isAnimatable).length
-    if (animatable && animatable < keyframes.length) {
+const canAnimate = (
+    keyframes: any[],
+    { name, type, velocity }: ValueAnimationOptions,
+    isOwn: boolean
+) => {
+    if (name === "display" || name === "visibility") return true
+    const origin = keyframes[0]
+    const target = keyframes[keyframes.length - 1]
+    const isOrigin = isAnimatable(origin)
+    if (!isOrigin || !isAnimatable(target)) {
         if (process.env.NODE_ENV !== "production") {
-            const invalid = keyframes.find((v) => !isAnimatable(v))
             warning(
-                false,
-                `You are trying to animate ${name} from "${keyframes[0]}" to "${
-                    keyframes[keyframes.length - 1]
-                }". "${invalid}" is not an animatable value.`,
+                isOrigin === isAnimatable(target),
+                `You are trying to animate ${name} from "${origin}" to "${target}". "${
+                    isOrigin ? target : origin
+                }" is not an animatable value.`,
                 "value-not-animatable"
             )
         }
         return false
     }
-    return animatable || keyframes.some(isInvisible)
+    return (
+        keyframes.some((v) => v !== origin) ||
+        (velocity && (type === "spring" || typeof type === "function")) ||
+        (isOwn && type === "inertia")
+    )
 }
 
 /**
@@ -76,6 +86,8 @@ export const animateMotionValue =
     ): StartAnimation =>
     (onComplete) => {
         const valueTransition = getValueTransition(transition, name) || {}
+        // value.start() sets this before it starts the animation.
+        const token = value.done_
         const delay = valueTransition.delay ?? transition.delay ?? 0
         const keyframes: any[] = Array.isArray(target)
             ? [...target]
@@ -101,12 +113,18 @@ export const animateMotionValue =
                 valueTransition.onComplete?.()
             },
         }
+        /**
+         * Stopped or cancelled, the value isn't animating any more (no
+         * event: the animation ended without completing).
+         */
+        options.onStop ??= options.onCancel ??= () =>
+            value.done_ === token && (value.done_ = value.animation = undefined)
 
         if (!isTransitionDefined(valueTransition)) {
             Object.assign(options, getDefaultTransition(name, options))
         }
         options.type = inferTransitionType(options)
-        options.ease ??= keyframes.length > 2 ? undefined : "easeOut"
+        options.ease ??= "easeOut"
         // A duration that isn't a number of seconds gets the default.
         const { duration } = options
         if (duration! >= 0) options.duration = duration! * 1000
@@ -147,6 +165,7 @@ export const animateMotionValue =
         const requestedAt = time.now()
         let isSync = true
 
+        const isOwn = Array.isArray(target)
         const isPending = requestKeyframes({
             keyframes_: keyframes,
             name_: name,
@@ -157,11 +176,13 @@ export const animateMotionValue =
                 if (!isSync && time.now() - requestedAt < maxResolveDelay) {
                     options.startTime ??= requestedAt
                 }
+                const final = finalKeyframe ?? resolved[resolved.length - 1]
+                const ok = canAnimate(resolved, options, isOwn)
+                // Without a delay, a value that can't animate changes now.
+                ok || options.delay || value.set(final)
                 animation = createAnimation(
                     options,
-                    canAnimate(resolved, name)
-                        ? resolved
-                        : [finalKeyframe ?? last]
+                    ok ? resolved : [final]
                 )
                 finished && animation.finished.then(resolveFinished)
             },

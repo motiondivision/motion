@@ -203,7 +203,7 @@ export const refresh = (nodes: ProjectionNode[]) => {
     stamp++
     for (let i = 0; i < nodes.length; i++) {
         const clock = nodes[i].track_?.parent
-        clock?.state === "paused" && clock.sample?.(clock.time * 1000)
+        clock?.state === "paused" && clock.sample?.(clock.current_)
     }
     for (let i = 0; i < nodes.length; i++) update(nodes[i])
     updated.length = 0

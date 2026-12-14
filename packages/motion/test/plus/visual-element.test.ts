@@ -148,10 +148,12 @@ describe("HTMLVisualElement subclass (FX)", () => {
         const stub = vi.fn(fakeAnimation)
         ;(Element.prototype as any).animate = stub
 
-        // A plain element does reach WAAPI with this stub...
+        // A plain element does reach WAAPI with this stub (from 1: jsdom
+        // reads opacity as 0, and an animation to the current value ends
+        // at once, as in Motion 15)...
         const plain = document.createElement("div")
         document.body.appendChild(plain)
-        animate(plain, { opacity: 0 }, { duration: 0.2 })
+        animate(plain, { opacity: [1, 0] }, { duration: 0.2 })
         await wait(50)
         expect(stub).toHaveBeenCalled()
         stub.mockClear()

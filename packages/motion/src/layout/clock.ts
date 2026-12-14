@@ -55,7 +55,7 @@ export const createClock = (transition: any): LayoutClock => {
     const driver = (update: (t: number) => void) => {
         const run = ({ timestamp }: { timestamp: number }) =>
             clock?.state === "paused"
-                ? clock.sample(clock.time * 1000)
+                ? clock.sample(clock.current_)
                 : update(timestamp)
         return {
             start: (keepAlive = true) => frame.update(run, keepAlive),

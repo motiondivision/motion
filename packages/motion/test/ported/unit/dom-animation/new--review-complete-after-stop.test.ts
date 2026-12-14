@@ -15,9 +15,10 @@ test("complete() after stop() doesn't fire onComplete", () => {
   expect(onComplete).not.toHaveBeenCalled()
 })
 
-test("pause() after stop() leaves the state finished", () => {
+// As in Motion 15, a stopped animation is idle.
+test("pause() after stop() leaves the state idle", () => {
   const animation = new JSAnimation({ keyframes: [0, 100], duration: 100 })
   animation.stop()
   animation.pause()
-  expect(animation.state).toBe("finished")
+  expect(animation.state).toBe("idle")
 })

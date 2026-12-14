@@ -49,12 +49,16 @@ describe("AnimatePresence with a discarded concurrent render", () => {
                         {show && (
                             <div key="a" data-testid="a">
                                 <motion.div
+                                    // jsdom reads opacity as 0, and an exit
+                                    // to the current value ends at once.
+                                    initial={{ opacity: 1 }}
                                     exit={{
                                         opacity: 0,
                                         transition: { duration: 0.05 },
                                     }}
                                 />
                                 <motion.span
+                                    initial={{ opacity: 1 }}
                                     exit={{
                                         opacity: 0,
                                         transition: { duration: 0.5 },

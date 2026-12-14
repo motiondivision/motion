@@ -1,0 +1,29 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            .box {
+                width: 100px;
+                height: 100px;
+                background-color: #0077ff;
+            }
+        </style>
+    </head>
+    <body>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            window.box = () => {
+                const element = document.createElement("div")
+                element.className = "box"
+                document.body.appendChild(element)
+                return element
+            }
+            window.nextFrame = () =>
+                new Promise((resolve) => requestAnimationFrame(() => resolve()))
+            window.ready = true
+        </script>
+    </body>
+</html>

@@ -16,7 +16,7 @@ export function inertia({
     keyframes,
     velocity = 0,
     power = 0.8,
-    timeConstant = 700,
+    timeConstant = 325,
     bounceDamping = 10,
     bounceStiffness = 500,
     modifyTarget,

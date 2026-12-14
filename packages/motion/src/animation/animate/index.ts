@@ -51,21 +51,17 @@ const animateAny = (subject: any, keyframes?: any, options: any = {}) => {
         )
         group.src_ = [value, keyframes, transition]
     } else {
-        if (process.env.NODE_ENV !== "production") {
-            invariant(
-                subject != null,
-                "You're trying to perform an animation on null. Ensure that selectors are correctly finding elements and refs are correctly hydrated",
-                "animate-null"
-            )
-        }
+        // Nothing (a ref not attached yet) animates nothing.
         const subjects =
-            typeof subject === "string" || "length" in subject
+            subject == null
+                ? []
+                : typeof subject === "string" || "length" in subject
                 ? resolveElements(subject)
                 : [subject]
         const total = subjects.length
         if (process.env.NODE_ENV !== "production") {
             invariant(
-                !!total,
+                !!total || subject == null,
                 "No valid elements provided",
                 "no-valid-elements"
             )
@@ -98,6 +94,13 @@ export const animate: Animate & {
     addEffect: (effect: Effect<any>) => void
 } = /* @__PURE__ */ Object.assign(animateAny, {
     addEffect: (effect: Effect<any>) => {
+        if (process.env.NODE_ENV !== "production") {
+            invariant(
+                !!effect.test && !!effect.read,
+                "Effects passed to animate.addEffect() need test() and read()",
+                "effect-missing-test"
+            )
+        }
         effects.unshift(effect)
     },
 })

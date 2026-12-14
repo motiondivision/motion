@@ -250,11 +250,13 @@ export class JSAnimation<T = any>
             onUpdate_: onUpdate,
         } = this
         let t: number
+        // Held (paused), it shows the generator's value without finishing.
+        const isHeld = !sample && this.hold_ !== null
 
         if (sample) {
             t = timestamp
-        } else if (this.hold_ !== null) {
-            t = this.hold_
+        } else if (isHeld) {
+            t = this.hold_!
         } else {
             this.tickAt_ = timestamp
             if (this.snap_) {
@@ -306,11 +308,12 @@ export class JSAnimation<T = any>
             value = this.mapOutput_ ? this.mapOutput_(state.value) : state.value
         }
         const done =
-            speed < 0
+            !isHeld &&
+            (speed < 0
                 ? active <= 0
                 : duration < Infinity
                 ? active >= total
-                : state.done
+                : state.done)
         if (done && speed >= 0 && this.final_ !== undefined) value = this.final_
         // Writing tickState would only box numbers.
         if (state !== tickState) {
@@ -349,8 +352,11 @@ export class JSAnimation<T = any>
         this.options_.onComplete?.()
     }
 
+    /**
+     * Seconds since the delay ended. Set, it counts from the start.
+     */
     get time() {
-        return millisecondsToSeconds(this.current_)
+        return millisecondsToSeconds(Math.max(0, this.current_ - this.delay_))
     }
 
     set time(seconds: number) {
@@ -458,7 +464,7 @@ export class JSAnimation<T = any>
             this.tick_(t, true)
         }
         this.teardown_()
-        this.state = "finished"
+        this.state = "idle"
         this.options_.onStop?.()
     }
 

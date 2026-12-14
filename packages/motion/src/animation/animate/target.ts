@@ -1,6 +1,7 @@
 import { transformProps } from "../../render/transform-props"
 import { motionValue } from "../../value/index"
 import { accelerator } from "../accelerate"
+import { invariant } from "../../utils/errors"
 import { animateMotionValue } from "../animate-motion-value"
 import { getValueTransition } from "../transition"
 import type { ResolvedValues, TargetAndTransition, Transition } from "../types"
@@ -130,6 +131,17 @@ export const animateTarget = (
             transformProps.has(key)
         ) {
             valueTransition.type = false
+        }
+        if (process.env.NODE_ENV !== "production") {
+            const { current } = owner
+            invariant(
+                !current ||
+                    current.nodeType ||
+                    (Array.isArray(keyframes) && keyframes[0] != null) ||
+                    getValue(key).get() !== undefined,
+                `"${key}" can't be read from the animated subject. Provide [from, to] keyframes.`,
+                "effect-unreadable-value"
+            )
         }
         start(key, getValue(key), keyframes, valueTransition)
     }

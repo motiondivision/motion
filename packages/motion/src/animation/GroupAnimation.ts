@@ -68,7 +68,7 @@ export class GroupAnimation<_T = any> implements AnimationPlaybackControls {
     }
 
     get state(): AnimationPlayState {
-        return this.get_("state")
+        return this.get_("state") || "idle"
     }
 
     get duration() {

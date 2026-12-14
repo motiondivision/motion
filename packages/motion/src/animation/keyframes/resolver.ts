@@ -174,7 +174,8 @@ const finish = (request: KeyframeRequest) => {
     for (let i = 0; i < k.length; i++) {
         let v = k[i]
         if (v == null) v = i ? k[i - 1] : v
-        if (typeof v === "string" && isNumericalString(v)) v = parseFloat(v)
+        if (element_ && typeof v === "string" && isNumericalString(v))
+            v = parseFloat(v)
         k[i] = v
         // 0 (an unset style reads as 0) takes the form of the others too.
         if (template === undefined && v !== "none" && v != null && v !== 0) {
@@ -185,7 +186,9 @@ const finish = (request: KeyframeRequest) => {
 
     let finalKeyframe = request.final_
 
-    if (needsMeasuring(request)) {
+    if (!element_) {
+        // Values without an element play their keyframes as given.
+    } else if (needsMeasuring(request)) {
         finalKeyframe = target
         for (let i = 0; i < k.length; i++) {
             k[i] = measure(element_.current, name_, k[i])

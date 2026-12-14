@@ -123,7 +123,9 @@ export class Timeline extends AnimateGroup {
         let speed = 1
         let isPlaying = opts.autoplay !== false
         if (!isFirst) {
+            // Read after the delay, set from the start.
             time = super.get_("time") || 0
+            time &&= time + (opts.delay || 0)
             speed = super.get_("speed") ?? 1
             isPlaying = /running|finished/.test(super.get_("state"))
         }
