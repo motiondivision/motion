@@ -123,7 +123,12 @@ const hasTransform = (node: ProjectionNode) =>
     node.ve_.node_?.waapi_ ||
     !/^(none)?$/.test(getComputedStyle(node.element_).transform)
 
-const setAxis = (axis: Axis, min: number, max: number, offset: number) => {
+export const setAxis = (
+    axis: Axis,
+    min: number,
+    max: number,
+    offset: number
+) => {
     axis.min = min + offset
     axis.max = max + offset
 }
@@ -248,7 +253,11 @@ const own = (ve: VisualElement, i: number, size: number) => {
  * to where that element was shown, with its translate and scale (around
  * its centre), less those the element taking over shows on top.
  */
-const ownTransform = (box: Box, from: VisualElement, to: VisualElement) => {
+export const ownTransform = (
+    box: Box,
+    from: VisualElement,
+    to: VisualElement
+) => {
     for (let i = 0; i < 2; i++) {
         const axis = box[axes[i]]
         const size = length(axis)
@@ -464,7 +473,7 @@ const clockKey = (t: any) => {
  * damping its spring has with a mass of 1, damping scaled by the square
  * root of the mass so it bounces the same.
  */
-const transitionOf = (node: Node, isInstant?: boolean): [any, any] => {
+export const transitionOf = (node: Node, isInstant?: boolean): [any, any] => {
     if (isInstant || reducesMotion(node.ve_.getProps()))
         return [0, { type: false }]
     const t = node.transition_
@@ -549,7 +558,7 @@ const isRunning = (node: Node) => node.track_ && !node.track_.stopped_
 /**
  * Sets `to` to `box` relative to the anchor point of `parent`.
  */
-const relative = (
+export const relative = (
     to: Box,
     box: Box,
     parent: Box,
@@ -563,7 +572,7 @@ const relative = (
     }
 }
 
-const moveBox = (box: Box, dx: number, dy: number) => {
+export const moveBox = (box: Box, dx: number, dy: number) => {
     box.x.min += dx
     box.x.max += dx
     box.y.min += dy

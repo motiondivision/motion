@@ -55,6 +55,28 @@ export const mixRadius = (from: any, to: any, p: number) => {
     return percent ? v + "%" : v
 }
 
+const angles = ["rotate", "rotateX", "rotateY", "rotateZ", "skewX", "skewY"]
+
+/**
+ * Sets the rotations and skews of `target` to those of `from` blended
+ * into `to`'s: a projection can't show them, so a shared animation blends
+ * them each frame. Returns whether there were any.
+ */
+export const mixAngles = (target: any, from: any, to: any, p: number) => {
+    let found = false
+    for (const key of angles) {
+        if (from[key] || to[key]) {
+            found = true
+            target[key] = mixNumber(
+                parseFloat(from[key]) || 0,
+                parseFloat(to[key]) || 0,
+                p
+            )
+        }
+    }
+    return found
+}
+
 /**
  * Divides the offsets of each shadow by the scale on their axis, and the
  * blur and spread by the average scale.

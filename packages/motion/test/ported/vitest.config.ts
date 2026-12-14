@@ -59,6 +59,9 @@ const alias = Object.keys(entries)
         replacement: entryFile(s),
     }))
 
+const motion15 = path.resolve(here, "../projection/motion15")
+const projectionUnit = path.resolve(here, "../projection/unit.ts")
+
 const shared = {
     globals: true,
     environment: "jsdom",
@@ -107,6 +110,31 @@ export default defineConfig({
                     dir: path.resolve(here, "../gaps"),
                     include: ["**/*.test.{ts,tsx}"],
                     setupFiles: [path.join(here, "helpers/setup-react.ts")],
+                },
+            },
+            {
+                /**
+                 * Motion 15's projection unit tests, unchanged
+                 * (test/projection/motion15): their relative imports
+                 * resolve to test/projection/unit.ts, over the layout core.
+                 */
+                extends: true,
+                plugins: [
+                    {
+                        name: "motion15-projection",
+                        enforce: "pre",
+                        resolveId: (source: string, importer?: string) =>
+                            importer?.includes(motion15) &&
+                            source.startsWith(".")
+                                ? projectionUnit
+                                : null,
+                    },
+                ],
+                test: {
+                    name: "projection",
+                    dir: motion15,
+                    include: ["**/*.test.ts"],
+                    setupFiles: [path.resolve(here, "../projection/setup.ts")],
                 },
             },
             {

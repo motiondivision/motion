@@ -152,8 +152,7 @@ const apply = (adapter: HTMLProjectionNode) => {
     node.layoutRoot_ = !!layoutRoot
     node.root_ =
         node.layoutRoot_ ||
-        (layoutScroll &&
-            getComputedStyle(node.element_).position === "fixed")
+        (layoutScroll && getComputedStyle(node.element_).position === "fixed")
     node.still_ = node.layoutRoot_ || (!layout && !layoutId)
     if (layoutId !== node.layoutId_) {
         leaveStack(node)

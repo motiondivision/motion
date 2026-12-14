@@ -8,8 +8,10 @@ import {
     correctedKeys,
     correctRadius,
     correctShadow,
+    mixAngles,
     mixRadius,
 } from "./correct"
+import { buildTransform } from "../render/build/transform"
 import {
     aspectChanged,
     Axis,
@@ -328,7 +330,27 @@ export const writeProjection = (node: ProjectionNode) => {
      * and scale: its translate is in page px, and it rotates and skews the
      * box at the size it is shown at, not stretched by the scale.
      */
-    const t = ownTransform(node)
+    const { fade_: fade, hidden_: hidden, lead_: follows } = node
+    const lead = follows || node
+    const from = lead.mixFrom_
+    const p = progressOf(lead.track_)
+    const values = lead.ve_.latestValues as any
+    const fromValues =
+        from && from !== lead && p < 1
+            ? (from.ve_.latestValues as any)
+            : undefined
+    let t = ownTransform(node)
+    /**
+     * In a shared animation, it shows the lead's transform with the
+     * rotations and skews blended from the element taken over.
+     */
+    if (fromValues) {
+        const mixed = { ...values }
+        if (mixAngles(mixed, fromValues, values, p)) {
+            t = buildTransform(mixed)
+            t === "none" && (t = "")
+        }
+    }
     const transform = (
         (tx || ty ? "translate(" + tx + "px, " + ty + "px) " : "") +
         (t ? t + " " : "") +
@@ -342,10 +364,6 @@ export const writeProjection = (node: ProjectionNode) => {
         style.willChange = layer ? "transform" : ""
     }
 
-    const { fade_: fade, hidden_: hidden, lead_: follows } = node
-    const lead = follows || node
-    const from = lead.mixFrom_
-    const p = progressOf(lead.track_)
     const base = +(latest.opacity ?? 1)
     let opacity: number | undefined
     if (hidden === 1) opacity = 0
@@ -382,11 +400,6 @@ export const writeProjection = (node: ProjectionNode) => {
     const { target_: target, layout_: layout } = node
     const width = length(target.x)
     const height = length(target.y)
-    const values = lead.ve_.latestValues as any
-    const fromValues =
-        from && from !== lead && p < 1
-            ? (from.ve_.latestValues as any)
-            : undefined
     for (let i = 0; i < correctedKeys.length; i++) {
         const key = correctedKeys[i]
         let value = values[key]

@@ -398,17 +398,30 @@ describe("border radius in a shared layout animation, as in Motion 15", () => {
             await Promise.resolve()
         })
         step(100)
-        return document.getElementById("b")!.style.borderTopLeftRadius
+        return document.getElementById("b")!.style
     }
 
     test("a radius only one element has is mixed from 0", async () => {
         // 10px of a 150 x 200 box, half way from 0 to 20px
-        expect(await midway({}, { borderRadius: 20 })).toBe(
+        expect((await midway({}, { borderRadius: 20 })).borderTopLeftRadius).toBe(
             "6.666666666666667% 5%"
         )
     })
 
     test("a percentage radius is mixed from 0", async () => {
-        expect(await midway({}, { borderRadius: "20%" })).toBe("10%")
+        expect(
+            (await midway({}, { borderRadius: "20%" })).borderTopLeftRadius
+        ).toBe("10%")
+    })
+
+    test("rotate and skew are mixed from the element taken over", async () => {
+        const { transform } = await midway(
+            { rotate: 10, skewX: 20 },
+            { rotateZ: 80, skewY: 10 }
+        )
+        expect(transform).toContain("rotate(5deg)")
+        expect(transform).toContain("rotateZ(40deg)")
+        expect(transform).toContain("skewX(10deg)")
+        expect(transform).toContain("skewY(5deg)")
     })
 })
