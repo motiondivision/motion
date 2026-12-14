@@ -261,6 +261,8 @@ export class HTMLProjectionNode {
         if (node.snapAt_ !== flush) {
             snapshot([node], flush)
             snapped.push(node)
+            for (let a = node.parent_ as Node | undefined; a; a = a.parent_)
+                a.layoutRoot_ && a.adapter_?.willUpdate()
         }
     }
 

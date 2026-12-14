@@ -59,6 +59,12 @@ export const willUpdate = (node: Node) => {
     if (node.queued_ !== flush && !node.gone_) {
         node.queued_ = flush
         queue.push(node)
+        /**
+         * A `layoutRoot` above it is snapshotted with it: it animates
+         * relative to that root.
+         */
+        for (let a = node.parent_ as Node | undefined; a; a = a.parent_)
+            a.layoutRoot_ && willUpdate(a)
     }
 }
 
