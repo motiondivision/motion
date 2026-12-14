@@ -14,7 +14,7 @@ import type {
     VariantLabels,
 } from "../../types"
 import { useConstant } from "../../utils/use-constant"
-import { PopChild } from "./PopChild"
+import { usePopChild } from "./PopChild"
 
 export interface PresenceChildProps {
     children: ReactElement
@@ -143,19 +143,23 @@ export const PresenceChild = ({
         if (!isPresent) checkComplete()
     }, [isPresent])
 
+    // Always used, so changing `mode` doesn't remount children
+    const child = usePopChild(
+        {
+            pop: mode === "popLayout",
+            isPresent,
+            anchorX,
+            anchorY,
+            root,
+            getElement,
+            children,
+        },
+        id
+    )
+
     return (
         <PresenceContext.Provider value={context}>
-            {/* Always here, so changing `mode` doesn't remount children */}
-            <PopChild
-                pop={mode === "popLayout"}
-                isPresent={isPresent}
-                anchorX={anchorX}
-                anchorY={anchorY}
-                root={root}
-                getElement={getElement}
-            >
-                {children}
-            </PopChild>
+            {child}
         </PresenceContext.Provider>
     )
 }

@@ -1,10 +1,8 @@
 import {
     cloneElement,
     Component,
-    MutableRefObject,
     ReactElement,
     useContext,
-    useId,
     useInsertionEffect,
     useRef,
 } from "react"
@@ -41,9 +39,19 @@ interface PopChildProps {
     getElement?: () => Element | null | undefined
 }
 
+/**
+ * The child's element (as a ref object), its size when its exit started
+ * and its pop `<style>`: one ref for all of them.
+ */
+interface PopState {
+    current: HTMLElement | null
+    size_?: Size
+    style_?: HTMLStyleElement | null
+}
+
 interface MeasureProps extends PopChildProps {
     element: () => Element | null | undefined
-    sizeRef: MutableRefObject<Size | null>
+    state: PopState
 }
 
 /**
@@ -53,7 +61,7 @@ interface MeasureProps extends PopChildProps {
  */
 class PopChildMeasure extends Component<MeasureProps> {
     getSnapshotBeforeUpdate(prevProps: MeasureProps) {
-        const element = this.props.element()
+        const element = this.props.pop && this.props.element()
         if (
             isHTMLElement(element) &&
             prevProps.isPresent &&
@@ -71,7 +79,7 @@ class PopChildMeasure extends Component<MeasureProps> {
                 ;(scrollLeft || scrollTop) &&
                     scrolls.push([e, scrollLeft, scrollTop])
             }
-            this.props.sizeRef.current = {
+            this.props.state.size_ = {
                 width,
                 height,
                 top,
@@ -149,36 +157,39 @@ const rule = (id: string, size: Size, x: string, y: string) =>
     }px !important; ${y}: ${size[y as "top"]}px !important; }`
 
 /**
- * Takes an exiting child out of the layout: pins it with
+ * With `pop`, takes an exiting child out of the layout: pins it with
  * `position: absolute` at its last size and offset, through a `<style>`
  * rule in `root` (default: the element's document head) that carries
  * `MotionConfig`'s `nonce`. If popping moved the offset parent, the offset
  * is corrected. The exiting element also gets `inert`.
+ *
+ * A hook of `PresenceChild` (`id` is its id) that returns the child to
+ * render, so the tree has the same shape whether or not it pops.
  */
-export const PopChild = ({
-    children,
-    isPresent,
-    pop,
-    anchorX = "left",
-    anchorY = "top",
-    root,
-    getElement,
-}: PopChildProps) => {
-    const id = useId()
-    const childRef = useRef<HTMLElement | null>(null)
-    const element_ = () => childRef.current || getElement?.()
-    const sizeRef = useRef<Size | null>(null)
-    const styleRef = useRef<HTMLStyleElement | null>(null)
+export const usePopChild = (
+    {
+        children,
+        isPresent,
+        pop,
+        anchorX = "left",
+        anchorY = "top",
+        root,
+        getElement,
+    }: PopChildProps,
+    id: string
+) => {
+    const state = useRef<PopState>({ current: null }).current
+    const element_ = () => state.current || getElement?.()
     const { nonce } = useContext(MotionConfigContext)
     const childProps = children.props as any
     const ref = useComposedRefs(
-        childRef,
+        state,
         pop && (isReact19() ? childProps.ref : (children as any).ref)
     )
 
     useInsertionEffect(() => {
         const element = element_()
-        const size = sizeRef.current
+        const size = state.size_
         if (isPresent || !pop || !isHTMLElement(element) || !size) return
 
         const doc = element.ownerDocument
@@ -187,14 +198,14 @@ export const PopChild = ({
         element.dataset.motionPopId = id
         ;(root || doc.head).appendChild(style)
         style.sheet?.insertRule(rule(id, size, anchorX, anchorY))
-        styleRef.current = style
+        state.style_ = style
 
         const hadInert = element.hasAttribute("inert")
         if (!hadInert) element.setAttribute("inert", "")
 
         return () => {
             style.remove()
-            styleRef.current = null
+            state.style_ = null
             delete element.dataset.motionPopId
             if (!hadInert) element.removeAttribute("inert")
         }
@@ -203,8 +214,8 @@ export const PopChild = ({
 
     useIsomorphicLayoutEffect(() => {
         const element = element_()
-        const size = sizeRef.current
-        const style = styleRef.current
+        const size = state.size_
+        const style = state.style_
         if (isPresent || !element || !size?.rect || !style) return
 
         const { left, top } = element.getBoundingClientRect()
@@ -249,9 +260,10 @@ export const PopChild = ({
 
     return (
         <PopChildMeasure
+            pop={pop}
             isPresent={isPresent}
             element={element_}
-            sizeRef={sizeRef}
+            state={state}
         >
             {pop ? cloneElement(children, { ref } as any) : children}
         </PopChildMeasure>
