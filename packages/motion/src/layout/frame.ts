@@ -391,8 +391,8 @@ export const writeProjection = (node: ProjectionNode) => {
         const key = correctedKeys[i]
         let value = values[key]
         const start = fromValues?.[key]
-        if (i < 5 && start !== undefined) {
-            value = mixRadius(start, value ?? 0, p)
+        if (i < 5 && fromValues && (start ?? value) !== undefined) {
+            value = mixRadius(start, value, p)
         }
         if (value === undefined) continue
         const corrected =

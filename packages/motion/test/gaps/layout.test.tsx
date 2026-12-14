@@ -349,3 +349,66 @@ describe("the element's own transform in a layout animation, as in Motion 15", (
         expect(transform).toMatch(/^translate\(-50px, 0px\) translateX\(10px\) scale\(0\.666\d*, 1\)$/)
     })
 })
+
+describe("border radius in a shared layout animation, as in Motion 15", () => {
+    beforeEach(() => {
+        MotionGlobalConfig.useManualTiming = true
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+            function (this: HTMLElement) {
+                const b = this.id === "b"
+                return {
+                    x: 0,
+                    y: 0,
+                    left: 0,
+                    top: 0,
+                    width: b ? 200 : 100,
+                    height: b ? 300 : 100,
+                    right: b ? 200 : 100,
+                    bottom: b ? 300 : 100,
+                    toJSON() {},
+                } as DOMRect
+            }
+        )
+    })
+    afterEach(() => {
+        MotionGlobalConfig.useManualTiming = false
+        vi.restoreAllMocks()
+        document.body.innerHTML = ""
+    })
+
+    let swap: VoidFunction
+
+    function Shared({ a, b }: { a: any; b: any }) {
+        const [second, setSecond] = useState(false)
+        swap = () => setSecond(true)
+        const transition = { duration: 1, ease: () => 0.5 }
+        return second ? (
+            <motion.div key="b" id="b" layoutId="box" transition={transition} style={b} />
+        ) : (
+            <motion.div key="a" id="a" layoutId="box" transition={transition} style={a} />
+        )
+    }
+
+    const midway = async (a: any, b: any) => {
+        render(<Shared a={a} b={b} />)
+        await frames(2)
+        await act(async () => swap())
+        await act(async () => {
+            await Promise.resolve()
+            await Promise.resolve()
+        })
+        step(100)
+        return document.getElementById("b")!.style.borderTopLeftRadius
+    }
+
+    test("a radius only one element has is mixed from 0", async () => {
+        // 10px of a 150 x 200 box, half way from 0 to 20px
+        expect(await midway({}, { borderRadius: 20 })).toBe(
+            "6.666666666666667% 5%"
+        )
+    })
+
+    test("a percentage radius is mixed from 0", async () => {
+        expect(await midway({}, { borderRadius: "20%" })).toBe("10%")
+    })
+})
