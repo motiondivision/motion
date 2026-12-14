@@ -189,6 +189,9 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
         const comp = getCompositor(instance)
         return comp && new Track(options, comp, isSync || options.path)
     }
+    const comp =
+        options.composes && !isSync && !isSVG && getCompositor(instance)
+    if (comp) return new Track(options, comp)
 
     if (
         isSync ||

@@ -21,6 +21,7 @@ import { noop } from "../../../utils/noop"
 import { getGenerator, JSAnimation, setValue } from "../../JSAnimation"
 import type { Driver, ValueAnimationOptions } from "../../types"
 import type { TimelineAttachment } from "../../waapi/wrapper"
+import { isResolving } from "../../keyframes/resolver"
 
 /**
  * The independent transforms of one element: while every one of its
@@ -52,6 +53,14 @@ const idleDriver: Driver = () => ({ start: noop, stop: noop, now: time.now })
  */
 let rebuilds: VoidFunction[] = []
 
+/**
+ * Values still resolving their keyframes start in the next frame: the
+ * compositors wait for them (rendered in the same frame either way), so
+ * they're built once, with every value of the call.
+ */
+const rebuildSoon = () =>
+    isResolving() ? frame.render(rebuildAll) : rebuildAll()
+
 const rebuildAll = () => {
     const list = rebuilds
     rebuilds = []
@@ -81,85 +90,101 @@ const curves = /* @__PURE__ */ new Map<string, string>()
 const isNumber = (v: unknown) => typeof v === "number"
 
 /**
- * How a running track plays as WAAPI keyframe timing without sampling it:
- * a key (equal for tracks that can share one WAAPI animation) and the
- * easing, or undefined when WAAPI can't express it.
+ * A running track as WAAPI keyframes: when they start (wall time, once
+ * the delay ends), how long they run (one iteration, at speed 1),
+ * iterations, direction, speed, offsets, values and the easing of each
+ * segment (undefined where WAAPI can't run it, so it's sampled).
+ * Undefined if it can't be composed at all.
  */
-const nativeOf = (t: Track): [string, string | string[]] | undefined => {
+type Native = [
+    number,
+    number,
+    number,
+    string,
+    number,
+    number[],
+    any[],
+    (string | undefined)[]
+]
+
+const nativeOf = (t: Track): Native | undefined => {
     const o: any = t.options_
-    const { keyframes, type, times, repeat = 0, repeatType } = o
+    const { keyframes, type, repeat = 0, repeatType } = o
+    const n = keyframes.length
     const factory = getGenerator(type)
-    if (
-        t.speed_ < 0 ||
-        o.repeatDelay ||
-        t.mapOutput_ ||
-        !keyframes.every(isNumber)
-    ) {
-        return
-    }
-    let ease: any
-    if (factory === tween) {
-        ease = o.ease || "easeInOut"
-        if (
-            !supportsLinearEasing() &&
-            [].concat(ease).some((e) => typeof e === "function")
-        ) {
-            return
-        }
-        ease = mapEasingToNativeEasing(ease, t.duration_)
-        // One easing eases each segment, as on the main thread.
-        if (keyframes.length > 2 && !Array.isArray(ease)) {
-            ease = keyframes.slice(1).fill(ease)
-        }
-    } else {
-        const [from, to] = keyframes
-        if (keyframes.length !== 2 || from === to || !supportsLinearEasing())
-            return
-        const key =
-            typeof type === "function" && factory !== spring
-                ? ""
-                : [
-                      from,
-                      to,
-                      o.velocity,
-                      o.stiffness,
-                      o.damping,
-                      o.mass,
-                      o.bounce,
-                      o.visualDuration,
-                      o.duration,
-                      o.restSpeed,
-                      o.restDelta,
-                  ].join()
-        ease = key && curves.get(key)
-        if (!ease) {
-            const d = t.duration_
-            const g = t.generator_
-            ease = generateLinearEasing(
-                (p) => (g.next(d * p).value - from) / (to - from),
-                d,
-                30
-            )
-            if (key) {
-                curves.size > 50 && curves.clear()
-                curves.set(key, ease)
+    const d = t.duration_
+    let easings: any[] = []
+    if (t.speed_ < 0 || (repeat && o.repeatDelay)) return
+    if (!t.mapOutput_ && keyframes.every(isNumber)) {
+        if (factory === tween) {
+            let ease = o.ease || "easeInOut"
+            if (
+                supportsLinearEasing() ||
+                ![].concat(ease).some((e) => typeof e === "function")
+            ) {
+                ease = mapEasingToNativeEasing(ease, d)
+                for (let i = 1; i < n; i++) {
+                    easings.push(Array.isArray(ease) ? ease[i - 1] : ease)
+                }
+            }
+        } else {
+            const [from, to] = keyframes
+            if (n === 2 && from !== to && supportsLinearEasing()) {
+                const key =
+                    typeof type === "function" && factory !== spring
+                        ? ""
+                        : [
+                              from,
+                              to,
+                              o.velocity,
+                              o.stiffness,
+                              o.damping,
+                              o.mass,
+                              o.bounce,
+                              o.visualDuration,
+                              o.duration,
+                              o.restSpeed,
+                              o.restDelta,
+                          ].join()
+                let ease = key && curves.get(key)
+                if (!ease) {
+                    const g = t.generator_
+                    ease = generateLinearEasing(
+                        (p) => (g.next(d * p).value - from) / (to - from),
+                        d,
+                        30
+                    )
+                    if (key) {
+                        curves.size > 50 && curves.clear()
+                        curves.set(key, ease)
+                    }
+                }
+                easings = [ease]
             }
         }
     }
     return [
-        [
-            t.startTime,
-            t.delay_,
-            t.duration_,
-            t.speed_,
-            repeat,
-            repeatType,
-            keyframes.length,
-            times,
-        ].join(" "),
-        ease,
+        t.startTime! + t.delay_ / t.speed_,
+        d,
+        repeat + 1,
+        repeat && repeatType === "reverse" ? "alternate" : "normal",
+        t.speed_,
+        o.times || keyframes.map((_: any, i: number) => i / (n - 1)),
+        keyframes,
+        easings,
     ]
 }
+
+/**
+ * The keyframe index `offsets` has at or before `u`: -1 before the first.
+ */
+const indexAt = (offsets: number[], u: number) => {
+    let k = -1
+    while (k < offsets.length - 1 && offsets[k + 1] <= u) k++
+    return k
+}
+
+const byTime = (a: number, b: number) => a - b
 
 /**
  * One value's animation as part of an element's transform.
@@ -342,23 +367,29 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     let isBusy: unknown
     /** Seeked: main thread until played. */
     let isSeeked: unknown
+    /** Seeked since the last rebuild: retimed if it can be. */
+    let hasSeeked: unknown
     /** Measured by projection: main thread until a new animation joins. */
     let isMeasured: unknown
+    /** Only a track's end is due: the WAAPI animation already plays past it. */
+    let isEndOnly: unknown
+    /** The WAAPI animation plays tracks past their ends. */
+    let isSpread: unknown
     let lastExternal = -Infinity
     /**
-     * The tracks the WAAPI animation was built from while they played,
-     * and their speeds.
+     * The tracks the WAAPI animation was built from while they all
+     * played, with their times and speeds then, and its own time then,
+     * speed and length: a pause, seek or speed change made to every one
+     * is made to it.
      */
     let built: Track[] = []
+    let locals: number[] = []
     let speeds: number[] = []
-    let builtAt = 0
-    /** The WAAPI animation's playback rate. */
+    let base = 0
     let rate = 1
-    /** Rebuilds once the delay of tracks that wait for it ends. */
+    let length = 0
+    /** Rebuilds once a delay ends, or finishes a track that ends early. */
     let timer: ReturnType<typeof setTimeout> | undefined
-    /** Paused with every track: when, and where each track held. */
-    let heldAt: number | undefined
-    let holds: number[] = []
 
     /**
      * Rebuilt once after changes: in this frame's render step if a frame
@@ -366,9 +397,10 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
      */
     const run = () => isScheduled && rebuild()
     const schedule = () => {
+        isEndOnly = false
         if (!isScheduled) {
             isScheduled = true
-            rebuilds.push(run) === 1 && queueMicrotask(rebuildAll)
+            rebuilds.push(run) === 1 && queueMicrotask(rebuildSoon)
             frameData.isProcessing && frame.render(rebuildAll, false, true)
         }
     }
@@ -407,33 +439,26 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     }
 
     /**
-     * The transform at wall time `w`, or with every running track at its
-     * keyframe `i`, or as `at` gives them. `parts` are the tracks and the
-     * other values' functions in transform order.
+     * Wakes when the first track ends before the WAAPI animation does, to
+     * finish it without a rebuild.
      */
-    const sample = (
-        parts: (Track | string)[],
-        w: number,
-        i = -1,
-        at?: (t: Track) => any
-    ) => {
-        let transform = ""
-        for (let j = 0; j < parts.length; j++) {
-            const t = parts[j]
-            transform +=
-                typeof t === "string"
-                    ? t
-                    : fn(
-                          t.key_,
-                          at
-                              ? at(t)
-                              : i < 0 ||
-                                ((t.hold_ !== null || !t.speed_) && !t.scroll_)
-                              ? t.at_(t.local_(w))
-                              : t.options_.keyframes[i]
-                      )
-        }
-        return transform || "none"
+    const arm = (now: number) => {
+        let next = Infinity
+        let last = 0
+        tracks.forEach((t) => {
+            const end = endOf(t)
+            if (end < Infinity) {
+                end > now + 1 && (next = Math.min(next, end))
+                last = Math.max(last, end)
+            }
+        })
+        isSpread &&
+            next < last - 1 &&
+            (timer = setTimeout(() => {
+                const wasScheduled = isScheduled
+                schedule()
+                isEndOnly = !wasScheduled
+            }, next - now + 1))
     }
 
     const rebuild = () => {
@@ -448,7 +473,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             }
             endOf(t) <= now && t.tick_(now)
         })
-        isScheduled = false
+        const seeked = hasSeeked
+        isScheduled = hasSeeked = false
         clearTimeout(timer)
 
         if (!tracks.size) {
@@ -459,42 +485,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             return
         }
 
-        /**
-         * Every track paused, or played on from where it paused: the WAAPI
-         * animation pauses and plays with them rather than being rebuilt.
-         */
         const list = [...tracks]
-        if (
-            animation &&
-            !isBusy &&
-            !isSeeked &&
-            list.length === built.length &&
-            list.every((t, i) => t === built[i] && t.speed_ === speeds[i])
-        ) {
-            if (list.every((t) => t.hold_ !== null)) {
-                if (heldAt === undefined) {
-                    heldAt = now
-                    holds = list.map((t) => t.hold_!)
-                    animation.pause()
-                    animation.currentTime = (now - builtAt) * rate
-                    // The element's style shows where they paused.
-                    list.forEach((t) => t.tick_(t.hold_!, true))
-                }
-                return
-            }
-            if (
-                heldAt !== undefined &&
-                list.every((t, i) => Math.abs(t.local_(now) - holds[i]) < 1)
-            ) {
-                builtAt += now - heldAt
-                heldAt = undefined
-                animation.play()
-                animation.startTime = builtAt
-                return
-            }
-        }
-        heldAt = undefined
-
         const props = entry.scheduleRender ? entry.getProps() : {}
         let isSync =
             isBusy ||
@@ -504,18 +495,69 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             props.onUpdate ||
             props.transformTemplate ||
             entry.projection?.projecting_
+        if (animation && !isSync) {
+            // Tracks that ended early: it plays on as it is.
+            if (isEndOnly) return arm(now)
+            /**
+             * Every track paused, played, seeked or sped up alike since
+             * the WAAPI animation was built: it's retimed to match.
+             */
+            let elapsed: number | undefined
+            let r = 0
+            const c =
+                list.length === built.length &&
+                list.every((t, i) => {
+                    const e = (t.local_(now) - locals[i]) / speeds[i]
+                    const tr = t.hold_ === null ? t.speed_ / speeds[i] : 0
+                    if (elapsed === undefined) {
+                        elapsed = e
+                        r = tr
+                    }
+                    return t === built[i] && Math.abs(e - elapsed) < 1 && tr === r
+                }) &&
+                r >= 0 &&
+                base + elapsed! * rate
+            if (
+                c !== false &&
+                c < length &&
+                (c >= 0 || (!seeked && base < 0))
+            ) {
+                const a: any = animation
+                if (r) {
+                    r *= rate
+                    /**
+                     * Only the speed changed: setting playbackRate and
+                     * startTime would restart it on the compositor, which
+                     * can show the underlying style for a frame.
+                     */
+                    a.updatePlaybackRate &&
+                    a.playState === "running" &&
+                    Math.abs(a.currentTime - c) < 20
+                        ? a.playbackRate !== r && a.updatePlaybackRate(r)
+                        : ((a.playbackRate = r), (a.startTime = now - c / r))
+                } else {
+                    // Held without pause(), which WebKit settles late.
+                    a.startTime = null
+                    a.currentTime = c
+                }
+                // The element's style shows where they're held.
+                list.forEach((t) => t.hold_ === null || t.tick_(t.hold_, true))
+                return arm(now)
+            }
+        }
+        // A seek the WAAPI animation can't follow: main thread until played.
+        if (seeked) isSeeked = true
+
         const byKey: Record<string, Track> = {}
         let end = Infinity
         let cycle = 0
         let isLoop = true
-        let isRunning: unknown
         tracks.forEach((t) => {
             byKey[t.key_] = t
             t.snap_ = false
             if (t.sync_ || !(t.duration_ < Infinity)) isSync = true
             // Held (paused or at speed 0): the same at every time.
             if (t.hold_ !== null || !t.speed_) return
-            isRunning = true
             const speed = Math.abs(t.speed_)
             if (t.total_ < Infinity) {
                 end = Math.min(end, endOf(t))
@@ -562,131 +604,259 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         if (isTicking) cancelFrame(tick)
         isTicking = false
 
+        /**
+         * The tracks that move, and the transform's parts in order: those
+         * tracks, and the functions of every other value where it is.
+         * Other values (opacity) are keyframe lists of their own.
+         */
+        const moving = list.filter(
+            (t) => timeline || (t.hold_ === null && t.speed_)
+        )
+        const lists: Record<string, any[]> = {}
+        const extras: Track[] = []
         const parts: (Track | string)[] = []
         for (const key of transformPropOrder) {
             const t = byKey[key]
-            const part = t || fn(key, readWritable(node, key))
+            const part = t
+                ? moving.includes(t)
+                    ? t
+                    : fn(key, t.at_(t.local_(now)))
+                : fn(key, readWritable(node, key))
             part && parts.push(part)
         }
-
-        /**
-         * Running tracks with the same timing and easings WAAPI can
-         * express play as their own keyframes, with every other value
-         * held where it is.
-         */
-        let lead: Track | undefined
-        let native: ReturnType<typeof nativeOf>
-        let isNative = isRunning || timeline
-        tracks.forEach((t) => {
-            if (!isNative || ((t.hold_ !== null || !t.speed_) && !timeline))
-                return
-            const n = nativeOf(t)
-            if (
-                !n ||
-                (native && (n[0] !== native[0] || "" + n[1] !== "" + native[1]))
-            ) {
-                isNative = false
+        if (parts.length) lists.transform = []
+        tracks.forEach(
+            (t) => isTransformKey(t.key_) || (extras.push(t), (lists[t.key_] = []))
+        )
+        const offsets: number[] = []
+        const easing: string[] = []
+        const push = (u: number, at: (t: Track) => any) => {
+            offsets.push(u)
+            let transform = ""
+            for (const part of parts) {
+                transform +=
+                    typeof part === "string" ? part : fn(part.key_, at(part))
             }
-            native = n
-            lead = t
-        })
-
-        /**
-         * Long delays wait off the compositor: until they end the tracks
-         * show their first keyframes, as they would on the main thread.
-         */
-        const wait =
-            isNative && !timeline
-                ? lead!.startTime! + lead!.delay_ / lead!.speed_ - now
-                : 0
-        if (wait > 50) {
-            handOver(now)
-            tracks.forEach((t) => {
-                const { motionValue: value, keyframes: k } = t.options_
-                const v = value?.get()
-                // An unset value shows its default (or the style it read).
-                t.hold_ === null &&
-                    (v === undefined
-                        ? k[0] !== transformDefault(t.key_)
-                        : v !== k[0]) &&
-                    t.tick_(now)
-            })
-            timer = setTimeout(schedule, wait)
-            return
+            lists.transform?.push(transform || "none")
+            for (const t of extras) {
+                lists[t.key_].push(moving.includes(t) ? at(t) : t.at_(t.local_(now)))
+            }
         }
 
-        let next: Animation
-        if (isNative) {
-            const {
-                keyframes: k,
-                times,
-                repeat = 0,
-                repeatType,
-            } = lead!.options_
-            const transform: string[] = []
-            for (let i = 0; i < k.length; i++) {
-                transform.push(sample(parts, now, i))
+        /**
+         * The moving tracks as one timeline, from the first start to the
+         * last end, each holding its first keyframe before it starts and
+         * its last after it ends. Each span between keyframes has the
+         * easing of the tracks that move over it where they agree and
+         * each moves across it whole (or linearly). Spans that can't be
+         * followed exactly are sampled, as keyframes the browser runs
+         * linearly between, at most 25 and 32ms apart: once, so the
+         * WAAPI animation isn't rebuilt until something changes.
+         */
+        const natives = moving.map(nativeOf)
+        let [start, duration, iterations, direction, speed] = (natives[0] ||
+            []) as Native
+        let isComposed: unknown = moving.length && natives.every(Boolean)
+        isSpread = false
+        natives.forEach((n) => {
+            if (n) {
+                if (n[2] !== iterations || n[3] !== direction || n[4] !== speed)
+                    isComposed = false
+                isSpread ||=
+                    Math.abs(n[0] - start) > 1 || Math.abs(n[1] - duration) > 1
             }
-            let easing = native![1]
-            const frames: PropertyIndexedKeyframes = { transform }
-            if (times) frames.offset = times
-            if (Array.isArray(easing)) {
-                frames.easing = easing
-                easing = "linear"
-            }
-            next = (element as HTMLElement).animate(frames, {
-                delay: lead!.delay_,
-                duration: lead!.duration_,
-                easing,
-                iterations: repeat + 1,
-                direction: repeatType === "reverse" ? "alternate" : "normal",
-                fill: "both",
-            })
-            next.playbackRate = lead!.speed_
-            timeline || (next.startTime = builtAt = lead!.startTime!)
-        } else if (timeline) {
-            /**
-             * Sampled over the timeline, which each track spans, delay
-             * included, as one followed from JS does.
-             */
-            const transform: string[] = []
-            for (let i = 0; i <= 100; i++) {
-                transform.push(
-                    sample(parts, 0, 0, (t) =>
-                        t.at_((i / 100) * (t.delay_ + t.duration_))
-                    )
-                )
-            }
-            next = (element as HTMLElement).animate(
-                { transform },
-                { duration: 1000, fill: "both" }
+        })
+        if (timeline) {
+            // Over the timeline, each track spans it, delay included.
+            start = 0
+            duration = speed = 1
+            isSpread = false
+        } else if (isSpread) {
+            if (iterations > 1) isComposed = false
+            start = Math.min(...natives.map((n) => n![0]))
+            duration = Math.max(
+                ...natives.map((n) => (n![0] - start) * speed + n![1])
             )
+        }
+
+        if (isComposed) {
+            const own = natives.map((n, j) => {
+                const t = moving[j]
+                const total = t.delay_ + t.duration_
+                return n![5].map((o) =>
+                    timeline
+                        ? (t.delay_ + o * t.duration_) / total
+                        : isSpread
+                        ? Math.round(
+                              (((n![0] - start) * speed + o * n![1]) /
+                                  duration) *
+                                  1e6
+                          ) / 1e6
+                        : o
+                )
+            })
+            const union = [...new Set([0, 1, ...own.flat()])].sort(byTime)
+            let unfit = 0
+            const eases = union.slice(1).map((b, i) => {
+                const a = union[i]
+                let ease: string | undefined = "linear"
+                let found: string | undefined
+                let isExact = true
+                natives.forEach((n, j) => {
+                    const o = own[j]
+                    const v = n![6]
+                    const k = indexAt(o, a)
+                    if (k < 0 || k >= v.length - 1 || v[k] === v[k + 1]) return
+                    const e = n![7][k]
+                    if (
+                        !e ||
+                        ((o[k] !== a || o[k + 1] !== b) && e !== "linear") ||
+                        (found && found !== e)
+                    ) {
+                        isExact = false
+                    }
+                    ease = found = e
+                })
+                if (isExact) return ease
+                unfit += b - a
+            })
+            if (unfit && iterations > 1) isComposed = false
+            else {
+                const step = Math.max(
+                    timeline ? 0 : (32 * speed) / duration,
+                    unfit / 25
+                )
+                const at = (u: number, i: number, isSample?: boolean) => (
+                    t: Track
+                ) => {
+                    const j = moving.indexOf(t)
+                    const o = own[j]
+                    const v = natives[j]![6]
+                    const k = indexAt(o, union[i])
+                    return k >= 0 &&
+                        k < v.length - 1 &&
+                        v[k] !== v[k + 1] &&
+                        (isSample || o[k] !== u)
+                        ? t.at_(
+                              timeline
+                                  ? u * (t.delay_ + t.duration_)
+                                  : (start + (u * duration) / speed - t.startTime!) *
+                                        speed
+                          )
+                        : v[Math.max(k, 0)]
+                }
+                union.forEach((u, i) => {
+                    push(u, at(u, i))
+                    const ease = eases[i]
+                    if (i < eases.length) {
+                        for (
+                            let s = u + step;
+                            !ease && s < union[i + 1] - step / 2;
+                            s += step
+                        ) {
+                            easing.push("linear")
+                            push(s, at(s, i, true))
+                        }
+                        easing.push(ease || "linear")
+                    }
+                })
+            }
+        }
+
+        if (isComposed) {
+            /**
+             * Long delays wait off the compositor: until they end the
+             * tracks show their first keyframes, as they would on the
+             * main thread.
+             */
+            const wait = timeline ? 0 : start - now
+            if (wait > 50) {
+                handOver(now)
+                tracks.forEach((t) => {
+                    const { motionValue: value, keyframes: k } = t.options_
+                    const v = value?.get()
+                    // An unset value shows its default (or the style it read).
+                    t.hold_ === null &&
+                        (v === undefined
+                            ? k[0] !== transformDefault(t.key_)
+                            : v !== k[0]) &&
+                        t.tick_(now)
+                })
+                timer = setTimeout(schedule, wait)
+                return
+            }
         } else {
-            let iterations = 1
+            /**
+             * Otherwise they're sampled together from now until the first
+             * of them ends (or for a cycle of loops), and rebuilt then. A
+             * loop that starts again in that time is sampled either side
+             * of the jump.
+             */
+            offsets.length = easing.length = 0
+            for (const key in lists) lists[key] = []
+            isSpread = false
+            iterations = speed = 1
+            direction = "normal"
             if (end === Infinity) {
                 end = now + (cycle || 1000)
                 if (isLoop) iterations = Infinity
             }
-            const span = end - now
-            const count = isRunning ? Math.min(Math.ceil(span / 10), 600) : 1
-            const keyframes: string[] = []
-            for (let i = 0; i <= count; i++) {
-                keyframes.push(sample(parts, now + (span * i) / count))
+            start = now
+            duration = end - now
+            const times: number[] = []
+            for (
+                let w = now;
+                w < end;
+                w += moving.length ? Math.max(16, duration / 50) : duration
+            ) {
+                times.push(w)
             }
-            next = (element as HTMLElement).animate(
-                { transform: keyframes },
-                { duration: span, iterations, fill: "both" }
+            times.push(end)
+            moving.forEach((t) => {
+                const { repeatType, repeatDelay = 0 } = t.options_
+                const begin = t.startTime! + t.delay_ / t.speed_
+                const period = (t.duration_ + repeatDelay) / t.speed_
+                if (t.repeat_ && period > 0 && (!repeatType || repeatType === "loop")) {
+                    for (
+                        let w = begin + period * Math.ceil((now - begin) / period);
+                        w < end;
+                        w += period
+                    ) {
+                        w > now && times.push(w, w + 0.01)
+                    }
+                }
+            })
+            times.sort(byTime).forEach((w) =>
+                push((w - now) / duration, (t) => t.at_(t.local_(w)))
             )
-            next.startTime = builtAt = now
         }
-        rate = isNative ? lead!.speed_ : 1
-        // Only an animation of playing tracks can pause and play with them
-        built = list.every((t) => t.hold_ === null) ? list : []
+
+        const frames: PropertyIndexedKeyframes = lists
+        if (offsets.length > 2) frames.offset = offsets
+        if (easing.some((e) => e !== "linear")) {
+            frames.easing = [...easing, "linear"]
+        }
+        const next = (element as HTMLElement).animate(frames, {
+            duration: timeline ? 1000 : duration,
+            iterations,
+            direction: direction as PlaybackDirection,
+            fill: "both",
+        })
+        // Only an animation of playing tracks can be retimed with them.
+        built = timeline || !list.every((t) => moving.includes(t)) ? [] : list
+        locals = list.map((t) => t.local_(now))
         speeds = list.map((t) => t.speed_)
+        base = (now - start) * speed
+        rate = speed
+        length = duration * iterations
         if (timeline) {
             next.timeline = timeline.timeline!
             timeline.onAttach?.(next)
-        } else next.onfinish = schedule
+        } else {
+            speed !== 1 && (next.playbackRate = speed)
+            next.startTime = start
+            next.onfinish = schedule
+        }
         next.oncancel = () => {
             // Cancelled from outside: carry on on the main thread, from now.
             isBusy = true
@@ -695,6 +865,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         }
         release()
         animation = node.waapi_ = next
+        arm(now)
     }
 
     const comp: any = {
@@ -706,13 +877,20 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             if (isPlay) isSeeked = false
             schedule()
         },
-        leave_: (track: Track) => tracks.delete(track) && schedule(),
+        /**
+         * A track that reached its end on the compositor, which the WAAPI
+         * animation already shows, needs nothing rebuilt.
+         */
+        leave_: (track: Track) =>
+            tracks.delete(track) &&
+            ((track.state === "finished" && animation && tracks.size) ||
+                schedule()),
         change_: (track: Track, isSeek?: boolean) => {
             if (tracks.has(track)) {
                 if (isSeek) {
-                    isSeeked = true
                     // Ticking already: the next tick shows the seek.
-                    if (isTicking && !animation) return
+                    if (isTicking && !animation) return (isSeeked = true)
+                    hasSeeked = true
                 }
                 schedule()
             }

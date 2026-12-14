@@ -225,6 +225,9 @@ const finish = (request: KeyframeRequest) => {
 
 let queue: KeyframeRequest[] = []
 
+/** Whether requests wait for the next frame's resolveKeyframes step. */
+export const isResolving = () => queue.length > 0
+
 const processQueue = () => {
     const requests = queue
     queue = []

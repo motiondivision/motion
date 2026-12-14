@@ -106,6 +106,13 @@ export const animateTarget = (
         start("", progress, [0, 1], { delay, ...rest })
     }
 
+    /**
+     * Opacity in a call that animates a transform shares its compositor
+     * animation. Alone, it starts quicker on its own.
+     */
+    let composes: unknown
+    for (const key in target) transformProps.has(key) && (composes = 1)
+
     for (const key in target) {
         const keyframes = (target as any)[key]
         if (
@@ -125,6 +132,7 @@ export const animateTarget = (
          * the engine options, this flag keeps the value off WAAPI.
          */
         if (valueTransition.onUpdate) valueTransition.sync_ = 1
+        if (key === "opacity") valueTransition.composes = composes
         // Reduced motion, set for the value or all of them, makes transforms instant.
         if (
             (valueTransition.reduceMotion ?? transition?.reduceMotion) &&

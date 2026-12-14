@@ -37,6 +37,8 @@ const orchestrationKeys = /* @__PURE__ */ new Set([
     "repeatDelay",
     "from",
     "elapsed",
+    // Internal: opacity joins its element's compositor (not mangled).
+    "composes",
 ])
 
 /**
