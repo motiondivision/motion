@@ -93,8 +93,6 @@ export class PanSession {
      */
     private distanceThreshold: number
 
-    private contextWindow: PanSessionOptions["contextWindow"]
-
     /**
      * Scroll positions of scrollable ancestors and window.
      */
@@ -140,7 +138,7 @@ export class PanSession {
         this.handlers = handlers
         this.transformPagePoint = transformPagePoint
         this.distanceThreshold = immediate ? 0 : distanceThreshold
-        this.contextWindow = contextWindow || window
+        const target = contextWindow || window
 
         const info = extractEventInfo(event)
         const initialInfo = transformPoint(info, this.transformPagePoint)
@@ -158,78 +156,80 @@ export class PanSession {
         onSessionStart &&
             onSessionStart(event, getPanInfo(initialInfo, this.history))
 
+        if (element) {
+            // Store initial scroll positions for scrollable ancestors
+            let current = element.parentElement
+            while (current) {
+                const style = getComputedStyle(current)
+                if (
+                    overflowStyles.has(style.overflowX) ||
+                    overflowStyles.has(style.overflowY)
+                ) {
+                    this.scrollPositions.set(current, getScroll(current))
+                }
+                current = current.parentElement
+            }
+
+            // Track window scroll
+            this.scrollPositions.set(window, getScroll(window))
+
+            this.removeScrollListeners = pipe(
+                // Capture listener catches element scroll events as they bubble
+                addDomEvent(
+                    window,
+                    "scroll",
+                    (event) => this.handleScroll(event.target as Element),
+                    {
+                        capture: true,
+                    }
+                ),
+                // Direct window scroll listener (window scroll doesn't bubble)
+                addDomEvent(
+                    window,
+                    "scroll",
+                    () => this.handleScroll(window),
+                    {}
+                )
+            )
+        }
+
+        // WebKit can scroll a selection into the dragged item's growing
+        // overflow. Cancel native mouse moves from the first one, leaving
+        // pointerdown focus and touch scrolling alone. The window is
+        // always tracked for drags, so a second entry means a scroller.
+        const preventSelection =
+            event.pointerType === "mouse" && this.scrollPositions.size > 1
+
         // Listen in the capture phase so a descendant calling
         // stopPropagation() (e.g. in its own pointerup handler) can't
         // prevent the gesture from ending. See #2794.
-        const eventOptions = { passive: true, capture: true }
+        const eventOptions = { passive: !preventSelection, capture: true }
         this.removeListeners = pipe(
             addPointerEvent(
-                this.contextWindow,
+                target,
                 "pointermove",
-                this.handlePointerMove,
+                (event, info) =>
+                    this.handlePointerMove(event, info, preventSelection),
                 eventOptions
             ),
             addPointerEvent(
-                this.contextWindow,
+                target,
                 "pointerup",
                 this.handlePointerUp,
                 eventOptions
             ),
             addPointerEvent(
-                this.contextWindow,
+                target,
                 "pointercancel",
                 this.handlePointerUp,
                 eventOptions
             )
         )
 
-        // Start scroll tracking if element provided
-        if (element) {
-            this.startScrollTracking(element)
-        }
-
         if (immediate) {
             this.handlePointerMove(event, info)
             this.updatePoint()
         }
-    }
-
-    /**
-     * Start tracking scroll on ancestors and window.
-     */
-    private startScrollTracking(element: HTMLElement): void {
-        // Store initial scroll positions for scrollable ancestors
-        let current = element.parentElement
-        while (current) {
-            const style = getComputedStyle(current)
-            if (
-                overflowStyles.has(style.overflowX) ||
-                overflowStyles.has(style.overflowY)
-            ) {
-                this.scrollPositions.set(current, getScroll(current))
-            }
-            current = current.parentElement
-        }
-
-        // Track window scroll
-        this.scrollPositions.set(window, getScroll(window))
-
-        this.removeScrollListeners = pipe(
-            // Capture listener catches element scroll events as they bubble
-            addDomEvent(window, "scroll", this.onElementScroll, {
-                capture: true,
-            }),
-            // Direct window scroll listener (window scroll doesn't bubble)
-            addDomEvent(window, "scroll", this.onWindowScroll, {})
-        )
-    }
-
-    private onElementScroll = (event: Event): void => {
-        this.handleScroll(event.target as Element)
-    }
-
-    private onWindowScroll = (): void => {
-        this.handleScroll(window)
     }
 
     /**
@@ -306,8 +306,13 @@ export class PanSession {
         onMove?.(this.lastMoveEvent, info)
     }
 
-    handlePointerMove = (event: PointerEvent, info: EventInfo) => {
+    handlePointerMove = (
+        event: PointerEvent,
+        info: EventInfo,
+        preventSelection?: boolean
+    ) => {
         if (this.isOtherPointer(event)) return
+        if (preventSelection) event.preventDefault()
 
         /**
          * This event's pageX/pageY already include any window scroll that
