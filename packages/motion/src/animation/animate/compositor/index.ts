@@ -114,9 +114,17 @@ const nativeOf = (t: Track): Native | undefined => {
     const factory = getGenerator(type)
     const d = t.duration_
     let easings: any[] = []
-    if (t.speed_ < 0 || (repeat && o.repeatDelay)) return
+    const isTween = factory === tween
+    if (
+        t.speed_ < 0 ||
+        (repeat && o.repeatDelay) ||
+        // Only its velocity moves it: it's sampled.
+        (!isTween && keyframes[0] === keyframes[1])
+    ) {
+        return
+    }
     if (!t.mapOutput_ && keyframes.every(isNumber)) {
-        if (factory === tween) {
+        if (isTween) {
             let ease = o.ease || "easeInOut"
             if (
                 supportsLinearEasing() ||
@@ -129,7 +137,7 @@ const nativeOf = (t: Track): Native | undefined => {
             }
         } else {
             const [from, to] = keyframes
-            if (n === 2 && from !== to && supportsLinearEasing()) {
+            if (n === 2 && supportsLinearEasing()) {
                 const key =
                     typeof type === "function" && factory !== spring
                         ? ""
@@ -375,6 +383,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
     let isEndOnly: unknown
     /** The WAAPI animation plays tracks past their ends. */
     let isSpread: unknown
+    /** Something besides the tracks' timing changed: rebuilt, not retimed. */
+    let needsBuild: unknown
     let lastExternal = -Infinity
     /**
      * The tracks the WAAPI animation was built from while they all
@@ -396,8 +406,9 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
      * runs (so it shows in this frame), else in a microtask.
      */
     const run = () => isScheduled && rebuild()
-    const schedule = () => {
+    const schedule = (isRetime?: unknown) => {
         isEndOnly = false
+        isRetime || (needsBuild = true)
         if (!isScheduled) {
             isScheduled = true
             rebuilds.push(run) === 1 && queueMicrotask(rebuildSoon)
@@ -474,7 +485,8 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             endOf(t) <= now && t.tick_(now)
         })
         const seeked = hasSeeked
-        isScheduled = hasSeeked = false
+        const build = needsBuild
+        isScheduled = hasSeeked = needsBuild = false
         clearTimeout(timer)
 
         if (!tracks.size) {
@@ -505,6 +517,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
             let elapsed: number | undefined
             let r = 0
             const c =
+                !build &&
                 list.length === built.length &&
                 list.every((t, i) => {
                     const e = (t.local_(now) - locals[i]) / speeds[i]
@@ -855,7 +868,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         } else {
             speed !== 1 && (next.playbackRate = speed)
             next.startTime = start
-            next.onfinish = schedule
+            next.onfinish = () => schedule()
         }
         next.oncancel = () => {
             // Cancelled from outside: carry on on the main thread, from now.
@@ -872,10 +885,11 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
         node_: node,
         own_: own,
         join_: (track: Track, isPlay?: boolean) => {
-            if (!tracks.has(track)) isMeasured = false
+            const has = tracks.has(track)
+            if (!has) isMeasured = false
             tracks.add(track)
             if (isPlay) isSeeked = false
-            schedule()
+            schedule(has)
         },
         /**
          * A track that reached its end on the compositor, which the WAAPI
@@ -892,7 +906,7 @@ export const getCompositor = (element: HTMLElement): Compositor | undefined => {
                     if (isTicking && !animation) return (isSeeked = true)
                     hasSeeked = true
                 }
-                schedule()
+                schedule(1)
             }
         },
     }
