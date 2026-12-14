@@ -35,18 +35,29 @@ export type {
     MotionProps,
     HTMLMotionProps,
     SVGMotionProps,
+    SVGAttributesAsMotionValues,
     MotionStyle,
+    MotionTransform,
     HTMLElements,
-    Variants,
-    Variant,
+    DOMMotionComponents,
+    ForwardRefComponent,
     AnimatePresenceProps,
     MotionConfigProps,
-    PresenceContextProps,
     ReorderAxis,
-    Point,
-    BoundingBox,
-    PanInfo,
 } from "./types"
+export type { FeatureBundle } from "./features/definitions"
+export type { LazyProps } from "./components/LazyMotion"
+export type { MotionConfigContextProps } from "./context/MotionConfigContext"
+export type { Cycle } from "./hooks/use-cycle"
+export type { UseInViewOptions } from "./hooks/use-in-view"
+export type { UseScrollOptions } from "./hooks/use-scroll"
+export type { UseScopeMotionOptions } from "./hooks/use-scope-motion"
+export type {
+    CycleState,
+    DragControlOptions,
+    LazyFeatureBundle,
+    ScrollMotionValues,
+} from "./public-types"
 export { useAnimateMini } from "./hooks/use-animate-mini"
 export { useScopeMotion } from "./hooks/use-scope-motion"
 export {

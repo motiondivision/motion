@@ -65,30 +65,172 @@ export { arc } from "./animation/arc"
 export { getValueTransition, resolveTransition } from "./animation/transition"
 export type {
     Transition,
+    TransitionWithValueOverrides,
     ValueTransition,
     ValueAnimationTransition,
     ValueAnimationOptions,
+    ValueAnimationWithDynamicDelay,
     AnimationOptions,
+    DynamicOption,
+    AnimationOrchestrationOptions,
+    AnimationPlaybackLifecycles,
+    AnimationPlaybackOptions,
     AnimationPlaybackControls,
     AnimationPlaybackControlsWithThen,
     AnimationGeneratorName,
+    AnimationGeneratorType,
+    AnimationState,
+    GeneratorFactory,
+    GeneratorFactoryFunction,
+    BezierDefinition,
     Easing,
+    EasingDefinition,
     EasingFunction,
+    EasingModifier,
     KeyframeGenerator,
+    KeyframeOptions,
     Driver,
+    RepeatType,
     InertiaOptions,
+    DecayOptions,
     SpringOptions,
+    DurationSpringOptions,
+    VelocityOptions,
+    Spring,
+    Tween,
+    Mixer,
+    MotionPath,
+    Point2D,
+    StaggerOrigin,
+    ProgressTimeline,
+    TimelineWithFallback,
     AnyResolvedKeyframe,
+    ValueKeyframe,
+    UnresolvedValueKeyframe,
+    ResolvedValueKeyframe,
+    ValueKeyframesDefinition,
     DOMKeyframesDefinition,
+    StyleKeyframesDefinition,
+    SVGKeyframesDefinition,
+    SVGPathKeyframesDefinition,
+    SVGForcedAttrKeyframesDefinition,
+    VariableKeyframesDefinition,
+    StyleTransitions,
+    SVGTransitions,
+    SVGPathTransitions,
+    SVGForcedAttrTransitions,
+    VariableTransitions,
+    CSSStyleDeclarationWithTransform,
+    TransformProperties,
+    SVGPathProperties,
+    SVGForcedAttrProperties,
     Target,
     TargetAndTransition,
     ResolvedValues,
     MotionValueAnimation,
     AnimationSequence,
     SequenceOptions,
+    SequenceTime,
+    SequenceLabel,
+    SequenceLabelWithTime,
+    SequenceProgressCallback,
     Segment,
+    SegmentTransitionOptions,
+    SegmentValueTransitionOptions,
+    DOMSegment,
+    DOMSegmentWithTransition,
+    MotionValueSegment,
+    MotionValueSegmentWithTransition,
+    ObjectSegment,
+    ObjectSegmentWithTransition,
+    ObjectTarget,
+    FunctionSegment,
+    NestedSequence,
     At,
+    TimelineOptions,
+    TimelineControls,
+    TimelineItem,
+    TimelineCallback,
 } from "./animation/types"
+export type {
+    AnimationDefinition,
+    BoundingBox,
+    DragElastic,
+    DraggableProps,
+    EventInfo,
+    LegacyAnimationControls,
+    MotionNodeAdvancedOptions,
+    MotionNodeAnimationOptions,
+    MotionNodeDragHandlers,
+    MotionNodeDraggableOptions,
+    MotionNodeEventOptions,
+    MotionNodeFocusHandlers,
+    MotionNodeHoverHandlers,
+    MotionNodeLayoutOptions,
+    MotionNodeOptions,
+    MotionNodePanHandlers,
+    MotionNodeTapHandlers,
+    MotionNodeViewportOptions,
+    PanInfo,
+    PinchProps,
+    Point,
+    PresenceContextProps,
+    PropagateOptions,
+    ReducedMotionConfig,
+    ResolvedConstraints,
+    TapHandlers,
+    TapInfo,
+    TargetResolver,
+    TransformTemplate,
+    Variant,
+    VariantLabels,
+    Variants,
+    ViewportEventHandler,
+    ViewportOptions,
+} from "./node/types"
+export type { SVGAttributes } from "./render/svg-attributes"
+export type { Axis, Box } from "./layout/node"
+export type {
+    CancelProcess,
+    DelayedFunction,
+    Direction,
+    MapInputRange,
+    MediaConditions,
+    MultiTransformer,
+    OnPinchEvent,
+    OnPinchStartEvent,
+    PinchHandlers,
+    PinchRotateOptions,
+    PressGestureInfo,
+    Process,
+    ScopeState,
+    SingleTransformer,
+    StepId,
+    Subscriber,
+    TransformInputRange,
+    TransformPoint,
+    ValueTransformer,
+    ViewTransitionOptions,
+} from "./public-types"
+export type { Batcher, Schedule, Step, Steps } from "./frame/types"
+export type {
+    MotionValueEventCallbacks,
+    MotionValueOptions,
+    PassiveEffect,
+    StartAnimation,
+} from "./value/index"
+export type { FollowValueOptions } from "./value/follow"
+export type { InterpolateOptions } from "./mix/interpolate"
+export type { StaggerOptions } from "./animation/stagger"
+export type { ArcOptions } from "./animation/arc"
+export type { NativeAnimationOptions } from "./animation/waapi/native"
+export type { DragHandler } from "./gestures/drag/types"
+export type { PanHandler } from "./gestures/pan/session"
+export type { PinchInfo, PinchLimits, PinchOptions } from "./gestures/pinch"
+// React-free types of React hooks (Motion 15 exports them from "motion")
+export type { AnimationScope } from "./react/hooks/use-animate"
+export type { TransformOptions } from "./react/hooks/use-transform"
+export type { WillChange } from "./react/hooks/use-will-change"
 export { VisualElement } from "./render/VisualElement"
 export { HTMLVisualElement } from "./render/HTMLVisualElement"
 export { SVGVisualElement } from "./render/SVGVisualElement"
@@ -116,7 +258,15 @@ export { followValue, attachSpring, springValue } from "./value/follow"
 export { mapValue } from "./value/map-value"
 export { hover } from "./gestures/hover"
 export { press } from "./gestures/press"
-export type { OnPressEndEvent, PressHandlers } from "./gestures/types"
+export type {
+    EventOptions,
+    OnHoverEndEvent,
+    OnHoverStartEvent,
+    OnPressEndEvent,
+    OnPressStartEvent,
+    PressHandlers,
+    PressOptions,
+} from "./gestures/types"
 export { inView } from "./viewport/in-view"
 export { resize } from "./viewport/resize"
 export { scroll } from "./scroll/index"
@@ -148,4 +298,4 @@ export { animateView } from "./view/index"
 export { getViewAnimations, getViewAnimationLayerInfo } from "./view/utils"
 export { scopeMotion } from "./scope/scope-motion"
 export { toMediaQuery } from "./scope/media"
-export type { MotionScope } from "./scope/types"
+export type { MotionScope, ScopeOptions, ScopeSetup } from "./scope/types"

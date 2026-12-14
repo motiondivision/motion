@@ -1,5 +1,5 @@
 {
-    "//": "Strict user code compiled against the public entry types (src). `yarn build` compiles it against dist/types too (tsconfig.dist.json).",
+    "//": "Strict user code compiled against the public entry types (src). `yarn build` compiles it against dist/types too (tsconfig.dist.json); `yarn typecheck:dist` also checks every .d.ts file.",
     "compilerOptions": {
         "strict": true,
         "noEmit": true,

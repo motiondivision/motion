@@ -17,6 +17,11 @@ export type Writer = (node: RenderNode) => void
  * A light node has no `scheduleRender` and no `latestValues`.
  */
 export interface RenderNode {
+    /**
+     * Never set: tells a light node from a visual element in
+     * `visualElementStore` (`entry.scheduleRender` narrows to the latter).
+     */
+    scheduleRender?: undefined
     /** The motion values bound to the node, by key. */
     values: Map<string, MotionValue>
 

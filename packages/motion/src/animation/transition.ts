@@ -1,5 +1,5 @@
 import { transformProps } from "../render/transform-props"
-import type { AnyResolvedKeyframe, Transition, ValueTransition } from "./types"
+import type { AnyResolvedKeyframe, ValueTransition } from "./types"
 
 /**
  * The transition for one value: `transition[key]` (merged over the whole
@@ -27,9 +27,9 @@ export const getValueTransition = (
  * sets `inherit: true`, which merges it over the parent.
  */
 export const resolveTransition = (
-    transition: Transition | undefined,
-    parent: Transition | undefined
-): Transition | undefined =>
+    transition: any,
+    parent?: any
+): any =>
     transition?.inherit ? { ...parent, ...transition } : transition
 
 const orchestrationKeys = /* @__PURE__ */ new Set([

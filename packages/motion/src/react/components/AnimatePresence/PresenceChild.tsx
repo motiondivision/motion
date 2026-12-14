@@ -27,7 +27,7 @@ export interface PresenceChildProps {
     anchorX?: "left" | "right"
     anchorY?: "top" | "bottom"
     root?: HTMLElement | ShadowRoot
-    /** @internal */
+    /** The layout nodes of its `AnimatePresence`. */
     layout_?: PresenceLayout
 }
 

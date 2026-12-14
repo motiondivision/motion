@@ -1,5 +1,8 @@
 import type { GroupAnimation } from "../animation/GroupAnimation"
-import type { AnimationPlaybackControls, Transition } from "../animation/types"
+import type {
+    AnimationOptions as Transition,
+    AnimationPlaybackControls,
+} from "../animation/types"
 import { addToScope, getActiveScope } from "../scope/current"
 import { ElementOrSelector, resolveElements } from "../utils/resolve-elements"
 import type { LayoutClock } from "./node"
