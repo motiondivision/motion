@@ -1,0 +1,111 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+                height: 2500px;
+            }
+
+            .box {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 10px;
+                height: 10px;
+            }
+
+            #container {
+                width: 200px;
+                height: 200px;
+                overflow: scroll;
+            }
+
+            #container-content {
+                width: 2200px;
+                height: 10px;
+            }
+
+            #spacer {
+                height: 1000px;
+            }
+
+            #target {
+                height: 500px;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="container">
+            <div id="container-content"></div>
+            <div id="in-container" style="width: 10px; height: 10px"></div>
+        </div>
+        <div id="spacer"></div>
+        <div id="target"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { animate, scroll } = window.Motion
+            const linear = { ease: "linear" }
+
+            /**
+             * id, keyframes, options, scroll options. Each element's
+             * transform at 50% scroll is checked against the main thread.
+             */
+            const cases = [
+                ["x", { x: [0, 500] }, linear],
+                ["x-default", { x: [0, 500] }, {}],
+                ["y", { y: [0, 500] }, linear],
+                ["scale", { scale: [1, 2] }, linear],
+                ["rotate", { rotate: [0, 90] }, linear],
+                [
+                    "combined",
+                    { x: [0, 500], rotate: [0, 90], scale: [1, 2] },
+                    linear,
+                ],
+                ["x-opacity", { x: [0, 500], opacity: [0, 1] }, linear],
+                ["x-ease", { x: [0, 500] }, { ease: "easeIn" }],
+                ["x-keyframes", { x: [0, 500, 100] }, linear],
+                [
+                    "x-times",
+                    { x: [0, 500, 100] },
+                    { ...linear, times: [0, 0.2, 1] },
+                ],
+                ["x-delay", { x: [0, 500] }, { ...linear, delay: 1, duration: 3 }],
+                [
+                    "x-y-durations",
+                    { x: [0, 500], y: [0, 100] },
+                    { ...linear, y: { duration: 2, ease: "linear" } },
+                ],
+                ["x-percent", { x: ["0%", "100%"] }, linear],
+                // On the main thread, as in Motion 15
+                ["x-repeat", { x: [0, 500] }, { ...linear, repeat: 1 }],
+                ["x-update", { x: [0, 500] }, { ...linear, onUpdate: () => {} }],
+            ]
+
+            for (const [id, keyframes, options] of cases) {
+                const element = document.createElement("div")
+                element.className = "box"
+                element.id = id
+                document.body.appendChild(element)
+                scroll(animate(element, keyframes, options))
+            }
+
+            const box = document.createElement("div")
+            box.className = "box"
+            box.id = "view"
+            document.body.appendChild(box)
+            scroll(animate(box, { x: [0, 500] }, linear), {
+                target: document.getElementById("target"),
+                offset: ["start end", "end start"],
+            })
+
+            scroll(
+                animate(
+                    document.getElementById("in-container"),
+                    { x: [0, 500] },
+                    linear
+                ),
+                { container: document.getElementById("container"), axis: "x" }
+            )
+        </script>
+    </body>
+</html>
