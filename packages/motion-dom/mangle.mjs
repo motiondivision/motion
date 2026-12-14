@@ -79,7 +79,8 @@ const rest = first + "0123456789_"
 function* shortNames() {
     for (const a of first) yield a
     for (const a of first) for (const b of rest) yield a + b
-    for (const a of first) for (const b of rest) for (const c of rest) yield a + b + c
+    for (const a of first)
+        for (const b of rest) for (const c of rest) yield a + b + c
 }
 
 /**

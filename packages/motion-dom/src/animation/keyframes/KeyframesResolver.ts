@@ -215,7 +215,12 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     }
 
     readKeyframes() {
-        const { unresolvedKeyframes_: unresolvedKeyframes, name, element, motionValue } = this
+        const {
+            unresolvedKeyframes_: unresolvedKeyframes,
+            name,
+            element,
+            motionValue,
+        } = this
 
         // If initial keyframe is null we need to read it from the DOM
         if (unresolvedKeyframes[0] === null) {

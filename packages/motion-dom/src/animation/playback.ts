@@ -84,7 +84,8 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     get iterationDuration() {
         this.numPending_ && flushKeyframeResolvers()
         let max = 0
-        for (const { calculatedDuration_: calculatedDuration, options } of this.tracks_) {
+        for (const { calculatedDuration_: calculatedDuration, options } of this
+            .tracks_) {
             max = Math.max(max, calculatedDuration + (options.delay || 0))
         }
         return millisecondsToSeconds(max)

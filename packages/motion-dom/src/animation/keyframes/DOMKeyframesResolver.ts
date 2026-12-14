@@ -55,7 +55,11 @@ export class DOMKeyframesResolver<
     }
 
     private canReadNow_() {
-        const { unresolvedKeyframes_: unresolvedKeyframes, element, motionValue } = this
+        const {
+            unresolvedKeyframes_: unresolvedKeyframes,
+            element,
+            motionValue,
+        } = this
         const origin = unresolvedKeyframes[0] ?? motionValue?.get()
 
         if (!element?.current || origin === undefined) return false
@@ -70,7 +74,11 @@ export class DOMKeyframesResolver<
     }
 
     readKeyframes() {
-        const { unresolvedKeyframes_: unresolvedKeyframes, element, name } = this
+        const {
+            unresolvedKeyframes_: unresolvedKeyframes,
+            element,
+            name,
+        } = this
 
         if (!element?.current) return
 
@@ -191,7 +199,11 @@ export class DOMKeyframesResolver<
     }
 
     measureInitialState() {
-        const { element, unresolvedKeyframes_: unresolvedKeyframes, name } = this
+        const {
+            element,
+            unresolvedKeyframes_: unresolvedKeyframes,
+            name,
+        } = this
 
         if (!element?.current) return
 

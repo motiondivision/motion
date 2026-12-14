@@ -137,7 +137,10 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     ) {
         super()
         this.name = options.name!
-        this.calculatedDuration_ = this.resolvedDuration_ = this.totalDuration_ = 0
+        this.calculatedDuration_ =
+            this.resolvedDuration_ =
+            this.totalDuration_ =
+                0
         this.stop = () => stopTrack(this)
     }
 
@@ -518,7 +521,11 @@ export class MultiValueAnimation
         notifyAnimationStart(handle, track.options)
         this.numPending_--
         this.js_?.start()
-        const { calculatedDuration_: calculatedDuration, totalDuration_: totalDuration, options } = track
+        const {
+            calculatedDuration_: calculatedDuration,
+            totalDuration_: totalDuration,
+            options,
+        } = track
 
         if (calculatedDuration > this.calculatedDuration_) {
             this.calculatedDuration_ = calculatedDuration
@@ -614,7 +621,12 @@ export class MultiValueAnimation
 
         anchor(this, timestamp)
 
-        const { playbackSpeed_: speed, holdTime_: holdTime, totalDuration_: totalDuration, tracks_: tracks } = this
+        const {
+            playbackSpeed_: speed,
+            holdTime_: holdTime,
+            totalDuration_: totalDuration,
+            tracks_: tracks,
+        } = this
 
         if (speed) {
             this.startTime = Math.min(
@@ -754,8 +766,9 @@ export class MultiValueAnimation
 function at(anim: MultiValueAnimation, timestamp: number) {
     return (
         anim.holdTime_ ??
-        Math.round((timestamp - anim.startTime!) * anim.playbackSpeed_ * 10000) /
-            10000
+        Math.round(
+            (timestamp - anim.startTime!) * anim.playbackSpeed_ * 10000
+        ) / 10000
     )
 }
 

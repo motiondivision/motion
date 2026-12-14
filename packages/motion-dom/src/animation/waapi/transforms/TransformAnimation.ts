@@ -1042,7 +1042,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
         times.push(end)
 
         for (const track of moving) {
-            const { startTime, speed, resolvedDuration_: resolvedDuration, options } = track
+            const {
+                startTime,
+                speed,
+                resolvedDuration_: resolvedDuration,
+                options,
+            } = track
             const { delay, repeat, repeatType } = options
             if (!repeat || repeatType !== "loop") continue
             const start = startTime! + delay! / speed
