@@ -97,6 +97,12 @@ export interface MotionLayoutNode extends ProjectionNode {
      */
     dragFrom_?: any[]
     dragTo_?: any[]
+    /**
+     * The scroll offsets of the scroll containers above it added to its
+     * snapshot and to its layout (x, y).
+     */
+    snapScroll_?: number[]
+    layoutScroll_?: number[]
 }
 
 type Node = MotionLayoutNode
@@ -190,24 +196,24 @@ export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
         node.sy_ = node.element_.scrollTop
     }
     for (const node of nodes) {
-        let ox = scrollX
-        let oy = scrollY
+        let cx = 0
+        let cy = 0
         let fixed = node.root_
         for (let a = node.parent_; a && !fixed; a = a.parent_) {
             if (a.scroll_) {
-                ox += a.sx_
-                oy += a.sy_
+                cx += a.sx_
+                cy += a.sy_
             }
             fixed = a.root_
         }
-        if (fixed) {
-            ox -= scrollX
-            oy -= scrollY
-        }
+        const offset = [cx, cy]
+        layout
+            ? ((node as Node).layoutScroll_ = offset)
+            : ((node as Node).snapScroll_ = offset)
         const { x, y } = node.ve_.measureViewportBox()
         const box = layout ? node.layout_ : node.snap_
-        setAxis(box.x, x.min, x.max, ox)
-        setAxis(box.y, y.min, y.max, oy)
+        setAxis(box.x, x.min, x.max, cx + (fixed ? 0 : scrollX))
+        setAxis(box.y, y.min, y.max, cy + (fixed ? 0 : scrollY))
     }
     for (const node of reset) node.element_.style.transform = node.saved_
 }
@@ -378,7 +384,8 @@ export const snapshot = (nodes: Node[], flush: number) => {
         node.snapShown_ = node.shown_
         node.dragFrom_ = undefined
         ;(node.live_ = node.projecting_)
-            ? copyBox(node.snap_, node.target_)
+            ? (copyBox(node.snap_, node.target_),
+              (node.snapScroll_ = node.layoutScroll_))
             : reads.push(node)
     }
     measure(reads)
@@ -768,6 +775,13 @@ export const commitNodes = (
         if (shared) {
             mapBox(node.from_, (source as Node).snapShown_, node.shown_)
             ownTransform(node.from_, source!.ve_, node.ve_)
+            /**
+             * From the scroll containers above the element taken over to
+             * those above it.
+             */
+            const from = (source as Node).snapScroll_
+            const to = node.layoutScroll_
+            from && to && moveBox(node.from_, to[0] - from[0], to[1] - from[1])
         }
         /**
          * It moves with a dragged ancestor (without a node) whose layout

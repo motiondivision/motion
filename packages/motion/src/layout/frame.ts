@@ -112,6 +112,15 @@ const update = (node: ProjectionNode) => {
             const lt = lead.target_[key]
             target.min = lt.min
             target.max = own ? lt.min + length(layout) : lt.max
+            /**
+             * From the scroll containers above the lead to those above it.
+             */
+            const from = (lead as any).layoutScroll_
+            const to = (node as any).layoutScroll_
+            if (from && to) {
+                target.min += to[i] - from[i]
+                target.max += to[i] - from[i]
+            }
             mapAxis(target, i, (lead as any).shown_, (node as any).shown_)
         } else if (rel || track) {
             const from = rel ? node.relFrom_[key] : node.from_[key]
