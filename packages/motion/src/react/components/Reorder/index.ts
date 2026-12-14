@@ -69,12 +69,18 @@ export interface ReorderBoardProps {
     children?: ReactNode
 }
 
-type Props<P> = P &
-    Omit<HTMLMotionProps<any>, keyof P | "ref"> & { ref?: Ref<any> }
+/** The props of a Reorder component rendering `Tag`. */
+type Props<P, Tag extends keyof HTMLElements> = Omit<P, "as"> & {
+    as?: Tag
+} & Omit<HTMLMotionProps<Tag>, keyof P | "ref"> & { ref?: Ref<any> }
 
 export interface ReorderComponents {
-    Group: <V>(props: Props<ReorderGroupProps<V>>) => ReactElement | null
-    Item: <V>(props: Props<ReorderItemProps<V>>) => ReactElement | null
+    Group: <V, Tag extends keyof HTMLElements = "ul">(
+        props: Props<ReorderGroupProps<V>, Tag>
+    ) => ReactElement | null
+    Item: <V, Tag extends keyof HTMLElements = "li">(
+        props: Props<ReorderItemProps<V>, Tag>
+    ) => ReactElement | null
     Board: (props: ReorderBoardProps) => ReactElement | null
 }
 
