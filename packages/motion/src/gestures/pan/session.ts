@@ -1,6 +1,5 @@
 import { cancelFrame, frame } from "../../frame/index"
 import { time } from "../../frame/time"
-import { MotionGlobalConfig } from "../../config"
 
 export interface Point {
     x: number
@@ -86,7 +85,6 @@ export const createPanSession = (
      */
     let clientX: number
     let clientY: number
-    let eventTime: number
     /** Scroll of each ancestor when last seen, and their total change. */
     const scrolls = new Map<EventTarget, number[]>()
     const scrolled = zero()
@@ -94,13 +92,6 @@ export const createPanSession = (
     const read = (e: PointerEvent) => {
         clientX = e.pageX - scrollX
         clientY = e.pageY - scrollY
-        /**
-         * When the event fired: not the clock of the current task, which
-         * events dispatched together (tests) would share.
-         */
-        eventTime = MotionGlobalConfig.useManualTiming
-            ? time.now()
-            : performance.now()
     }
 
     const getPoint = (): Point => {
@@ -117,14 +108,16 @@ export const createPanSession = (
         const i = head * 3
         history[i] = x
         history[i + 1] = y
-        history[i + 2] = eventTime
+        // When it's applied (the frame's time), as in Motion 15
+        history[i + 2] = time.now()
         head = (head + 1) % historySize
         count < historySize && count++
     }
 
     /**
-     * From the newest point and the oldest within the velocity window, or
-     * the one just before the newest if none is that recent.
+     * From the newest point and the first one older than the velocity
+     * window (or the oldest), unless that one is stale (twice as old) and
+     * a newer one is there.
      */
     const getVelocity = (): Point => {
         const velocity = zero()
@@ -132,9 +125,10 @@ export const createPanSession = (
         let from = -1
         for (let n = 1; n < count; n++) {
             const i = ((head + historySize - 1 - n) % historySize) * 3
-            const isOld = history[last + 2] - history[i + 2] > velocityWindow
-            if (!isOld || from < 0) from = i
-            if (isOld) break
+            const age = history[last + 2] - history[i + 2]
+            if (age > velocityWindow * 2 && from >= 0) break
+            from = i
+            if (age > velocityWindow) break
         }
         if (from >= 0) {
             const seconds = (history[last + 2] - history[from + 2]) / 1000
@@ -159,8 +153,6 @@ export const createPanSession = (
     })
 
     const process = () => {
-        // A frame without a new event: the pointer held still until now
-        pending || (eventTime = time.now())
         pending = false
         const point = getPoint()
         record(point)
@@ -213,7 +205,6 @@ export const createPanSession = (
         } else if (target !== document) {
             return
         }
-        eventTime = time.now()
         schedule()
     }
 
