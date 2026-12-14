@@ -1,0 +1,15 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "paths": {
+            "motion": ["../../dist/types/index.d.ts"],
+            "motion/mini": ["../../dist/types/mini.d.ts"],
+            "motion/react": ["../../dist/types/react.d.ts"],
+            "motion/react-client": ["../../dist/types/react-client.d.ts"],
+            "motion/react-m": ["../../dist/types/react-m.d.ts"],
+            "motion/react-mini": ["../../dist/types/react-mini.d.ts"],
+            "motion/react-sync": ["../../dist/types/react-sync.d.ts"],
+            "motion/react-animate-view": ["../../dist/types/react-animate-view.d.ts"]
+        }
+    }
+}

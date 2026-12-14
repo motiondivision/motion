@@ -1,0 +1,27 @@
+{
+    "//": "Strict user code compiled against the public entry types (src). `yarn build` compiles it against dist/types too (tsconfig.dist.json).",
+    "compilerOptions": {
+        "strict": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "jsx": "react-jsx",
+        "target": "es2020",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "lib": ["dom", "dom.iterable", "es2022"],
+        "types": ["react", "node"],
+        "useDefineForClassFields": false,
+        "esModuleInterop": true,
+        "paths": {
+            "motion": ["../../src/index.ts"],
+            "motion/mini": ["../../src/mini.ts"],
+            "motion/react": ["../../src/react.ts"],
+            "motion/react-client": ["../../src/react-client.ts"],
+            "motion/react-m": ["../../src/react-m.ts"],
+            "motion/react-mini": ["../../src/react-mini.ts"],
+            "motion/react-sync": ["../../src/react-sync.ts"],
+            "motion/react-animate-view": ["../../src/react-animate-view.ts"]
+        }
+    },
+    "include": ["*.ts", "*.tsx"]
+}
