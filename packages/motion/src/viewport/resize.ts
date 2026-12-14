@@ -109,7 +109,8 @@ export function resize(
                 elementHandlers.delete(element)
                 observer?.unobserve(element)
                 if (!elementHandlers.size) {
-                    observer?.disconnect()
+                    // Test mocks may lack disconnect
+                    observer?.disconnect?.()
                     observer = undefined
                 }
             }

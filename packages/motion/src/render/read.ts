@@ -1,4 +1,5 @@
 import { sanitize } from "../value-types/utils"
+import { getDefaultUnit } from "./build/units"
 import { transformProps } from "./transform-props"
 
 const transformDefault = (key: string) => (key.startsWith("scale") ? 1 : 0)
@@ -56,13 +57,18 @@ export const readStyle = (element: Element, key: string): any => {
 
 /**
  * Reads the value of `key` from an SVG element: from its computed style if
- * it is a CSS property (or a transform), otherwise from its attribute
+ * it is a CSS property (or a transform; px of a unitless property as a
+ * number), otherwise from its attribute
  * (`attrX` reads `x`). Path drawing values read as 0.
  */
 export const readSVG = (element: SVGElement, key: string): any => {
     if (key.startsWith("path")) return 0
     if (transformProps.has(key) || key in element.style) {
-        return readStyle(element, key)
+        const value = readStyle(element, key)
+        // Unitless ones (strokeWidth) read as numbers, as from attributes
+        return getDefaultUnit(key) || !/px$/.test(value)
+            ? value
+            : parseFloat(value)
     }
     const name = /^attr[A-Z]/.test(key)
         ? key[4].toLowerCase() + key.slice(5)

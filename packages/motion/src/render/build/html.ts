@@ -46,7 +46,7 @@ export const buildHTMLStyles = (
     }
 
     if (hasOrigin) {
-        const { originX = "50%", originY = "50%", originZ = 0 } = latest
+        const { originX = "50%", originY = "50%", originZ = "0" } = latest
         style.transformOrigin = `${formatValue(
             "originX",
             originX

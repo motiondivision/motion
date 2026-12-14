@@ -1,3 +1,4 @@
+import { frame, frameData } from "../../frame"
 import { isAnimationControls } from "../render/visual-state"
 import { resolveVariant } from "./animate"
 import type { AnimatedElement } from "./animate"
@@ -122,12 +123,16 @@ export const ExitFeature = (ve: AnimatedElement) => {
                 return
             }
             isComplete = false
-            state.exitDone_ = () => {
+            const startedAt = frameData.timestamp
+            const done = () => {
                 if (ve.presenceContext?.isPresent === false) {
                     isComplete = true
                     ve.presenceContext.onExitComplete?.(featureId)
                 }
             }
+            // An exit is complete on a frame at the earliest, even an instant one.
+            state.exitDone_ = () =>
+                frameData.timestamp === startedAt ? frame.update(done) : done()
             state.setActive("exit", !present)
         },
         unmount: () => unregister?.(),

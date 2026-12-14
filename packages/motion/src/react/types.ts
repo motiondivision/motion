@@ -415,7 +415,8 @@ export interface CreateMotionComponent {
  * `motion` and `m`: a component for every tag (`motion.div`), and
  * `create` for other components.
  */
-export type MotionProxy = DOMMotionComponents & {
+export type MotionProxy = CreateMotionComponent &
+    DOMMotionComponents & {
     create: CreateMotionComponent
 }
 

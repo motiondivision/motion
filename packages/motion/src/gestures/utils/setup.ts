@@ -23,7 +23,8 @@ export const setupGesture = (
 }
 
 /**
- * Whether `child` is `parent` or inside it. window contains everything.
+ * Whether `child` is `parent` or inside it. window contains everything;
+ * nothing but window contains a target that isn't a node (window itself).
  */
 export const isInside = (parent: any, child: any) =>
-    !parent.contains || parent.contains(child)
+    !parent.contains || (!!child?.nodeType && parent.contains(child))

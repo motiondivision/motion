@@ -1,6 +1,7 @@
 import { animateMotionValue } from "../../animation/animate-motion-value"
 import { cancelFrame, frame } from "../../frame/index"
 import type { Box, VisualElement } from "../../render/VisualElement"
+import { warnOnce } from "../../utils/errors"
 import { mixNumber } from "../../utils/mix-number"
 import { noop } from "../../utils/noop"
 import { resize } from "../../viewport/resize"
@@ -192,6 +193,12 @@ export const createDragControls = (
         const target: any = getConstraintsElement()
         let box: DragBox | void = (target || c) as DragBox
         if (!box || typeof box === "function" || "current" in box) {
+            process.env.NODE_ENV !== "production" &&
+                warnOnce(
+                    !box || !("current" in box),
+                    "If `dragConstraints` is set as a React ref, that ref must be passed to another component's `ref` prop.",
+                    "drag-constraints-ref"
+                )
             return (constraints = false)
         }
         if (target) {
