@@ -1,7 +1,7 @@
-import { render } from "@testing-library/react"
+import { act, render } from "@testing-library/react"
 import { useEffect } from "react"
 import { renderToString } from "react-dom/server"
-import { AnimatePresence } from "motion/react"
+import { AnimatePresence, frame, motion } from "motion/react"
 import { vi } from "vitest"
 
 type Mode = "sync" | "wait" | "popLayout"
@@ -75,5 +75,42 @@ describe("AnimatePresence server rendering", () => {
             )
         ).toBe(false)
         error.mockRestore()
+    })
+})
+
+describe("AnimatePresence instant exits, as in Motion 15", () => {
+    const nextFrame = () =>
+        new Promise<void>((resolve) => frame.postRender(() => resolve()))
+
+    test("an instant exit finishes on the next frame, not before", async () => {
+        const onExitComplete = vi.fn()
+        const App = ({ show }: { show: boolean }) => (
+            <AnimatePresence onExitComplete={onExitComplete}>
+                {show && (
+                    <motion.div
+                        key="a"
+                        id="a"
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ type: false }}
+                    />
+                )}
+            </AnimatePresence>
+        )
+        const { container, rerender } = render(<App show />)
+        await act(async () => {
+            await nextFrame()
+        })
+        await act(async () => rerender(<App show={false} />))
+        expect(container.querySelector("#a")).not.toBe(null)
+        expect(onExitComplete).not.toHaveBeenCalled()
+        await act(async () => {
+            await nextFrame()
+        })
+        await act(async () => {
+            await nextFrame()
+        })
+        expect(container.querySelector("#a")).toBe(null)
+        expect(onExitComplete).toHaveBeenCalledTimes(1)
     })
 })
