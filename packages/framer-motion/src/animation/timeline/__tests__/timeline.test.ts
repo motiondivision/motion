@@ -375,6 +375,46 @@ describe("timeline", () => {
         expect(onPause).toHaveBeenCalledTimes(1)
     })
 
+    test.each([0.498, 0.502])(
+        "playTo() only fires markers up to its target from %f",
+        async (start) => {
+            const tl = timeline([[motionValue(0), 1, { duration: 1 }]], paused)
+            const hits: number[] = []
+            for (const time of [0.499, 0.5, 0.501]) {
+                tl.call(() => hits.push(time), time)
+            }
+
+            tl.seek(start)
+            tl.speed = 4
+            tl.playTo(0.5)
+            await nextFrame()
+            await nextFrame()
+
+            expect(hits).toEqual(start < 0.5 ? [0.499, 0.5] : [0.501, 0.5])
+            expect(tl.state).toBe("paused")
+            expect(tl.time).toBe(0.5)
+        }
+    )
+
+    test("playTo() respects an earlier pause and stops at its target on resume", async () => {
+        const tl = timeline([[motionValue(0), 1, { duration: 1 }]], paused)
+        const later = jest.fn()
+        tl.addPause(0.499)
+        tl.call(later, 0.501)
+        tl.seek(0.498)
+        tl.speed = 4
+        tl.playTo(0.5)
+        await nextFrame()
+        await nextFrame()
+        expect(tl.time).toBeCloseTo(0.499, 5)
+
+        tl.play()
+        await nextFrame()
+        await nextFrame()
+        expect(tl.time).toBe(0.5)
+        expect(later).not.toHaveBeenCalled()
+    })
+
     test("playTo() plays to a label and pauses", async () => {
         const v = motionValue(0)
         const tl = timeline(
