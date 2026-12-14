@@ -5,7 +5,7 @@ import {
     rootProjectionNode,
     type VisualElement,
 } from "motion-dom"
-import { invariant, warnOnce } from "motion-utils"
+import { warnOnce } from "motion-utils"
 import * as React from "react"
 import {
     forwardRef,
@@ -324,14 +324,20 @@ function useStrictMode(
          * on every render of every item, so warn once and point to the
          * `Reorder` that renders `m`.
          */
-        configAndProps.ignoreStrict
-            ? warnOnce(
-                  false,
-                  strictMessage +
-                      '. For Reorder, import it from "motion/react-m"',
-                  "lazy-strict-mode"
-              )
-            : invariant(false, strictMessage, "lazy-strict-mode")
+        if (configAndProps.ignoreStrict) {
+            warnOnce(
+                false,
+                strictMessage + '. For Reorder, import it from "motion/react-m"',
+                "lazy-strict-mode"
+            )
+        } else {
+            // This check is already dev-only. Vite replaces NODE_ENV but
+            // doesn't provide the process global that invariant checks.
+            throw new Error(
+                strictMessage +
+                    ". See https://motion.dev/troubleshooting/lazy-strict-mode"
+            )
+        }
     }
 }
 
