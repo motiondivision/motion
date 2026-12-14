@@ -47,3 +47,6 @@ export const domMax = {
 
 /** The pinch gesture (with the renderer, for `m` components). */
 export const pinchFeatures = { renderer, pinch }
+
+/** The renderer with animations and exit animations only. */
+export const domMin = { renderer, animation, exit }

@@ -4,6 +4,7 @@
 export { MotionConfigContext } from "./context/MotionConfigContext"
 export { PresenceContext } from "./context/PresenceContext"
 export { LayoutGroupContext } from "./context/LayoutGroupContext"
+export { MotionContext } from "./context/MotionContext"
 export { MotionConfig } from "./components/MotionConfig"
 export { LazyMotion } from "./components/LazyMotion"
 export { LayoutGroup } from "./components/LayoutGroup"
@@ -54,6 +55,7 @@ export {
     domDrag,
     domLayout,
     domMax,
+    domMin,
     pinchFeatures,
 } from "./features/bundles"
 export {

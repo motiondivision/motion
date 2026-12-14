@@ -1,5 +1,6 @@
 import type { FeatureBundle } from "../features/definitions"
 import type { OnDemandFeatures } from "../features/registry"
+import { warnOnce } from "../../utils/errors"
 import { createMotionComponent, MotionComponentOptions } from "./component"
 
 /**
@@ -24,17 +25,27 @@ export const createFactory = (
 
 /**
  * An object of motion components made by `factory`: any string key gives
- * the component for that tag, `create` is the factory itself.
+ * the component for that tag, `create` is the factory itself. Calling it,
+ * `motion(Component)`, is the deprecated form of `create`.
  */
 export const createMotionProxy = (
     factory: (Component: any, options?: MotionComponentOptions) => any
 ): any =>
     new Proxy(
-        { create: factory },
+        (Component: any, options?: MotionComponentOptions) => {
+            process.env.NODE_ENV !== "production" &&
+                warnOnce(
+                    false,
+                    "motion() is deprecated. Use motion.create() instead."
+                )
+            return factory(Component, options)
+        },
         {
-            get: (target: any, key) =>
+            get: (_, key) =>
                 typeof key === "string"
-                    ? target[key] || factory(key)
+                    ? key === "create"
+                        ? factory
+                        : factory(key)
                     : undefined,
         }
     )
