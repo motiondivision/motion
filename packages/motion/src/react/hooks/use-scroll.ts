@@ -14,7 +14,7 @@ import {
     parseIntersection,
 } from "../../scroll/offsets"
 import type { ScrollOffset } from "../../scroll/types"
-import { warning } from "../../utils/errors"
+import { warning, warnOnce } from "../../utils/errors"
 import { noop } from "../../utils/noop"
 import { motionValue, type MotionValue } from "../../value/index"
 import { useConstant } from "../utils/use-constant"
@@ -206,16 +206,34 @@ export const useScroll = ({
                 (container && !containerElement) ||
                 (target && !targetElement)
             ) {
-                if (process.env.NODE_ENV !== "production") {
-                    warning(
-                        attempts !== 1,
-                        "useScroll's container or target ref isn't attached to an element",
-                        "use-scroll-ref"
-                    )
+                if (process.env.NODE_ENV !== "production" && attempts === 1) {
+                    for (const [ref, element, name] of [
+                        [container, containerElement, "Container"],
+                        [target, targetElement, "Target"],
+                    ] as const) {
+                        warning(
+                            !ref || !!element,
+                            name + " ref is defined but not hydrated",
+                            "use-scroll-ref"
+                        )
+                    }
                 }
                 attempts++
                 frame.read(start)
                 return
+            }
+            if (
+                process.env.NODE_ENV !== "production" &&
+                targetElement &&
+                containerElement &&
+                containerElement !== targetElement &&
+                // The document scrolls fine with a static position
+                !/^(HTML|BODY)$/.test(containerElement.tagName)
+            ) {
+                warnOnce(
+                    getComputedStyle(containerElement).position !== "static",
+                    "Please ensure that the container has a non-static position, like 'relative', 'fixed', or 'absolute' to ensure scroll offset is calculated correctly."
+                )
             }
             stop = scrollInfo(
                 ({ x, y }) => {
