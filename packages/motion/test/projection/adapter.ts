@@ -243,6 +243,15 @@ export class HTMLProjectionNode {
          */
         live.add(node)
         live.forEach(findParent)
+        /**
+         * It joins its `layoutId`'s stack as it mounts, as Motion 15's
+         * nodes do: it animates from the lead it replaces even if that
+         * one is removed before the update.
+         */
+        if (node.layoutId_) {
+            joinStack(node)
+            node.promoted_ = true
+        }
         current()
         added.push(node)
     }
