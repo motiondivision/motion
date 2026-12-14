@@ -2,7 +2,8 @@
  * Test-only: the projection node API of Motion 15 (`framer-motion/projection`:
  * HTMLProjectionNode, HTMLVisualElement, nodeGroup...) on top of this
  * package's layout core, so Motion 15's projection test pages
- * (dev/html/public/projection) and unit tests run against it. It is not part
+ * (dev/html/public/projection) run against it (its unit tests run through
+ * ./unit.ts). It is not part
  * of the package: nothing in src imports it and it is not in "exports".
  *
  * A node's update runs through the one layout commit path (layout/commit):
