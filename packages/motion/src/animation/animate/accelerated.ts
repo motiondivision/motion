@@ -189,8 +189,16 @@ export const startAccelerated = (options: ValueAnimationOptions) => {
         const comp = getCompositor(instance)
         return comp && new Track(options, comp, isSync || options.path)
     }
+    /**
+     * Opacity in a call that animates a transform plays in the same WAAPI
+     * animation, while the transforms can run on the compositor.
+     */
     const comp =
-        options.composes && !isSync && !isSVG && getCompositor(instance)
+        options.composes &&
+        !isSync &&
+        !isSVG &&
+        !props.transformTemplate &&
+        getCompositor(instance)
     if (comp) return new Track(options, comp)
 
     if (
