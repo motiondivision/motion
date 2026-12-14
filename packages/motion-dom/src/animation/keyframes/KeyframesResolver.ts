@@ -61,7 +61,9 @@ function measureAllKeyframes() {
         })
 
         // Read
-        resolversToMeasure.forEach((resolver) => resolver.measureInitialState_())
+        resolversToMeasure.forEach((resolver) =>
+            resolver.measureInitialState_()
+        )
 
         // Write
         elementsToMeasure.forEach((element: WithRender) => {
