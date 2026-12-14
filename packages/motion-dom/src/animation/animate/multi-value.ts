@@ -355,7 +355,7 @@ function resolve(
             element as any
         )
         track.resolver_ = resolver
-        resolver.scheduleResolve()
+        resolver.scheduleResolve_()
     } else {
         onResolved(resolveNow(options.keyframes, value))
     }

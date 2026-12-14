@@ -45,20 +45,20 @@ export class DOMKeyframesResolver<
      * Keyframes that don't need reading from the DOM, or measuring,
      * resolve straight away rather than in the frame loop's batched read.
      */
-    scheduleResolve() {
+    scheduleResolve_() {
         if (this.canReadNow_()) {
-            this.readKeyframes()
-            if (!this.needsMeasurement) return this.complete()
+            this.readKeyframes_()
+            if (!this.needsMeasurement_) return this.complete()
         }
 
-        super.scheduleResolve()
+        super.scheduleResolve_()
     }
 
     private canReadNow_() {
         const {
             unresolvedKeyframes_: unresolvedKeyframes,
             element,
-            motionValue,
+            motionValue_: motionValue,
         } = this
         const origin = unresolvedKeyframes[0] ?? motionValue?.get()
 
@@ -73,7 +73,7 @@ export class DOMKeyframesResolver<
         return true
     }
 
-    readKeyframes() {
+    readKeyframes_() {
         const {
             unresolvedKeyframes_: unresolvedKeyframes,
             element,
@@ -82,7 +82,7 @@ export class DOMKeyframesResolver<
 
         if (!element?.current) return
 
-        super.readKeyframes()
+        super.readKeyframes_()
 
         /**
          * If any keyframe is a CSS variable, we need to find its value by sampling the element
@@ -101,7 +101,7 @@ export class DOMKeyframesResolver<
                     }
 
                     if (i === unresolvedKeyframes.length - 1) {
-                        this.finalKeyframe = keyframe as T
+                        this.finalKeyframe_ = keyframe as T
                     }
                 }
             }
@@ -112,7 +112,7 @@ export class DOMKeyframesResolver<
          * This could be seen as inefficient but it's a trade-off to avoid measurements in more situations, which
          * have a far bigger performance impact.
          */
-        this.resolveNoneKeyframes()
+        this.resolveNoneKeyframes_()
 
         /**
          * Check to see if unit type has changed. If so schedule jobs that will
@@ -140,7 +140,7 @@ export class DOMKeyframesResolver<
         const targetHasVar = containsCSSVariable(target)
 
         if (originHasVar !== targetHasVar && positionalValues[name]) {
-            this.needsMeasurement = true
+            this.needsMeasurement_ = true
             return
         }
 
@@ -164,11 +164,11 @@ export class DOMKeyframesResolver<
             /**
              * Else, the only way to resolve this is by measuring the element.
              */
-            this.needsMeasurement = true
+            this.needsMeasurement_ = true
         }
     }
 
-    resolveNoneKeyframes() {
+    resolveNoneKeyframes_() {
         const { unresolvedKeyframes_: unresolvedKeyframes, name } = this
 
         const noneKeyframeIndexes: number[] = []
@@ -198,7 +198,7 @@ export class DOMKeyframesResolver<
         )
     }
 
-    measureInitialState() {
+    measureInitialState_() {
         const {
             element,
             unresolvedKeyframes_: unresolvedKeyframes,
@@ -207,7 +207,7 @@ export class DOMKeyframesResolver<
 
         if (!element?.current) return
 
-        if (name === "height") this.suspendedScrollY = window.pageYOffset
+        if (name === "height") this.suspendedScrollY_ = window.pageYOffset
 
         this.measuredOrigin_ = this.measure_()
 
@@ -218,26 +218,26 @@ export class DOMKeyframesResolver<
             unresolvedKeyframes[unresolvedKeyframes.length - 1]
 
         if (measureKeyframe !== undefined) {
-            this.motionValue?.jump(measureKeyframe as T, false)
+            this.motionValue_?.jump(measureKeyframe as T, false)
         }
     }
 
-    measureEndState() {
+    measureEndState_() {
         const { element, unresolvedKeyframes_: unresolvedKeyframes } = this
 
         if (!element?.current) return
 
-        this.motionValue?.jump(this.measuredOrigin_ as T, false)
+        this.motionValue_?.jump(this.measuredOrigin_ as T, false)
 
         const finalKeyframeIndex = unresolvedKeyframes.length - 1
         const finalKeyframe = unresolvedKeyframes[finalKeyframeIndex]
 
         unresolvedKeyframes[finalKeyframeIndex] = this.measure_() as any
 
-        if (finalKeyframe !== null && this.finalKeyframe === undefined) {
-            this.finalKeyframe = finalKeyframe as T
+        if (finalKeyframe !== null && this.finalKeyframe_ === undefined) {
+            this.finalKeyframe_ = finalKeyframe as T
         }
 
-        this.resolveNoneKeyframes()
+        this.resolveNoneKeyframes_()
     }
 }
