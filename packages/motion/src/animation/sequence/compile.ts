@@ -7,7 +7,7 @@ import { resolveElements } from "../../utils/resolve-elements"
 import { isMotionValue, motionValue, type MotionValue } from "../../value/index"
 import { getOwner } from "../animate/subject"
 import { getValueTransition, inferTransitionType } from "../transition"
-import type { At } from "../types"
+import type { SequenceTime as At } from "../types"
 
 /**
  * One item of a timeline: a segment (its array is its handle), a label, a

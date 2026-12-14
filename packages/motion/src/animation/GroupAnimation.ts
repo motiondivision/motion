@@ -28,23 +28,23 @@ export class GroupAnimation<_T = any> implements AnimationPlaybackControls {
     }
 
     get_(key: string) {
-        return this.animations[0]?.[key]
+        return (this.animations[0] as any)?.[key]
     }
 
     set_(key: string, value: any) {
-        for (const animation of this.animations) animation[key] = value
+        for (const animation of this.animations) (animation as any)[key] = value
     }
 
     max_(key: string) {
         let max = 0
         for (const animation of this.animations) {
-            max = Math.max(max, animation[key] || 0)
+            max = Math.max(max, (animation as any)[key] || 0)
         }
         return max
     }
 
     run_(method: string) {
-        for (const animation of this.animations) animation[method]()
+        for (const animation of this.animations) (animation as any)[method]()
     }
 
     get time(): number {

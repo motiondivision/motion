@@ -1,4 +1,7 @@
-import type { AnimationPlaybackControls } from "../animation/types"
+import type {
+    AnimationPlaybackControls,
+    MotionValueAnimation,
+} from "../animation/types"
 import { time } from "../frame/time"
 import { SubscriptionManager } from "../utils/subscription-manager"
 
@@ -66,7 +69,7 @@ export class MotionValue<V = any> {
     owner?: MotionValueOwner
 
     /** The animation started with `start()`, while it runs. */
-    animation?: AnimationPlaybackControls
+    animation?: MotionValueAnimation
 
     /**
      * Whether velocity can be measured: `null` until the value holds

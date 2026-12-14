@@ -3,6 +3,7 @@ import { invariant } from "../../utils/errors"
 import { resolveElements } from "../../utils/resolve-elements"
 import { isMotionValue, motionValue } from "../../value/index"
 import type { Effect } from "../../effects/create"
+import type { Animate } from "../types"
 import { animateSequence, Timeline } from "./sequence"
 import { effects, getOwner } from "./subject"
 import { animateTarget } from "./target"
@@ -93,7 +94,9 @@ const animateAny = (subject: any, keyframes?: any, options: any = {}) => {
  * frame loop. `animate.addEffect(effect)` adds a renderer for other kinds
  * of subject (it's tried first).
  */
-export const animate: any = /* @__PURE__ */ Object.assign(animateAny, {
+export const animate: Animate & {
+    addEffect: (effect: Effect<any>) => void
+} = /* @__PURE__ */ Object.assign(animateAny, {
     addEffect: (effect: Effect<any>) => {
         effects.unshift(effect)
     },

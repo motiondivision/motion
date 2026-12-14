@@ -3,17 +3,17 @@ import { motionValue } from "../../value/index"
 import { accelerator } from "../accelerate"
 import { animateMotionValue } from "../animate-motion-value"
 import { getValueTransition } from "../transition"
-import type { Target, TargetAndTransition, Transition } from "../types"
+import type { ResolvedValues, TargetAndTransition, Transition } from "../types"
 import { startAccelerated } from "./accelerated"
 import { AnimateGroup } from "./group"
 
 export interface AnimateTargetOptions {
     /** Overrides the target's own `transition`. */
-    transition?: Transition
+    transition?: Transition | { [key: string]: any }
     /** Seconds, added to every value whose transition sets no delay. */
     delay?: number
     /** Overrides the target's own `transitionEnd`. */
-    transitionEnd?: Target
+    transitionEnd?: ResolvedValues
 }
 
 const last = (v: any) => (Array.isArray(v) ? v[v.length - 1] : v)
@@ -31,7 +31,7 @@ const last = (v: any) => (Array.isArray(v) ? v[v.length - 1] : v)
  */
 export const animateTarget = (
     owner: any,
-    target: TargetAndTransition,
+    target: TargetAndTransition & { [key: string]: any },
     options: AnimateTargetOptions = {},
     group?: AnimateGroup
 ): AnimateGroup => {

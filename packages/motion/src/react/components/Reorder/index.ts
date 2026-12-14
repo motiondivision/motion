@@ -118,7 +118,7 @@ export const createReorder = (factory: any): ReorderComponents => {
                     'You have rendered a `motion` component within a `LazyMotion` component. This will break tree shaking. For Reorder, import it from "motion/react-m"',
                     "lazy-strict-mode"
                 )
-            return m[as]
+            return (m as any)[as]
         }
         return factory[as]
     }

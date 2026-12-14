@@ -7,9 +7,9 @@ import type { AnyResolvedKeyframe, Transition, ValueTransition } from "./types"
  * the transition itself.
  */
 export const getValueTransition = (
-    transition: Transition | undefined,
+    transition: any,
     key: string
-): ValueTransition | undefined => {
+): any => {
     const valueTransition =
         transition?.[key] ?? transition?.default ?? transition
     if (valueTransition !== transition && valueTransition?.inherit) {
@@ -64,7 +64,7 @@ const springKeys = ["stiffness", "damping", "mass", "bounce", "visualDuration"]
  */
 export const inferTransitionType = (transition: ValueTransition) =>
     transition.type ??
-    (springKeys.some((key) => transition[key] !== undefined)
+    (springKeys.some((key) => (transition as any)[key] !== undefined)
         ? "spring"
         : undefined)
 

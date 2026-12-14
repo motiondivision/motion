@@ -28,7 +28,7 @@ export const applyGeneratorOptions = ({
         options.ease = generateLinearEasing(
             (p: number) => generator.next(duration * p).value / 100,
             duration
-        )
+        ) as any
     } else {
         options.duration ??= 300
         options.ease ??= "easeOut"

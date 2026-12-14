@@ -1,4 +1,5 @@
-import type { Transition } from "../animation/types"
+/** A transition, `animate()` options or view options (any of their keys). */
+type Transition = { [key: string]: any }
 import { mapEasingToNativeEasing } from "../easing/native"
 import { applyGeneratorOptions } from "../generators/apply"
 

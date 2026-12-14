@@ -9,7 +9,11 @@ import { AnimateGroup } from "../animate/group"
 import { renew } from "../controls/finished"
 import type { JSAnimation } from "../JSAnimation"
 import { flushKeyframeResolvers, requestKeyframes } from "../keyframes/resolver"
-import type { AnimationSequence, At, SequenceOptions } from "../types"
+import type {
+    AnimationSequence,
+    SequenceTime as At,
+    TimelineOptions as SequenceOptions,
+} from "../types"
 import {
     compile,
     max,
@@ -452,7 +456,7 @@ export class Timeline extends AnimateGroup {
         return this.edit_(() => this.items_!.push({ item_: item, at_: at }))
     }
 
-    call(callback: (direction: number) => void, at?: At) {
+    call(callback: (direction: 1 | -1) => void, at?: At) {
         return this.edit_(() => this.items_!.push({ item_: callback, at_: at }))
     }
 

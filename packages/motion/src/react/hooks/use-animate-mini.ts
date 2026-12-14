@@ -4,7 +4,7 @@ import type { AnimationPlaybackControlsWithThen } from "../../animation/types"
 import { useConstant } from "../utils/use-constant"
 
 export interface MiniAnimationScope<T = any> {
-    current: T | null
+    readonly current: T
     animations: AnimationPlaybackControlsWithThen[]
 }
 
@@ -17,7 +17,7 @@ export const useAnimateMini = <T extends Element = any>(): [
     typeof animateMini
 ] => {
     const scope = useConstant<MiniAnimationScope<T>>(() => ({
-        current: null,
+        current: null as any,
         animations: [],
     }))
 

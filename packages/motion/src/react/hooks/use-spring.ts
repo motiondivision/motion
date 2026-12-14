@@ -12,6 +12,17 @@ import { useIsomorphicLayoutEffect } from "../utils/use-isomorphic-effect"
 
 type Source<V> = V | MotionValue<V>
 
+/**
+ * Number and string sources give a `MotionValue<number>` or
+ * `MotionValue<string>` (not one of a literal type).
+ */
+export interface UseFollow<Options> {
+    (source: MotionValue<string>, options?: Options): MotionValue<string>
+    (source: string, options?: Options): MotionValue<string>
+    (source: MotionValue<number>, options?: Options): MotionValue<number>
+    (source: number, options?: Options): MotionValue<number>
+}
+
 const createUseFollow =
     (attach: typeof attachSpring) =>
     <V extends string | number>(
@@ -55,17 +66,15 @@ const createUseFollow =
  * motion value) to that value whenever it changes. Each new target
  * continues from the current position and velocity.
  */
-export const useSpring: <V extends string | number>(
-    source: Source<V>,
-    options?: SpringOptions & { skipInitialAnimation?: boolean }
-) => MotionValue<V> = /* @__PURE__ */ createUseFollow(attachSpring)
+export const useSpring: UseFollow<
+    SpringOptions & { skipInitialAnimation?: boolean }
+> = /* @__PURE__ */ createUseFollow(attachSpring)
 
 /**
  * A motion value that animates to every value it's set to, or to `source`
  * whenever it changes, with the transition in `options` (default: a
  * spring).
  */
-export const useFollowValue: <V extends string | number>(
-    source: Source<V>,
-    options?: ValueTransition & { skipInitialAnimation?: boolean }
-) => MotionValue<V> = /* @__PURE__ */ createUseFollow(attachFollow)
+export const useFollowValue: UseFollow<
+    ValueTransition & { skipInitialAnimation?: boolean }
+> = /* @__PURE__ */ createUseFollow(attachFollow)

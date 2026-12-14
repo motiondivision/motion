@@ -6,7 +6,7 @@ import type {
     AnimationSequence,
     Easing,
     SequenceOptions,
-    ValueTransition,
+    ValueAnimationWithDynamicDelay,
 } from "../types"
 import type { NativeAnimationOptions } from "../waapi/native"
 import { resolveMiniKeyframes, startMiniAnimations } from "./start"
@@ -49,7 +49,8 @@ export const animateSequence = (
             labels[segment] = currentTime
             continue
         }
-        const [target, keyframes, { at, ...transition } = {} as any] = segment
+        const [target, keyframes, { at, ...transition } = {} as any] =
+            segment as any[]
         const start =
             at === undefined
                 ? currentTime
@@ -85,7 +86,7 @@ export const animateSequence = (
                     track &&
                         (() => track!.keyframes[track!.keyframes.length - 1])
                 )
-                const valueTransition: ValueTransition = {
+                const valueTransition: ValueAnimationWithDynamicDelay = {
                     ...defaultTransition,
                     ...getValueTransition(transition, name),
                 }
@@ -93,7 +94,7 @@ export const animateSequence = (
                 let { duration = 0.3, ease = "easeOut" } = valueTransition
                 if (typeof type === "function") {
                     const generated = applyGeneratorOptions({
-                        ...valueTransition,
+                        ...(valueTransition as any),
                         duration: duration * 1000,
                     })
                     duration = generated.duration! / 1000

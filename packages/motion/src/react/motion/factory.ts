@@ -1,5 +1,6 @@
 import type { FeatureBundle } from "../features/definitions"
 import type { OnDemandFeatures } from "../features/registry"
+import type { CreateMotionComponent, MotionProxy } from "../types"
 import { createMotionComponent, MotionComponentOptions } from "./component"
 
 /**
@@ -10,7 +11,7 @@ import { createMotionComponent, MotionComponentOptions } from "./component"
 export const createFactory = (
     features?: FeatureBundle,
     onDemand?: OnDemandFeatures
-) => {
+): CreateMotionComponent => {
     const cache = new Map<string, any>()
     return (Component: any, options?: MotionComponentOptions) => {
         const create = () =>
@@ -27,8 +28,8 @@ export const createFactory = (
  * the component for that tag, `create` is the factory itself.
  */
 export const createMotionProxy = (
-    factory: (Component: any, options?: MotionComponentOptions) => any
-): any =>
+    factory: CreateMotionComponent
+): MotionProxy =>
     new Proxy(
         { create: factory },
         {

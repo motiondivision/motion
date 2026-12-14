@@ -7,7 +7,7 @@ import { getValueTransition } from "../transition"
 import type {
     AnimationOptions,
     DOMKeyframesDefinition,
-    ValueTransition,
+    ValueAnimationWithDynamicDelay,
 } from "../types"
 import type { NativeAnimationOptions } from "../waapi/native"
 import { resolveMiniKeyframes, type Scope, startMiniAnimations } from "./start"
@@ -38,7 +38,7 @@ export const animateMini = (
     for (let i = 0; i < total; i++) {
         const element = elements[i]
         for (const name in keyframes) {
-            const transition: ValueTransition =
+            const transition: ValueAnimationWithDynamicDelay =
                 getValueTransition(options, name) || {}
             const { duration, delay = 0 } = transition
             if (process.env.NODE_ENV !== "production") {
@@ -52,7 +52,11 @@ export const animateMini = (
                 ...transition,
                 element,
                 name,
-                keyframes: resolveMiniKeyframes(element, name, keyframes[name]),
+                keyframes: resolveMiniKeyframes(
+                    element,
+                    name,
+                    keyframes[name as keyof DOMKeyframesDefinition]
+                ),
                 duration: duration && duration * 1000,
                 delay:
                     (typeof delay === "function" ? delay(i, total) : delay) *

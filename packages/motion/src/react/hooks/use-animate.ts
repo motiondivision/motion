@@ -8,7 +8,7 @@ import { useConstant } from "../utils/use-constant"
 import { prefersReducedMotion } from "./use-reduced-motion"
 
 export interface AnimationScope<T = any> {
-    current: T | null
+    readonly current: T
     /** The animations started through the scope that haven't finished. */
     animations: AnimationPlaybackControlsWithThen[]
 }
@@ -24,7 +24,10 @@ export const useAnimate = <T extends Element = any>(): [
 ] => {
     const config = useContext(MotionConfigContext)
     const state = useConstant(() => {
-        const scope: AnimationScope<T> = { current: null, animations: [] }
+        const scope: AnimationScope<T> = {
+            current: null as any,
+            animations: [],
+        }
         const stops = new Set<VoidFunction>()
 
         const scopedAnimate = (

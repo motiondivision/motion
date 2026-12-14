@@ -1,6 +1,10 @@
 import { resolveMiniKeyframes } from "../animation/mini/start"
 import { getValueTransition } from "../animation/transition"
-import type { DOMKeyframesDefinition, Transition } from "../animation/types"
+import type {
+    AnimationOptions,
+    DOMKeyframesDefinition,
+    Transition,
+} from "../animation/types"
 import { readStyle } from "../animation/waapi/style"
 import { addToScope } from "../scope/current"
 import { warnOnce } from "../utils/errors"
@@ -19,7 +23,7 @@ import { getViewAnimationLayerInfo } from "./utils"
 
 export type { ViewAnimationControls }
 
-export interface AnimateViewOptions extends Transition {
+export type AnimateViewOptions = AnimationOptions & {
     /** `"wait"` (default) queues behind a running view animation. */
     interrupt?: "wait" | "immediate"
 }
