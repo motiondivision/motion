@@ -93,8 +93,6 @@ export class PanSession {
      */
     private distanceThreshold: number
 
-    private contextWindow: PanSessionOptions["contextWindow"]
-
     /**
      * Scroll positions of scrollable ancestors and window.
      */
@@ -105,6 +103,7 @@ export class PanSession {
      * primary at once, so another pointer's moves and release are ignored.
      */
     private pointerId?: number
+    private preventSelection?: boolean
 
     /**
      * Events without a pointerId (e.g. a MouseEvent passed to
@@ -140,7 +139,7 @@ export class PanSession {
         this.handlers = handlers
         this.transformPagePoint = transformPagePoint
         this.distanceThreshold = immediate ? 0 : distanceThreshold
-        this.contextWindow = contextWindow || window
+        const target = contextWindow || window
 
         const info = extractEventInfo(event)
         const initialInfo = transformPoint(info, this.transformPagePoint)
@@ -158,35 +157,38 @@ export class PanSession {
         onSessionStart &&
             onSessionStart(event, getPanInfo(initialInfo, this.history))
 
+        if (element) {
+            this.startScrollTracking(element)
+            // The window is always tracked. A second entry means the
+            // dragged element is inside a scrollable container.
+            this.preventSelection =
+                event.pointerType === "mouse" && this.scrollPositions.size > 1
+        }
+
         // Listen in the capture phase so a descendant calling
         // stopPropagation() (e.g. in its own pointerup handler) can't
         // prevent the gesture from ending. See #2794.
-        const eventOptions = { passive: true, capture: true }
+        const eventOptions = { passive: !this.preventSelection, capture: true }
         this.removeListeners = pipe(
             addPointerEvent(
-                this.contextWindow,
+                target,
                 "pointermove",
                 this.handlePointerMove,
                 eventOptions
             ),
             addPointerEvent(
-                this.contextWindow,
+                target,
                 "pointerup",
                 this.handlePointerUp,
                 eventOptions
             ),
             addPointerEvent(
-                this.contextWindow,
+                target,
                 "pointercancel",
                 this.handlePointerUp,
                 eventOptions
             )
         )
-
-        // Start scroll tracking if element provided
-        if (element) {
-            this.startScrollTracking(element)
-        }
 
         if (immediate) {
             this.handlePointerMove(event, info)
@@ -308,6 +310,13 @@ export class PanSession {
 
     handlePointerMove = (event: PointerEvent, info: EventInfo) => {
         if (this.isOtherPointer(event)) return
+
+        // WebKit can scroll a selection into the dragged item's growing
+        // overflow. Cancel the move before it starts, leaving focus on
+        // pointerdown and touch scrolling alone.
+        if (this.preventSelection && event.type === "pointermove") {
+            event.preventDefault()
+        }
 
         /**
          * This event's pageX/pageY already include any window scroll that

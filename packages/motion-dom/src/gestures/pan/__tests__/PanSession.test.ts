@@ -245,7 +245,10 @@ describe("PanSession with a second pointer", () => {
         pointerId: number,
         pageX: number
     ) => {
-        const event = new Event(type, { bubbles: true }) as PointerEvent
+        const event = new Event(type, {
+            bubbles: true,
+            cancelable: true,
+        }) as PointerEvent
         Object.assign(event, {
             isPrimary: true,
             button: 0,
@@ -257,6 +260,42 @@ describe("PanSession with a second pointer", () => {
         window.dispatchEvent(event)
         return event
     }
+
+    test("only prevents selection for mouse drags inside a scroller", () => {
+        const scroller = document.createElement("div")
+        scroller.style.overflowY = "auto"
+        const element = scroller.appendChild(document.createElement("div"))
+        const down = send("pointerdown", "mouse", 1, 100)
+        const drag = new PanSession(down, {}, { element, immediate: true })
+        expect(down.defaultPrevented).toBe(false)
+        expect(send("pointermove", "mouse", 2, 105).defaultPrevented).toBe(
+            false
+        )
+        expect(send("pointermove", "mouse", 1, 105).defaultPrevented).toBe(true)
+        drag.end()
+
+        const touch = new PanSession(
+            send("pointerdown", "touch", 2, 100),
+            {},
+            { element }
+        )
+        expect(send("pointermove", "touch", 2, 105).defaultPrevented).toBe(
+            false
+        )
+        touch.end()
+
+        const outside = new PanSession(down, {}, { element: scroller })
+        expect(send("pointermove", "mouse", 1, 105).defaultPrevented).toBe(
+            false
+        )
+        outside.end()
+
+        const pan = new PanSession(down, {})
+        expect(send("pointermove", "mouse", 1, 105).defaultPrevented).toBe(
+            false
+        )
+        pan.end()
+    })
 
     test("only ends on the release of the pointer that started it", async () => {
         const down = new Event("pointerdown") as PointerEvent
