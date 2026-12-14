@@ -23,7 +23,7 @@ export class DOMKeyframesResolver<
     name: string
     element?: WithRender
 
-    private measuredOrigin?: AnyResolvedKeyframe
+    private measuredOrigin_?: AnyResolvedKeyframe
 
     /**
      * Passes isAsync to the base constructor rather than setting it as a
@@ -46,7 +46,7 @@ export class DOMKeyframesResolver<
      * resolve straight away rather than in the frame loop's batched read.
      */
     scheduleResolve() {
-        if (this.canReadNow()) {
+        if (this.canReadNow_()) {
             this.readKeyframes()
             if (!this.needsMeasurement) return this.complete()
         }
@@ -54,8 +54,8 @@ export class DOMKeyframesResolver<
         super.scheduleResolve()
     }
 
-    private canReadNow() {
-        const { unresolvedKeyframes, element, motionValue } = this
+    private canReadNow_() {
+        const { unresolvedKeyframes_: unresolvedKeyframes, element, motionValue } = this
         const origin = unresolvedKeyframes[0] ?? motionValue?.get()
 
         if (!element?.current || origin === undefined) return false
@@ -70,7 +70,7 @@ export class DOMKeyframesResolver<
     }
 
     readKeyframes() {
-        const { unresolvedKeyframes, element, name } = this
+        const { unresolvedKeyframes_: unresolvedKeyframes, element, name } = this
 
         if (!element?.current) return
 
@@ -161,7 +161,7 @@ export class DOMKeyframesResolver<
     }
 
     resolveNoneKeyframes() {
-        const { unresolvedKeyframes, name } = this
+        const { unresolvedKeyframes_: unresolvedKeyframes, name } = this
 
         const noneKeyframeIndexes: number[] = []
         for (let i = 0; i < unresolvedKeyframes.length; i++) {
@@ -182,7 +182,7 @@ export class DOMKeyframesResolver<
         }
     }
 
-    private measure() {
+    private measure_() {
         const { element, name } = this
         return positionalValues[name](
             window.getComputedStyle(element!.current!),
@@ -191,15 +191,15 @@ export class DOMKeyframesResolver<
     }
 
     measureInitialState() {
-        const { element, unresolvedKeyframes, name } = this
+        const { element, unresolvedKeyframes_: unresolvedKeyframes, name } = this
 
         if (!element?.current) return
 
         if (name === "height") this.suspendedScrollY = window.pageYOffset
 
-        this.measuredOrigin = this.measure()
+        this.measuredOrigin_ = this.measure_()
 
-        unresolvedKeyframes[0] = this.measuredOrigin
+        unresolvedKeyframes[0] = this.measuredOrigin_
 
         // Set final key frame to measure after next render
         const measureKeyframe =
@@ -211,16 +211,16 @@ export class DOMKeyframesResolver<
     }
 
     measureEndState() {
-        const { element, unresolvedKeyframes } = this
+        const { element, unresolvedKeyframes_: unresolvedKeyframes } = this
 
         if (!element?.current) return
 
-        this.motionValue?.jump(this.measuredOrigin as T, false)
+        this.motionValue?.jump(this.measuredOrigin_ as T, false)
 
         const finalKeyframeIndex = unresolvedKeyframes.length - 1
         const finalKeyframe = unresolvedKeyframes[finalKeyframeIndex]
 
-        unresolvedKeyframes[finalKeyframeIndex] = this.measure() as any
+        unresolvedKeyframes[finalKeyframeIndex] = this.measure_() as any
 
         if (finalKeyframe !== null && this.finalKeyframe === undefined) {
             this.finalKeyframe = finalKeyframe as T

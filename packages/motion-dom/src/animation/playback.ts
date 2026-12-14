@@ -29,7 +29,7 @@ function revive(anim: MultiValueAnimation) {
         if (track.isDone_) {
             track.isDone_ = false
             anim.numDone_--
-            track.updateFinished()
+            track.updateFinished_()
         }
     }
 }
@@ -41,7 +41,7 @@ function setTime(anim: MultiValueAnimation, ms: number, isSeek?: boolean) {
      * Seeking out of "finished" leaves the animation paused, so play()
      * won't renew finished. Renew it here.
      */
-    if (anim.state === "finished") anim.updateFinished()
+    if (anim.state === "finished") anim.updateFinished_()
 
     anim.currentTime_ = ms
     const { driver_: driver, playbackSpeed_: playbackSpeed } = anim

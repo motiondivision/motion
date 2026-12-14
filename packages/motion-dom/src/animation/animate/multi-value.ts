@@ -39,24 +39,24 @@ export interface ValuePlan {
     /**
      * The value transition this plan was made from.
      */
-    transition: any
+    transition_: any
     /**
      * Options shared by each value's track.
      */
-    base: ValueAnimationOptions<any>
+    base_: ValueAnimationOptions<any>
     /**
      * The easing as a function, for values that play on the shared animation.
      */
     ease?: unknown
-    isInstant: boolean
-    isSkipped: boolean
-    isLong: boolean
+    isInstant_: boolean
+    isSkipped_: boolean
+    isLong_: boolean
     target?: unknown
     /**
      * The WAAPI timing and keyframe easing its values pool on WAAPI with,
      * or false if they can't.
      */
-    waapi?: [KeyframeAnimationOptions, string[] | undefined] | false
+    waapi_?: [KeyframeAnimationOptions, string[] | undefined] | false
 }
 
 /**
@@ -65,11 +65,11 @@ export interface ValuePlan {
  */
 export interface MultiValueRef {
     animation?: MultiValueAnimation
-    plans?: Record<string, ValuePlan>
+    plans_?: Record<string, ValuePlan>
     /**
      * Each spring's easing, shared by the values with its options.
      */
-    springs?: Record<string, object>
+    springs_?: Record<string, object>
 }
 
 /**
@@ -139,11 +139,11 @@ function makePlan(
     fillAnimationDefaults(base)
 
     return {
-        transition,
-        base,
-        isInstant,
-        isSkipped,
-        isLong: keyframes.length > 2,
+        transition_: transition,
+        base_: base,
+        isInstant_: isInstant,
+        isSkipped_: isSkipped,
+        isLong_: keyframes.length > 2,
         target: keyframes[1],
     }
 }
@@ -153,7 +153,7 @@ function makePlan(
  */
 function planEase(plan: ValuePlan) {
     if (!("ease" in plan)) {
-        const { ease } = plan.base
+        const { ease } = plan.base_
         plan.ease = isEasingArray(ease)
             ? ease
             : easingDefinitionToFunction(ease as any)
@@ -168,16 +168,16 @@ function getPlan(
     keyframes: any[],
     element: AnimationElement | undefined
 ) {
-    const plans = (ref.plans ||= {})
+    const plans = (ref.plans_ ||= {})
     let plan = plans[name]
 
     if (
         !plan ||
-        !isSameTransition(plan.transition, transition) ||
-        plan.isLong !== keyframes.length > 2 ||
+        !isSameTransition(plan.transition_, transition) ||
+        plan.isLong_ !== keyframes.length > 2 ||
         (plan.target !== keyframes[1] &&
             (plan.target === 0 || keyframes[1] === 0)) ||
-        plan.base.element?.shouldSkipAnimations !==
+        plan.base_.element?.shouldSkipAnimations !==
             element?.shouldSkipAnimations
     ) {
         plan = plans[name] = makePlan(name, transition, keyframes, element)
@@ -325,8 +325,8 @@ function resolve(
             const { plan_: plan } = track
             const timing =
                 options.type === keyframesType
-                    ? (plan.waapi ??= waapiTiming(options, plan.base.ease))
-                    : waapiTiming(options, plan.base.ease)
+                    ? (plan.waapi_ ??= waapiTiming(options, plan.base_.ease))
+                    : waapiTiming(options, plan.base_.ease)
 
             if (track.isStopped_ || (parent as any).isStopped_) return
             if (timing) {
@@ -385,12 +385,12 @@ export const startValueAnimation =
         const valueTransition = getValueTransition(transition, name) || {}
         const keyframes = Array.isArray(target) ? target : [null, target]
         const plan = getPlan(ref, name, valueTransition, keyframes, element)
-        const { base } = plan
+        const { base_: base } = plan
 
         /**
          * Delay inherits from the root transition, unlike the rest.
          */
-        const delay = plan.isSkipped
+        const delay = plan.isSkipped_
             ? 0
             : -(
                   (transition.elapsed || 0) -
@@ -409,7 +409,7 @@ export const startValueAnimation =
          * Set straight to the target, without an animation.
          */
         if (
-            (plan.isSkipped || (plan.isInstant && !delay)) &&
+            (plan.isSkipped_ || (plan.isInstant_ && !delay)) &&
             !isHandoff &&
             value.get() !== undefined
         ) {
@@ -477,7 +477,7 @@ export const startValueAnimation =
             isTransform &&
             (type === "spring" || type === spring) &&
             !velocity &&
-            (ref.springs ||= {})
+            (ref.springs_ ||= {})
 
         const track = parent.add_(options, value, plan, onComplete)
         track.isTransform_ = isTransform

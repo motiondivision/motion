@@ -161,10 +161,10 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     finalKeyframe?: T
     suspendedScrollY?: number
 
-    protected unresolvedKeyframes: UnresolvedKeyframes<AnyResolvedKeyframe>
+    protected unresolvedKeyframes_: UnresolvedKeyframes<AnyResolvedKeyframe>
 
     protected motionValue?: MotionValue<T>
-    private onComplete: OnKeyframesResolved<T>
+    private onComplete_: OnKeyframesResolved<T>
 
     state: "pending" | "scheduled" | "complete" = "pending"
 
@@ -173,7 +173,7 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
      * resolver queue and flushed in the next frame. Resolvers that aren't going
      * to trigger read/write thrashing don't need to be async.
      */
-    protected isAsync: boolean
+    protected isAsync_: boolean
 
     /**
      * Track whether this resolver needs to perform a measurement
@@ -189,18 +189,18 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
         element?: WithRender,
         isAsync = false
     ) {
-        this.unresolvedKeyframes = [...unresolvedKeyframes]
-        this.onComplete = onComplete
+        this.unresolvedKeyframes_ = [...unresolvedKeyframes]
+        this.onComplete_ = onComplete
         this.name = name
         this.motionValue = motionValue
         this.element = element
-        this.isAsync = isAsync
+        this.isAsync_ = isAsync
     }
 
     scheduleResolve() {
         this.state = "scheduled"
 
-        if (this.isAsync) {
+        if (this.isAsync_) {
             toResolve.add(this)
 
             if (!isScheduled) {
@@ -215,7 +215,7 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     }
 
     readKeyframes() {
-        const { unresolvedKeyframes, name, element, motionValue } = this
+        const { unresolvedKeyframes_: unresolvedKeyframes, name, element, motionValue } = this
 
         // If initial keyframe is null we need to read it from the DOM
         if (unresolvedKeyframes[0] === null) {
@@ -274,8 +274,8 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     complete(isForcedComplete = false) {
         this.state = "complete"
 
-        this.onComplete(
-            this.unresolvedKeyframes as ResolvedKeyframes<T>,
+        this.onComplete_(
+            this.unresolvedKeyframes_ as ResolvedKeyframes<T>,
             this.finalKeyframe as T,
             isForcedComplete
         )

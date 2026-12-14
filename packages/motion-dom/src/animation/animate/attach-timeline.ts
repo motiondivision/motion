@@ -40,7 +40,7 @@ function attachTimeline(
          */
         isNative && track.schedule_()
         const { native_: native } = track
-        if (track.plan_.base.allowFlatten) {
+        if (track.plan_.base_.allowFlatten) {
             native
                 ? native.effect?.updateTiming({ easing: "linear" })
                 : ((options.type = "keyframes" as any),
@@ -48,7 +48,7 @@ function attachTimeline(
                   /**
                    * Not that of a spring made into an easing.
                    */
-                  (options.duration = track.plan_.base.duration),
+                  (options.duration = track.plan_.base_.duration),
                   track.isReady_ && initTrack(track))
         }
         if (native && isNative) {

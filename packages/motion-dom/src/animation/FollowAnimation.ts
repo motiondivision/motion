@@ -164,7 +164,7 @@ export class FollowAnimation
             !this.hasNextTarget &&
             this.state === "running"
         ) {
-            this.notifyFinished()
+            this.notifyFinished_()
             this.teardown()
             this.state = "finished"
             options.onComplete?.()

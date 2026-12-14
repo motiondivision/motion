@@ -146,7 +146,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      */
     update_(latest: T) {
         this.value.set(latest)
-        this.plan_.transition.onUpdate?.(latest)
+        this.plan_.transition_.onUpdate?.(latest)
     }
 
     /**
@@ -322,10 +322,10 @@ function finishTrack(track: ValueTrack) {
     const { parent_: parent, group_: group } = track
     track.isDone_ || parent.numDone_++
     track.isDone_ = true
-    track.notifyFinished()
+    track.notifyFinished_()
     track.onDone_()
     track.pooled_ && forgetLayer(track)
-    track.plan_.transition.onComplete?.()
+    track.plan_.transition_.onComplete?.()
     group && !group.isFinishing_ && group.release_(track)
     ;(track.native_ || group) && check(parent)
 }
@@ -486,7 +486,7 @@ export class MultiValueAnimation
             this.numOut_ =
                 0
         this.options = { driver } as any
-        this.stop = () => this.stopAnimation()
+        this.stop = () => this.stopAnimation_()
     }
 
     updateTime_(timestamp: number) {
@@ -681,7 +681,7 @@ export class MultiValueAnimation
                 isInDelayPhase &&
                 !isFinished &&
                 (track.value as any).get?.() === options.keyframes[0] &&
-                !track.plan_.transition.onUpdate &&
+                !track.plan_.transition_.onUpdate &&
                 !(track.value as any).passiveEffect
             ) {
                 numActive++
@@ -730,7 +730,7 @@ export class MultiValueAnimation
         check(this)
     }
 
-    protected stopAnimation() {
+    protected stopAnimation_() {
         /**
          * Values not yet set this frame are caught up to now.
          */
@@ -815,7 +815,7 @@ const poolKey = (
                * easing of only some values.
                */
               keyframes.length,
-              plan.base.allowFlatten,
+              plan.base_.allowFlatten,
           ] + ""
 
 /**
@@ -984,7 +984,7 @@ function check(anim: MultiValueAnimation) {
         anim.currentTime_ = anim.playbackSpeed_ < 0 ? 0 : anim.totalDuration_
         teardown(anim, "finished")
     }
-    anim.isInterrupted_ || anim.notifyFinished()
+    anim.isInterrupted_ || anim.notifyFinished_()
 }
 
 /**
@@ -1005,7 +1005,7 @@ export function run(anim: MultiValueAnimation) {
     const now = anim.driver_.now()
 
     if (anim.state === "finished") {
-        anim.updateFinished()
+        anim.updateFinished_()
         anim.startTime =
             now + (anim.playbackSpeed_ < 0 ? anim.calculatedDuration_ : 0)
     } else if (anim.holdTime_ !== null) {

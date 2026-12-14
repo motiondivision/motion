@@ -2,11 +2,11 @@ import { WithPromise } from "../WithPromise"
 
 class TestAnimation extends WithPromise {
     finish() {
-        this.notifyFinished()
+        this.notifyFinished_()
     }
 
     replay() {
-        this.updateFinished()
+        this.updateFinished_()
     }
 }
 

@@ -49,7 +49,7 @@ export class JSAnimation<
         const track = (this.track = this.add_(
             options,
             this.output as unknown as MotionValue<T>,
-            { transition: { onUpdate }, base: options } as any,
+            { transition_: { onUpdate }, base_: options } as any,
             () => {}
         ))
         track.init_()
@@ -121,7 +121,7 @@ export class JSAnimation<
         return super.attachTimeline(timeline)
     }
 
-    protected stopAnimation() {
+    protected stopAnimation_() {
         const { motionValue } = this.track.options
         const now = (this.output.updatedAt = time.now())
         /**
@@ -132,7 +132,7 @@ export class JSAnimation<
         if (motionValue && motionValue.updatedAt !== now) {
             this.tick((motionValue.updatedAt = now))
         }
-        super.stopAnimation()
+        super.stopAnimation_()
     }
 }
 
