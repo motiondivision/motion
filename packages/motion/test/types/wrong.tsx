@@ -8,6 +8,7 @@ import {
     useSpring,
     AnimatePresence,
     useMotionValue,
+    useAnimationControls,
 } from "motion/react"
 declare const el: HTMLElement
 export const A = () => (
@@ -51,5 +52,18 @@ export function H() {
     useSpring(0).set("a")
     // @ts-expect-error
     useMotionValue(0).set("a")
+    return null
+}
+
+export function Controls() {
+    const controls = useAnimationControls()
+    controls.start("a")
+    controls.start({ x: 1, transition: { duration: 1 } }, { delay: 1 })
+    // @ts-expect-error
+    controls.start({ x: true })
+    // @ts-expect-error
+    controls.start(5)
+    // @ts-expect-error
+    controls.set({ opacity: {} })
     return null
 }

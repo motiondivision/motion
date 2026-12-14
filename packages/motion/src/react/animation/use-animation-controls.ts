@@ -1,4 +1,5 @@
 import { isVariantLabel } from "../render/visual-state"
+import type { LegacyAnimationControls } from "../../node/types"
 import { invariant } from "../../utils/errors"
 import { useConstant } from "../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../utils/use-isomorphic-effect"
@@ -8,13 +9,7 @@ import {
     type AnimatedElement,
 } from "./animate"
 
-export interface AnimationControls {
-    subscribe(ve: AnimatedElement): VoidFunction
-    start(definition: any, transitionOverride?: any): Promise<any>
-    set(definition: any): void
-    stop(): void
-    mount(): VoidFunction
-}
+export interface AnimationControls extends LegacyAnimationControls {}
 
 /**
  * Sets an element's values to a definition at once, and, for variant
