@@ -145,19 +145,17 @@ export const PresenceChild = ({
 
     return (
         <PresenceContext.Provider value={context}>
-            {mode === "popLayout" ? (
-                <PopChild
-                    isPresent={isPresent}
-                    anchorX={anchorX}
-                    anchorY={anchorY}
-                    root={root}
-                    getElement={getElement}
-                >
-                    {children}
-                </PopChild>
-            ) : (
-                children
-            )}
+            {/* Always here, so changing `mode` doesn't remount children */}
+            <PopChild
+                pop={mode === "popLayout"}
+                isPresent={isPresent}
+                anchorX={anchorX}
+                anchorY={anchorY}
+                root={root}
+                getElement={getElement}
+            >
+                {children}
+            </PopChild>
         </PresenceContext.Provider>
     )
 }

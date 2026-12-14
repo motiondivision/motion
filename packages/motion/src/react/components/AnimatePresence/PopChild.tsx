@@ -6,13 +6,13 @@ import {
     useContext,
     useId,
     useInsertionEffect,
-    useLayoutEffect,
     useRef,
 } from "react"
 import { isHTMLElement } from "../../../utils/is-html-element"
 import { MotionConfigContext } from "../../context/MotionConfigContext"
 import { isReact19 } from "../../utils/react-version"
 import { useComposedRefs } from "../../utils/use-composed-refs"
+import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
 
 interface Size {
     width: string
@@ -29,6 +29,8 @@ interface Size {
 interface PopChildProps {
     children: ReactElement
     isPresent: boolean
+    /** Take the child out of the layout as it exits (`popLayout`). */
+    pop?: boolean
     anchorX?: "left" | "right"
     anchorY?: "top" | "bottom"
     root?: HTMLElement | ShadowRoot
@@ -156,6 +158,7 @@ const rule = (id: string, size: Size, x: string, y: string) =>
 export const PopChild = ({
     children,
     isPresent,
+    pop,
     anchorX = "left",
     anchorY = "top",
     root,
@@ -170,13 +173,13 @@ export const PopChild = ({
     const childProps = children.props as any
     const ref = useComposedRefs(
         childRef,
-        isReact19() ? childProps.ref : (children as any).ref
+        pop && (isReact19() ? childProps.ref : (children as any).ref)
     )
 
     useInsertionEffect(() => {
         const element = element_()
         const size = sizeRef.current
-        if (isPresent || !isHTMLElement(element) || !size) return
+        if (isPresent || !pop || !isHTMLElement(element) || !size) return
 
         const doc = element.ownerDocument
         const style = doc.createElement("style")
@@ -198,7 +201,7 @@ export const PopChild = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isPresent])
 
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         const element = element_()
         const size = sizeRef.current
         const style = styleRef.current
@@ -250,7 +253,7 @@ export const PopChild = ({
             element={element_}
             sizeRef={sizeRef}
         >
-            {cloneElement(children, { ref } as any)}
+            {pop ? cloneElement(children, { ref } as any) : children}
         </PopChildMeasure>
     )
 }
