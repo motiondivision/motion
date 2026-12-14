@@ -254,6 +254,11 @@ export class HTMLProjectionNode {
         }
         current()
         added.push(node)
+        /**
+         * Measured in the next update, or after the current task if none
+         * comes, as a motion component's mount is.
+         */
+        queueMicrotask(() => added.includes(node) && commit())
     }
 
     unmount() {
