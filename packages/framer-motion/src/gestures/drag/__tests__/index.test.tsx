@@ -1,4 +1,6 @@
-import { useState } from "react"
+import { fireEvent } from "@testing-library/dom"
+import { processFrame } from "motion-dom"
+import { act, useState } from "react"
 import {
     AnimatePresence,
     BoundingBox,
@@ -1438,5 +1440,63 @@ describe("drag with AnimatePresence initial={false}", () => {
         )
 
         pointer.end()
+    })
+})
+
+describe("drag release velocity", () => {
+    /**
+     * Six 20px moves 16ms apart, frames every 16.7ms. Points are stamped
+     * with the time of the frame that applies them, so the release
+     * velocity is 120px over the time to the frame that applied the last
+     * move: about 1,300px/s, not 120px over 80ms (1,500px/s).
+     */
+    test("points are timed by the frame that applies them", () => {
+        let now = 1000
+        const clock = jest
+            .spyOn(performance, "now")
+            .mockImplementation(() => now)
+        const pos = { x: 0, y: 0 }
+        let velocity: any
+        const { container } = render(
+            <MotionConfig transformPagePoint={() => pos}>
+                <motion.div
+                    drag="x"
+                    dragMomentum={false}
+                    onDragEnd={(_, info) => (velocity = info.velocity)}
+                />
+            </MotionConfig>
+        )
+        const element = container.firstChild as Element
+        const event = (type: string) =>
+            new PointerEvent(type, { isPrimary: true, button: 0 } as any)
+        try {
+            // Settle anything scheduled by the render
+            processFrame(now)
+            let next = now + 1000 / 120
+            const advance = (to: number) => {
+                while (next <= to) {
+                    now = next
+                    processFrame(now)
+                    next += 1000 / 60
+                }
+                now = to
+            }
+            const start = now
+            act(() => {
+                fireEvent(element, event("pointerdown"))
+                for (let i = 1; i <= 6; i++) {
+                    advance(start + (i - 1) * 16)
+                    pos.x = i * 20
+                    window.dispatchEvent(event("pointermove"))
+                }
+                advance(start + 96)
+                window.dispatchEvent(event("pointerup"))
+                advance(start + 150)
+            })
+        } finally {
+            clock.mockRestore()
+        }
+        // 120px over 91.7ms
+        expect(Math.round(velocity.x)).toBe(1309)
     })
 })
