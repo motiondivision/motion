@@ -33,7 +33,7 @@ import {
     ProjectionNode,
     setLead,
 } from "../../src/layout/node"
-import { disposeNode, layoutNodes } from "../../src/layout/registry"
+import { disposeNode, findParent, layoutNodes } from "../../src/layout/registry"
 import { HTMLVisualElement as BaseVisualElement } from "../../src/render/HTMLVisualElement"
 import { recordStats, statsBuffer } from "../../src/stats"
 import { mixNumber as mix } from "../../src/utils/mix-number"
@@ -76,6 +76,7 @@ let snapped: Node[] = []
 let added: Node[] = []
 let leaving: Node[] = []
 let blocked = false
+const live = new Set<Node>()
 
 const current = () => flushId || (flushId = nextFlush())
 
@@ -115,6 +116,7 @@ const commit = () => {
     commitNodes(before, after, removed, flush)
     for (const node of removed) {
         node.gone_ = true
+        live.delete(node)
         disposeNode(node)
     }
     blocked = false
@@ -236,6 +238,12 @@ export class HTMLProjectionNode {
             measured(this, layout, from)
         )
         apply(this)
+        /**
+         * It is part of the tree at once (a snapshot resets the transforms
+         * of its ancestors), as are nodes already mounted inside it.
+         */
+        live.add(node)
+        live.forEach(findParent)
         current()
         added.push(node)
     }
