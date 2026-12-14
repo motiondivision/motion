@@ -283,6 +283,49 @@ describe("animateLayout() through the shared commit", () => {
         step(100)
         expect(translateX(element)).toBeCloseTo(-90, 0)
     })
+
+    /**
+     * The page scroll a measure reads stays inside the layout code: a bare
+     * `scrollY = ...` would replace `window.scrollY` with a frozen value.
+     */
+    test("a measure leaves window.scrollX and window.scrollY alone", async () => {
+        const { scrollX, scrollY } = window
+        const root = document.documentElement
+        Object.defineProperty(root, "scrollLeft", { value: 30, configurable: true })
+        Object.defineProperty(root, "scrollTop", { value: 500, configurable: true })
+        const element = track()
+        try {
+            await animateLayout(() => (element.dataset.left = "100"), {
+                duration: 1,
+            })
+        } finally {
+            delete (root as any).scrollLeft
+            delete (root as any).scrollTop
+        }
+        expect(window.scrollX).toBe(scrollX)
+        expect(window.scrollY).toBe(scrollY)
+    })
+
+    /**
+     * A page without a doctype scrolls its body, not its root element.
+     */
+    test("on a scrolled page in quirks mode, a node in the viewport gets will-change", async () => {
+        Object.defineProperty(document.body, "scrollTop", {
+            value: 5000,
+            configurable: true,
+        })
+        const element = track()
+        try {
+            await animateLayout(() => (element.dataset.left = "100"), {
+                duration: 1,
+            })
+            step(0)
+            step(100)
+            expect(element.style.willChange).toBe("transform")
+        } finally {
+            delete (document.body as any).scrollTop
+        }
+    })
 })
 
 describe("the element's own transform in a layout animation, as in Motion 15", () => {

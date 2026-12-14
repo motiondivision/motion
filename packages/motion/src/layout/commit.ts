@@ -116,6 +116,13 @@ let flushId = 0
 let measureStamp = 0
 
 /**
+ * The page scroll at the last measure (the body's in quirks mode).
+ * Module scoped: a bare assignment would replace `window.scrollX`.
+ */
+let pageX = 0
+let pageY = 0
+
+/**
  * A new flush id: nodes snapshotted and measured with the same id belong
  * to one layout update.
  */
@@ -189,8 +196,8 @@ export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
         style.transform = resetTransform(node)
     }
     const root = document.documentElement
-    scrollX = root.scrollLeft || document.body?.scrollLeft || 0
-    scrollY = root.scrollTop || document.body?.scrollTop || 0
+    pageX = root.scrollLeft || document.body?.scrollLeft || 0
+    pageY = root.scrollTop || document.body?.scrollTop || 0
     for (const node of scrolls) {
         node.sx_ = node.element_.scrollLeft
         node.sy_ = node.element_.scrollTop
@@ -212,8 +219,8 @@ export const measureNodes = (nodes: ProjectionNode[], layout?: boolean) => {
             : ((node as Node).snapScroll_ = offset)
         const { x, y } = node.ve_.measureViewportBox()
         const box = layout ? node.layout_ : node.snap_
-        setAxis(box.x, x.min, x.max, cx + (fixed ? 0 : scrollX))
-        setAxis(box.y, y.min, y.max, cy + (fixed ? 0 : scrollY))
+        setAxis(box.x, x.min, x.max, cx + (fixed ? 0 : pageX))
+        setAxis(box.y, y.min, y.max, cy + (fixed ? 0 : pageY))
     }
     for (const node of reset) node.element_.style.transform = node.saved_
 }
@@ -235,9 +242,8 @@ const transformOf = (ve: VisualElement) => {
     const y = v.y ?? v.translateY
     if (sx === 1 && sy === 1 && !parseFloat(x) && !parseFloat(y)) return 0
     const box = ve.measureViewportBox()
-    const root = document.documentElement
-    const cx = (box.x.min + box.x.max) / 2 + root.scrollLeft
-    const cy = (box.y.min + box.y.max) / 2 + root.scrollTop
+    const cx = (box.x.min + box.x.max) / 2 + pageX
+    const cy = (box.y.min + box.y.max) / 2 + pageY
     const tx = px(x, length(box.x) / sx)
     const ty = px(y, length(box.y) / sy)
     return [cx - tx, cy - ty, cx, cy, sx, sy]
@@ -304,11 +310,10 @@ const measure = (nodes: Node[], layout?: boolean) => {
                 if (t) drag = [ve, t[0], t[1]]
                 else {
                     const { x, y } = ve.measureViewportBox()
-                    const root = document.documentElement
                     drag = [
                         ve,
-                        (x.min + x.max) / 2 + root.scrollLeft,
-                        (y.min + y.max) / 2 + root.scrollTop,
+                        (x.min + x.max) / 2 + pageX,
+                        (y.min + y.max) / 2 + pageY,
                     ]
                 }
             }
@@ -941,8 +946,6 @@ export const commitNodes = (
      * by its own translate: its motion ancestors' translates move it too.
      */
     const moved: [Node, number, number][] = []
-    const root = document.documentElement
-    const { scrollLeft, scrollTop } = root
     for (const node of batch as Node[]) {
         releaseLayer(node)
         let dx = 0
@@ -958,15 +961,15 @@ export const commitNodes = (
         let fixed: ProjectionNode | undefined = node
         while (fixed && !fixed.root_) fixed = fixed.parent_
         if (fixed) {
-            dx += scrollLeft
-            dy += scrollTop
+            dx += pageX
+            dy += pageY
         }
         if (dx || dy) {
             moved.push([node, dx, dy])
             move(node, dx, dy)
         }
     }
-    grantLayers(batch, scrollLeft, scrollTop)
+    grantLayers(batch, pageX, pageY)
     for (const [node, dx, dy] of moved) move(node, -dx, -dy)
     clockKeys.clear()
 }
