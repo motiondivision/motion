@@ -372,7 +372,8 @@ export function createPanSession(
 }
 
 /**
- * Makes a pan session with `new`, as Motion 15's class did.
+ * Makes a pan session with `new`, as the old class did. The result is a
+ * plain object, not `instanceof PanSession`.
  */
 export const PanSession = createPanSession as unknown as new (
     ...args: Parameters<typeof createPanSession>

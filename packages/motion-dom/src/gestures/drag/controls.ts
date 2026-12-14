@@ -84,7 +84,13 @@ export interface VisualElementDragControls {
      * Where the drag started, which pointer offsets are added to. Public
      * so pinch() can restart a drag from where it leaves the element.
      */
-    originPoint: Point
+    readonly originPoint: Point
+
+    /**
+     * Re-measures ref constraints and keeps the element at the same
+     * relative position within them.
+     */
+    scalePositionWithinConstraints(): void
 
     /**
      * The per-axis resolved elastic values.
@@ -275,6 +281,7 @@ export function createDragControls(
         getProps,
         press,
         addListeners,
+        scalePositionWithinConstraints,
     } as VisualElementDragControls
     const { originPoint } = controls
 
@@ -919,7 +926,9 @@ export function createDragControls(
 }
 
 /**
- * Makes drag controls with `new`, as Motion 15's class did.
+ * Makes drag controls with `new`, as the old class did. The result is a
+ * plain object: it isn't `instanceof VisualElementDragControls`, can't be
+ * subclassed, and the gesture calls its own functions, not the object's.
  */
 export const VisualElementDragControls = createDragControls as unknown as new (
     ...args: Parameters<typeof createDragControls>
