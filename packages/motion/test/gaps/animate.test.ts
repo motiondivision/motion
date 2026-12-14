@@ -350,3 +350,29 @@ describe("L3: values that can't animate on raw motion values", () => {
         expect(mix("0px", "10px 20px")(0.5)).toBe("10px 20px")
     })
 })
+
+describe("Units: a zero origin takes the unit of the target", () => {
+    const run = async (keyframes: any, t: number) => {
+        const element = document.createElement("div")
+        document.body.appendChild(element)
+        const animation = animate(element, keyframes, {
+            duration: 1,
+            ease: "linear",
+        })
+        animation.pause()
+        animation.time = t
+        await nextFrame()
+        await nextFrame()
+        return element.style.transform
+    }
+
+    test("y to em, paused at the end and midway", async () => {
+        expect(await run({ y: "2em" }, 1)).toBe("translateY(2em)")
+        expect(await run({ y: "2em" }, 0.5)).toBe("translateY(1em)")
+        expect(await run({ y: [0, "2em", "4em"] }, 1)).toBe("translateY(4em)")
+    })
+
+    test("x to %, paused at the end", async () => {
+        expect(await run({ x: "50%" }, 1)).toBe("translateX(50%)")
+    })
+})

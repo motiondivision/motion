@@ -5,12 +5,7 @@ import { invariant } from "../../utils/errors"
 import { isHTMLElement } from "../../utils/is-html-element"
 import { getAnimatableNone } from "../../value-types/animatable-none"
 import { complex } from "../../value-types/complex"
-import {
-    auto,
-    findDimensionValueType,
-    isNumericalString,
-} from "../../value-types/find"
-import { number } from "../../value-types/numbers"
+import { findDimensionValueType, isNumericalString } from "../../value-types/find"
 import { px } from "../../value-types/units"
 import type { MotionValue } from "../../value/index"
 
@@ -80,14 +75,12 @@ const resolveCSSVariable = (
  * The unit a positional keyframe is in: numbers are px; calc() and "auto"
  * have none (only the browser converts them).
  */
-const unitOf = (v: any) => {
-    const type = findDimensionValueType(v)
-    return type === number || type === px
+const unitOf = (v: any) =>
+    typeof v === "number"
         ? "px"
-        : type && type !== auto
-        ? v.replace(/^-?[\d.]+/, "")
+        : (v = /^-?[\d.]+([a-z%]*)$/i.exec(v))
+        ? v[1] || "px"
         : undefined
-}
 
 const isZero = (v: any) => v === 0 || /^0[a-z%]*$/i.test(v)
 
@@ -124,7 +117,7 @@ const hasMixedUnits = (k: any[]) => {
         const v = k[i]
         // Numbers are px; zero and "none" fit any unit.
         if (v == null || v === 0 || v === "none" || isZero(v)) continue
-        const u = typeof v === "number" ? "px" : unitOf(v)
+        const u = unitOf(v)
         if (!u || (unit && u !== unit)) return true
         unit = u
     }
