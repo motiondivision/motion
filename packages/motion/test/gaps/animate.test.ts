@@ -154,7 +154,27 @@ describe("M5: subjects that resolve to nothing", () => {
         animation.stop()
         animation.cancel()
         animation.complete()
+        expect(animation.state).toBe("idle")
         await animation
+    })
+
+    test("an empty sequence finishes", async () => {
+        await animate([])
+    })
+})
+
+describe("M6: dev errors", () => {
+    test("a value an object doesn't have needs keyframes", () => {
+        expect(() => animate({}, { x: 100 } as any)).toThrow(
+            `"x" can't be read from the animated subject. Provide [from, to] keyframes.`
+        )
+        expect(() => animate({}, { x: [0, 100] } as any)).not.toThrow()
+    })
+
+    test("animate.addEffect() needs test() and read()", () => {
+        expect(() => (animate as any).addEffect({})).toThrow(
+            "Effects passed to animate.addEffect() need test() and read()"
+        )
     })
 })
 

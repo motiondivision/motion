@@ -64,23 +64,17 @@ export const mixComplex = (origin: string, target: string): Mixer<string> =>
 /**
  * Blend two complex strings (numbers, colours and CSS variables in any
  * text). Colours and variables must come in the same order; extra origin
- * numbers are ignored. Values line up
- * by type, so "#fff 0px" blends into "10px #000".
+ * numbers are ignored. Values line up by type, so "#fff 0px" blends into
+ * "10px #000". Otherwise the target shows from the start.
  */
 const createComplexMixer = (origin: string, target: string): Mixer<string> => {
     const o = analyseComplexValue(origin)
     const t = analyseComplexValue(target)
 
     if (t.values.length) {
-        /**
-         * An origin with fewer numbers, and no functions, can still blend:
-         * its numbers repeat for the missing ones, so "0px" blends into
-         * "0px 100px 0px 100px".
-         */
-        const fewer = o.values.length < t.values.length
         if (
             complexSignature(o) === complexSignature(t) &&
-            (!fewer || (o.values.length && !origin.includes("(")))
+            o.values.length >= t.values.length
         ) {
             /**
              * Origin values by type, taken in order as each target value
@@ -89,15 +83,8 @@ const createComplexMixer = (origin: string, target: string): Mixer<string> => {
             const pools: { [type: string]: any[] } = {}
             for (const v of o.values) (pools[typeof v] ||= []).push(v)
             const { split } = t
-            const numbers = pools.number || []
-            let n = 0
             const mixers = t.values.map((v) =>
-                typeMixers[typeof v](
-                    typeof v === "number"
-                        ? numbers[n++ % numbers.length]
-                        : pools[typeof v].shift(),
-                    v
-                )
+                typeMixers[typeof v](pools[typeof v].shift(), v)
             )
             const first = mixers[0]
             const before = split[0]
@@ -128,8 +115,9 @@ const createComplexMixer = (origin: string, target: string): Mixer<string> => {
             p <= 0 ? origin : p >= 1 || hidesOrigin ? target : origin
     }
     if (process.env.NODE_ENV !== "production") {
+        // Words without numbers or colours switch silently.
         warning(
-            origin === target,
+            origin === target || !(o.values.length || t.values.length),
             `Complex values '${origin}' and '${target}' too different to mix. Ensure all colors are of the same type, and that each contains the same quantity of number and color values. Named colors like 'red' are not animatable: use the equivalent color code instead. Falling back to instant transition.`,
             "complex-values-mismatch"
         )

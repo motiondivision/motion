@@ -155,7 +155,9 @@ export class NativeAnimationWrapper<_T = any>
     }
 
     get state(): AnimationPlayState {
-        return this.isDone_ || this.isStopped_
+        return this.isStopped_
+            ? "idle"
+            : this.isDone_
             ? "finished"
             : this.first_.playState
     }

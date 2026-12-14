@@ -50,7 +50,9 @@ export class AnimateGroup extends GroupAnimationWithThen implements Finishable {
     play() {
         if (this.settled_) {
             renew(this)
-            this.done_ = 1
+            // Nothing to play (no subject) finishes again at once.
+            this.done_ = 0
+            this.childDone_()
         }
         super.play()
     }

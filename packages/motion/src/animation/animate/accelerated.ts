@@ -60,6 +60,22 @@ class AcceleratedAnimation extends WaapiAnimation {
         frame.update(follow, true)
     }
 
+    /** Milliseconds from the start, delay included. */
+    now_() {
+        return Number(this.first_.currentTime) || 0
+    }
+
+    /**
+     * Seconds since the delay ended. Set, it counts from the start.
+     */
+    get time() {
+        return Math.max(0, this.now_() - this.items_[0].options_.delay) / 1000
+    }
+
+    set time(seconds: number) {
+        super.time = seconds
+    }
+
     /**
      * The value as the compositor shows it now.
      */
@@ -69,11 +85,16 @@ class AcceleratedAnimation extends WaapiAnimation {
         return isNumericalString(v) ? parseFloat(v) : v
     }
 
+    cancel() {
+        super.cancel()
+        this.items_[0].options_.onCancel?.()
+    }
+
     stop() {
         if (!this.isStopped_ && !this.isDone_) {
             const { options_ } = this.items_[0]
             const { element, name, motionValue } = options_
-            const t = this.time * 1000
+            const t = this.now_()
             /**
              * The value on screen comes from the same generator at the
              * animation's time, and the value 10ms before gives it the
@@ -103,6 +124,8 @@ class AcceleratedAnimation extends WaapiAnimation {
                     ? motionValue?.setWithVelocity(prev, v, 10)
                     : motionValue?.set(v))
         }
+        // Stopped after it finished, it's idle too.
+        this.isStopped_ = true
     }
 }
 

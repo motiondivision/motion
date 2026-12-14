@@ -105,6 +105,10 @@ const nativeOf = (t: Track): [string, string | string[]] | undefined => {
             return
         }
         ease = mapEasingToNativeEasing(ease, t.duration_)
+        // One easing eases each segment, as on the main thread.
+        if (keyframes.length > 2 && !Array.isArray(ease)) {
+            ease = keyframes.slice(1).fill(ease)
+        }
     } else {
         const [from, to] = keyframes
         if (keyframes.length !== 2 || from === to || !supportsLinearEasing())
@@ -258,7 +262,7 @@ export class Track extends JSAnimation {
      * WAAPI's currentTime does.
      */
     get time() {
-        return (this.time_() - this.delay_) / 1000
+        return Math.max(0, this.time_() - this.delay_) / 1000
     }
 
     set time(seconds: number) {
