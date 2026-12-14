@@ -102,16 +102,6 @@ export interface MotionLayoutNode extends ProjectionNode {
 type Node = MotionLayoutNode
 
 /**
- * The owner of the nodes an `animateLayout()` call collects: the
- * transitions it gives them, and the clocks they start on.
- */
-export interface LayoutOwner {
-    defaultOptions?: any
-    shared_: Record<string, any>
-    clocks_: Set<LayoutClock>
-}
-
-/**
  * The layout transition when none is given.
  */
 const defaultTransition = { duration: 0.45, ease: [0.4, 0, 0.1, 1] }
@@ -428,10 +418,11 @@ const fades = (node?: ProjectionNode): unknown =>
     node && (node.fade_ || fades(node.parent_))
 
 /**
- * Read once per commit: the media query, and each transition's clock key.
+ * Read once per commit: the media query, and each transition's clock key
+ * (a caller may give a transition its own key before the commit).
  */
 let prefersReduced: boolean | undefined
-let clockKeys = /* @__PURE__ */ new Map<any, any>()
+export const clockKeys = /* @__PURE__ */ new Map<any, any>()
 
 /**
  * Whether reduced motion makes a node's layout animation instant: its
@@ -467,24 +458,17 @@ const clockKey = (t: any) => {
 
 /**
  * The transition of a node's layout animation: `transition.layout`, or
- * `transition`, its own or its owner's (for its `layoutId`, or the
- * default). Instant with reduced motion or after
+ * `transition`. Instant with reduced motion or after
  * `useInstantLayoutTransition()`. `mass: "auto"` gives the node a mass
  * from its size (1 for a 300px square, 0.25 to 2) and the stiffness and
  * damping its spring has with a mass of 1, damping scaled by the square
  * root of the mass so it bounces the same.
- *
- * The key of its clock: nodes of one owner share it by transition object
- * (an owner's controls only reach its own nodes), others by equal value.
  */
 const transitionOf = (node: Node, isInstant?: boolean): [any, any] => {
-    const owner = node.owner_ as LayoutOwner | undefined
     if (isInstant || reducesMotion(node.ve_.getProps()))
-        return [owner || 0, { type: false }]
-    const t =
-        node.transition_ ??
-        (owner && (owner.shared_[node.layoutId_!] ?? owner.defaultOptions))
-    let key: any = owner ? t : t ? clockKey(t) : 1
+        return [0, { type: false }]
+    const t = node.transition_
+    let key: any = t ? clockKey(t) : 1
     let transition: any =
         (t && getValueTransition(t, "layout")) || defaultTransition
     if (transition.mass === "auto") {
@@ -619,8 +603,8 @@ const shift = (node: Node, flush: number, dx: number, dy: number) => {
  * its snapshot (or from the previous lead of its `layoutId`) to its new
  * layout. Nodes that start with equal transitions share one clock.
  *
- * With `reinsert`, a removed lead that an element shown before replaces
- * is put back where it was to fade out (`exit_`), and removed at the end.
+ * `reinsert` is told of each removed lead that an element shown before
+ * replaces (`animateLayout()` puts it back where it was to fade out).
  */
 export const commitNodes = (
     before: Node[],
@@ -628,10 +612,9 @@ export const commitNodes = (
     removed: Node[],
     flush: number,
     isInstant?: boolean,
-    reinsert?: boolean
+    reinsert?: (node: Node, lead: Node) => void
 ) => {
     prefersReduced = undefined
-    clockKeys = new Map()
     /**
      * Snapshots of animating nodes are where they are shown now: an update
      * that took frames (a transition, a promise) may have snapshotted them
@@ -654,23 +637,7 @@ export const commitNodes = (
         const lead = wasLead && (stack[stack.length - 1] as Node)
         if (lead && !lead.resume_) {
             lead.resume_ = node
-            const parent = node.parentEl_
-            if (reinsert && lead.snapAt_ === flush && parent?.isConnected) {
-                /**
-                 * The lead was removed and an element shown before leads
-                 * again: it fades in while the old lead, put back where it
-                 * was, fades out.
-                 */
-                const next = node.next_
-                parent.insertBefore(
-                    node.element_,
-                    next?.parentNode === parent ? next : null
-                )
-                node.exit_ = true
-                node.found_ = flush
-                setLead(node, lead)
-                after.push(node)
-            }
+            reinsert?.(node, lead)
             take(after, lead, flush)
         }
     }
@@ -921,7 +888,6 @@ export const commitNodes = (
                     })
                 group.set(key, (clock = createClock(transition)))
             }
-            ;(node.owner_ as LayoutOwner | undefined)?.clocks_.add(clock)
             const track = addTrack(clock, node)
             if (kick) {
                 node.kg_ = spring({
@@ -979,4 +945,5 @@ export const commitNodes = (
     }
     grantLayers(batch, scrollLeft, scrollTop)
     for (const [node, dx, dy] of moved) move(node, -dx, -dy)
+    clockKeys.clear()
 }

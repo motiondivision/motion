@@ -231,3 +231,56 @@ describe("reduced motion in layout animations, as in Motion 15", () => {
         expect(await reactAt100ms(100, linear)).toBeCloseTo(-90, 0)
     })
 })
+
+describe("animateLayout() through the shared commit", () => {
+    beforeEach(() => {
+        MotionGlobalConfig.useManualTiming = true
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+            rect
+        )
+    })
+    afterEach(() => {
+        MotionGlobalConfig.useManualTiming = false
+        vi.restoreAllMocks()
+        document.body.innerHTML = ""
+    })
+
+    const track = (value = "") => {
+        const element = document.createElement("div")
+        element.setAttribute("data-layout", value)
+        document.body.appendChild(element)
+        return element
+    }
+
+    test("the controls of a call only reach its own elements, also with an equal transition", async () => {
+        const a = track()
+        const b = track()
+        const first = animateLayout(a, () => (a.dataset.left = "100"), {
+            duration: 1,
+            ease: "linear",
+        })
+        const second = animateLayout(b, () => (b.dataset.left = "100"), {
+            duration: 1,
+            ease: "linear",
+        })
+        const [controls] = await Promise.all([first, second])
+        step(0)
+        step(100)
+        controls.stop()
+        step(100)
+        expect(translateX(a)).toBeCloseTo(-90, 0)
+        expect(translateX(b)).toBeCloseTo(-80, 0)
+    })
+
+    test('data-layout="true" animates both axes', async () => {
+        const element = track("true")
+        element.dataset.size = "100"
+        await animateLayout(() => (element.dataset.left = "100"), {
+            duration: 1,
+            ease: "linear",
+        })
+        step(0)
+        step(100)
+        expect(translateX(element)).toBeCloseTo(-90, 0)
+    })
+})

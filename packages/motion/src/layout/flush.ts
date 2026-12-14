@@ -1,18 +1,22 @@
 import { GroupAnimation } from "../animation/GroupAnimation"
 import {
+    clockKeys,
     commitNodes,
-    LayoutOwner,
     MotionLayoutNode as Node,
     nextFlush,
     snapshot,
 } from "./commit"
-import { getStack, joinStack, leaveStack } from "./node"
+import { getStack, joinStack, LayoutClock, leaveStack, setLead } from "./node"
 import { disposeNode, getLayoutNode } from "./registry"
 
 /**
  * What a flush needs from a `LayoutAnimationBuilder`.
  */
-export interface LayoutJob extends LayoutOwner {
+export interface LayoutJob {
+    defaultOptions?: any
+    shared_: Record<string, any>
+    /** The clocks its nodes animate on. */
+    clocks_: Set<LayoutClock>
     /** The elements (or document) whose tracked elements animate. */
     roots_: Array<Element | Document>
     updateDom: () => any
@@ -105,7 +109,26 @@ export const flushJobs = (jobs: LayoutJob[]) => {
     snapshotNodes(before, id)
     const commit = () => {
         const after: Node[] = []
-        for (const job of jobs) collect(job, after, id, true)
+        for (const job of jobs) {
+            collect(job, after, id, true)
+            /**
+             * A job's nodes share clocks by transition object, so its
+             * controls only reach its own nodes.
+             */
+            const { defaultOptions, shared_ } = job
+            clockKeys.set(defaultOptions, defaultOptions)
+            for (const key in shared_) clockKeys.set(shared_[key], shared_[key])
+        }
+        /**
+         * Each node animates with its job's transition (for its
+         * `layoutId`, or the default), over its own for this update.
+         */
+        const own = after.map((node) => {
+            const t = node.transition_
+            const job = node.owner_ as LayoutJob
+            node.transition_ = job.shared_[node.layoutId_!] ?? job.defaultOptions
+            return t
+        })
         for (const node of after) {
             /**
              * A node that wasn't snapshotted animates from the previous
@@ -117,10 +140,32 @@ export const flushJobs = (jobs: LayoutJob[]) => {
             node.layoutId_ && joinStack(node)
         }
         const removed = before.filter((node) => node.found_ !== id)
-        commitNodes(before, after, removed, id, false, true)
+        commitNodes(before, after, removed, id, false, (node, lead) => {
+            const parent = node.parentEl_
+            if (lead.snapAt_ === id && parent?.isConnected) {
+                /**
+                 * The lead was removed and an element shown before leads
+                 * again: it fades in while the old lead, put back where
+                 * it was, fades out (and is removed at the end).
+                 */
+                const next = node.next_
+                parent.insertBefore(
+                    node.element_,
+                    next?.parentNode === parent ? next : null
+                )
+                node.exit_ = true
+                node.found_ = id
+                setLead(node, lead)
+                after.push(node)
+            }
+        })
         for (const node of removed) node.exit_ || disposeNode(node)
-        // The owners' transitions and clocks were for this flush only.
-        for (const node of after) node.owner_ = undefined
+        after.forEach((node, i) => {
+            const track = node.track_
+            track && (node.owner_ as LayoutJob)?.clocks_.add(track.parent)
+            node.owner_ = undefined
+            if (i < own.length) node.transition_ = own[i]
+        })
         finish()
     }
     try {
