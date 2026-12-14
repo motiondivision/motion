@@ -49,4 +49,4 @@ export const createMotionProxy = (
                         : factory(key)
                     : undefined,
         }
-    )
+    ) as MotionProxy
