@@ -61,8 +61,11 @@ async function checkBundleSize(packageName) {
         const gzippedSizeKb = (gzippedSize / 1024).toFixed(2)
 
         if (gzippedSize > maxBytes) {
+            const over = gzippedSize - Math.floor(maxBytes)
             console.error(
-                `❌ ${packageName}/${filePath} is ${gzippedSizeKb} kB (${maxSize} allowed)`
+                `❌ ${packageName}/${filePath} is ${gzippedSizeKb} kB (${maxSize} allowed, ${over} byte${
+                    over === 1 ? "" : "s"
+                } over)`
             )
             hasFailures = true
         } else {
