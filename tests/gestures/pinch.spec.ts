@@ -292,7 +292,12 @@ test.describe("pinch", () => {
 
 test.describe("pinch with a trackpad", () => {
     test("ctrl + wheel zooms around the cursor", async ({ page }) => {
-        await open(page)
+        // A slow test worker can otherwise exceed the 150ms gesture
+        // timeout between two wheel events.
+        await page.clock.install({ time: 0 })
+        await page.clock.pauseAt(60_000)
+        await page.goto("gestures/pinch.html")
+        await page.clock.runFor(32)
         /**
          * Inside the box's top-left corner: WebKit hit-tests each wheel
          * event, so a cursor on the edge leaves the box once it scales.
@@ -303,10 +308,10 @@ test.describe("pinch with a trackpad", () => {
         await page.keyboard.down("Control")
         for (let i = 0; i < 10; i++) {
             await page.mouse.wheel(0, -7)
-            await frames(page, 1)
+            await page.clock.runFor(16)
         }
         await page.keyboard.up("Control")
-        await frames(page, 2)
+        await page.clock.runFor(32)
 
         // Scaled by e^0.7 around the cursor, 10px from the corner.
         const scale = Math.exp(0.7)
@@ -315,6 +320,8 @@ test.describe("pinch with a trackpad", () => {
         expect(box.top).toBeCloseTo(110 - 10 * scale, 0)
         expect(box.width).toBeCloseTo(100 * scale, 0)
 
-        await expect.poll(() => events(page)).toEqual(["start", "end:wheel"])
+        expect(await events(page)).toEqual(["start"])
+        await page.clock.runFor(160)
+        expect(await events(page)).toEqual(["start", "end:wheel"])
     })
 })
