@@ -29,6 +29,21 @@ const chromiumLaunchOptions =
         ? { executablePath: chromiumFallback }
         : {}
 
+// Start fresh Vite servers on dedicated ports so tests can't reuse stale
+// package modules from a dev server running before the build.
+function testServer(cwd: string, port: number) {
+    return {
+        cwd,
+        command: `yarn dev --port ${port} --strictPort`,
+        url: `http://localhost:${port}`,
+        reuseExistingServer: false,
+    }
+}
+
+const html = testServer("./dev/html", 18000)
+const react = testServer("./dev/react-19", 19991)
+const remix = testServer("./dev/remix", 19992)
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -47,7 +62,7 @@ export default defineConfig({
     /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
     use: {
         /* Base URL to use in actions like `await page.goto('/')`. */
-        baseURL: "http://localhost:8000/playwright/",
+        baseURL: `${html.url}/playwright/`,
 
         /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
         trace: "on-first-retry",
@@ -80,7 +95,7 @@ export default defineConfig({
             use: {
                 ...devices["Desktop Chrome"],
                 launchOptions: chromiumLaunchOptions,
-                baseURL: "http://localhost:9991/",
+                baseURL: `${react.url}/`,
             },
         },
 
@@ -93,30 +108,10 @@ export default defineConfig({
             use: {
                 ...devices["Desktop Chrome"],
                 launchOptions: chromiumLaunchOptions,
-                baseURL: "http://localhost:9992/",
+                baseURL: `${remix.url}/`,
             },
         },
     ],
 
-    /* Run local dev servers before starting the tests */
-    webServer: [
-        {
-            command: "yarn dev",
-            url: "http://localhost:8000",
-            reuseExistingServer: !process.env.CI,
-            cwd: "./dev/html",
-        },
-        {
-            command: "yarn dev",
-            url: "http://localhost:9991",
-            reuseExistingServer: !process.env.CI,
-            cwd: "./dev/react-19",
-        },
-        {
-            command: "yarn dev",
-            url: "http://localhost:9992",
-            reuseExistingServer: !process.env.CI,
-            cwd: "./dev/remix",
-        },
-    ],
+    webServer: [html, react, remix],
 })

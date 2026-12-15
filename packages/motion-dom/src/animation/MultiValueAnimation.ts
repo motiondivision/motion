@@ -575,8 +575,9 @@ export class MultiValueAnimation
             last[2] === key
         ) {
             last[4][track.name] = track.options.keyframes as any
-            ;(last[3] as any).shares++
-            ;((native = last[3]).effect as KeyframeEffect).setKeyframes(last[4])
+            native = last[3]
+            shares.set(native, (shares.get(native) || 1) + 1)
+            ;(native.effect as KeyframeEffect).setKeyframes(last[4])
             watch((track.native = native), track)
         } else {
             native = playPooled(track, element, timing)
@@ -818,6 +819,12 @@ const poolKey = (
           ] + ""
 
 /**
+ * Shared values can replay or follow a timeline after watch() detaches.
+ * Keep their count off the browser animation across those transitions.
+ */
+const shares = new WeakMap<Animation, number>()
+
+/**
  * Make the WAAPI animation of a track.
  */
 function playPooled(
@@ -833,7 +840,6 @@ function playPooled(
     if (easing) frames.easing = easing
 
     const native = animateStyle(element, frames, { ...timing, delay })
-    ;(native as any).shares = 1
     watch((track.native = native), track)
     return native
 }
@@ -953,7 +959,9 @@ function release(anim: MultiValueAnimation, track: ValueTrack) {
     /**
      * Values it shares the WAAPI animation with play on without it.
      */
-    const isShared = --(native as any).shares > 0
+    const remaining = (shares.get(native) || 1) - 1
+    const isShared = remaining > 0
+    if (isShared) shares.set(native, remaining)
     isShared &&
         (native.effect as KeyframeEffect).setKeyframes(
             (native.effect as KeyframeEffect)
@@ -1181,6 +1189,6 @@ export function watch(native: Animation, track?: ValueTrack, isOn = true) {
     tracks = track
         ? tracks.filter((other) => other !== track).concat(isOn ? track : [])
         : []
-    ;(native as any).tracks = tracks
+    ;(native as any).tracks = tracks.length ? tracks : undefined
     native.onfinish = tracks.length ? onNativeFinish : null
 }
