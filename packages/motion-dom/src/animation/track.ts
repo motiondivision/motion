@@ -46,7 +46,7 @@ export function initTrack<T extends AnyResolvedKeyframe>(
 ) {
     const { options } = track
 
-    replaceTransitionType(options)
+    replaceTransitionType(options, keyframesGenerator)
 
     const {
         type,

@@ -1,4 +1,5 @@
 import { act } from "react"
+import { motionValue } from "motion-dom"
 import { useContext, useLayoutEffect, useRef, useState } from "react"
 import { Reorder } from ".."
 import { ReorderContext } from "../../../context/ReorderContext"
@@ -8,6 +9,31 @@ import { nextFrame } from "../../../gestures/__tests__/utils"
 import { drag, MockDrag } from "../../../gestures/drag/__tests__/utils"
 
 describe("Reorder", () => {
+    it("raises an item until both supplied motion values return to zero", async () => {
+        const x = motionValue(0)
+        const y = motionValue(0)
+        const { container } = render(
+            <Reorder.Group values={[0]} onReorder={() => {}}>
+                <Reorder.Item value={0} style={{ x, y }} />
+            </Reorder.Group>
+        )
+        const item = container.querySelector("li")!
+        expect(item.style.zIndex).toBe("unset")
+
+        x.set(-5)
+        await nextFrame()
+        expect(item.style.zIndex).toBe("1")
+
+        y.set(8)
+        x.set(0)
+        await nextFrame()
+        expect(item.style.zIndex).toBe("1")
+
+        y.set(0)
+        await nextFrame()
+        expect(item.style.zIndex).toBe("unset")
+    })
+
     it("Accepts union array types for values prop", () => {
         const Component = () => {
             const [items, setItems] = useState<number[] | string[]>([

@@ -20,8 +20,8 @@ function isSet(this: MotionProps, name: string) {
  * Initialize feature definitions with isEnabled checks.
  * This must be called before any motion components are rendered.
  */
-export function initFeatureDefinitions() {
-    if (isInitialized) return
+export function getInitializedFeatureDefinitions(): Partial<FeatureDefinitions> {
+    if (isInitialized) return getFeatureDefinitions()
 
     const featureProps = {
         animation: ["variants", ...variantPriorityOrder],
@@ -48,12 +48,5 @@ export function initFeatureDefinitions() {
 
     setFeatureDefinitions(initialFeatureDefinitions)
     isInitialized = true
-}
-
-/**
- * Get the current feature definitions, initializing if needed.
- */
-export function getInitializedFeatureDefinitions(): Partial<FeatureDefinitions> {
-    initFeatureDefinitions()
-    return getFeatureDefinitions()
+    return initialFeatureDefinitions
 }

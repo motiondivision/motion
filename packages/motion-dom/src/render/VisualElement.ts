@@ -9,7 +9,7 @@ import type { KeyframeResolver } from "../animation/keyframes/KeyframesResolver"
 import { MotionNode } from "../node/MotionNode"
 import type { AnyResolvedKeyframe } from "../animation/types"
 import { acceleratedValues } from "../animation/waapi/utils/accelerated-values"
-import { transformGroups } from "../animation/waapi/transforms/groups"
+import { transformGroups } from "../animation/waapi/transforms/registry"
 import { cancelFrame, frame } from "../frameloop"
 import { microtask } from "../frameloop/microtask"
 import type { MotionNodeOptions } from "../node/types"
@@ -19,6 +19,7 @@ import { complex } from "../value/types/complex"
 import { getAnimatableNone } from "../value/types/utils/animatable-none"
 import { isMotionValue } from "../value/utils/is-motion-value"
 import { Feature } from "./Feature"
+import { featureDefinitions } from "./feature-definitions"
 import { nodeStore } from "./store"
 import {
     FeatureDefinitions,
@@ -51,28 +52,6 @@ const propEventHandlers = [
     "LayoutAnimationStart",
     "LayoutAnimationComplete",
 ] as const
-
-/**
- * Static feature definitions - can be injected by framework layer
- */
-let featureDefinitions: Partial<FeatureDefinitions> = {}
-
-/**
- * Set feature definitions for all VisualElements.
- * This should be called by the framework layer (e.g., framer-motion) during initialization.
- */
-export function setFeatureDefinitions(
-    definitions: Partial<FeatureDefinitions>
-) {
-    featureDefinitions = definitions
-}
-
-/**
- * Get the current feature definitions
- */
-export function getFeatureDefinitions(): Partial<FeatureDefinitions> {
-    return featureDefinitions
-}
 
 /**
  * Motion style type - a subset of CSS properties that can contain motion values

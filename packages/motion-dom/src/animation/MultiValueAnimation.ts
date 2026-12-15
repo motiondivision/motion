@@ -22,9 +22,8 @@ import { WithPromise } from "./utils/WithPromise"
 import { Mixer } from "../utils/mix/types"
 import type { MotionValue } from "../value"
 import type { ValuePlan } from "./animate/multi-value"
-import {
-    canAccelerateTransform,
-    joinGroup,
+import type {
+    TransformComposition,
     TransformGroup,
 } from "./waapi/transforms/TransformAnimation"
 import {
@@ -118,7 +117,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * A transform, composed with its element's other transforms into one
      * WAAPI animation by its group while it can be.
      */
-    isTransform?: boolean
+    composition?: TransformComposition
     group?: TransformGroup
     scrollTimeline?: TimelineWithFallback
 
@@ -160,12 +159,12 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
         /**
          * Before its type is replaced with its generator.
          */
-        if (this.isTransform) {
-            this.canAccelerate = canAccelerateTransform(this.options)
+        if (this.composition) {
+            this.canAccelerate = this.composition.canAccelerate(this.options)
         }
         initTrack(this, this.canAccelerate)
         this.parent.onTrackReady(this)
-        this.isTransform && this.parent.state === "running" && joinTrack(this)
+        this.composition && this.parent.state === "running" && joinTrack(this)
     }
 
     /**
@@ -314,7 +313,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
  */
 function joinTrack(track: ValueTrack) {
     anchor(track.parent, time.now())
-    const group = (track.group = joinGroup(track))
+    const group = (track.group = track.composition!.join(track))
     group.isJS || group.schedule(false)
 }
 
@@ -1047,7 +1046,7 @@ export function regroup(
     for (const track of anim.tracks) {
         const { group } = track
         if (
-            !track.isTransform ||
+            !track.composition ||
             !track.isReady ||
             track.isStopped ||
             track.isDone ||

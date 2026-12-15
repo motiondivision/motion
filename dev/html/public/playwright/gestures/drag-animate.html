@@ -22,7 +22,7 @@
             drag() shares the element's x/y motion values with animate()
             and animateLayout(). ?layout=true tags the box with data-layout
             so animateLayout() measures and animates it. ?momentum=true
-            enables momentum.
+            enables momentum. ?target=160 settles a horizontal drag at 160px.
         -->
         <div id="spacer"></div>
         <div id="box"></div>
@@ -55,6 +55,13 @@
             )
 
             drag(box, {
+                axis: params.has("target") ? "x" : undefined,
+                transition: params.has("target")
+                    ? {
+                          modifyTarget: () => Number(params.get("target")),
+                          timeConstant: 50,
+                      }
+                    : undefined,
                 elastic: 0,
                 momentum: params.get("momentum") === "true",
                 onStart: () => window.events.push("start"),

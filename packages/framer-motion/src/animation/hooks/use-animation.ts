@@ -3,7 +3,10 @@
 import { LegacyAnimationControls } from "motion-dom"
 import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
-import { animationControls } from "./animation-controls"
+import {
+    animationControls,
+    createAnimationControls,
+} from "./animation-controls"
 
 /**
  * Creates `LegacyAnimationControls`, which can be used to manually start, stop
@@ -35,7 +38,19 @@ import { animationControls } from "./animation-controls"
  * @public
  */
 export function useAnimationControls(): LegacyAnimationControls {
-    const controls = useConstant(animationControls)
+    return useControls(animationControls)
+}
+
+/**
+ * For m components, which subscribe once LazyMotion's animation feature
+ * has loaded. The feature supplies the engine through animationState.
+ */
+export function useLazyAnimationControls(): LegacyAnimationControls {
+    return useControls(createAnimationControls)
+}
+
+function useControls(create: () => LegacyAnimationControls) {
+    const controls = useConstant(create)
 
     useIsomorphicLayoutEffect(controls.mount, [])
 

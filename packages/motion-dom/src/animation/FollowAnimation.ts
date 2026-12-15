@@ -35,13 +35,15 @@ export class FollowAnimation
 {
     state: AnimationPlayState = "idle"
 
-    private generator: KeyframeGenerator<number>
+    /** @internal Sampled by drag when a release is interrupted. */
+    generator: KeyframeGenerator<number>
 
     private factory: GeneratorFactory
 
     private options: ValueAnimationOptions<number>
 
-    private startTime = 0
+    /** @internal */
+    startTime = 0
 
     private currentTime = 0
 

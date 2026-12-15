@@ -43,6 +43,8 @@ describe("Reorder tree-shaking", () => {
 
         expect(code.includes("overflowAnchor")).toBe(true)
         expect(findCanaries(code)).toEqual([])
+        // Computing the item's z-index doesn't need range interpolation.
+        expect(code.includes("hsla(")).toBe(false)
     })
 
     test("Reorder from the main entry includes domMax", () => {

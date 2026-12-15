@@ -1,7 +1,7 @@
 import {
     repaintHook,
     transformGroups,
-} from "../../animation/waapi/transforms/groups"
+} from "../../animation/waapi/transforms/registry"
 import { isCSSVar } from "../../render/dom/is-css-var"
 import { acceleratedValues } from "../../animation/waapi/utils/accelerated-values"
 import { readTransformValue } from "../../render/dom/parse-transform"

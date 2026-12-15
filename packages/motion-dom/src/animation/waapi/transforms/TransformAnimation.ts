@@ -284,27 +284,33 @@ const toTransform = (values: ResolvedValues) => {
 }
 
 /**
- * Whether a value of an animate() call joins its element's group: its
+ * How a value joins its element's group. Only property animations pass
+ * this to the shared clock, so an animation of a number or layout
+ * progress doesn't bring in the code to compose a transform.
+ */
+const composition = { canAccelerate: canAccelerateTransform, join: joinGroup }
+export type TransformComposition = typeof composition
+
+/**
+ * The values of an animate() call that join its element's group: its
  * transforms, and, if the call animates one of those, its other
  * compositor values, like opacity, which then share one WAAPI animation.
  * Alone, opacity is quicker to start on an animation of its own.
  */
-export const canGroupValue = (
+export const getTransformComposition = (
     name: string,
-    motionValue?: MotionValue,
+    motionValue: MotionValue,
     composes?: boolean
 ) =>
-    Boolean(
-        ((name !== "pathRotation" && transformProps.has(name)) ||
-            (composes &&
-                name !== "transform" &&
-                acceleratedValues.has(name))) &&
-            motionValue?.owner?.current instanceof HTMLElement &&
-            supportsWaapi() &&
-            supportsLinearEasing()
-    )
+    ((name !== "pathRotation" && transformProps.has(name)) ||
+        (composes && name !== "transform" && acceleratedValues.has(name))) &&
+    motionValue.owner?.current instanceof HTMLElement &&
+    supportsWaapi() &&
+    supportsLinearEasing()
+        ? composition
+        : undefined
 
-export function canAccelerateTransform(options: ValueAnimationOptions<any>) {
+function canAccelerateTransform(options: ValueAnimationOptions<any>) {
     const owner = getOwner(options)
 
     return (
@@ -499,7 +505,7 @@ const buildSoon = (build: VoidFunction) => {
 /**
  * Add an animation to its element's group, made if there isn't one.
  */
-export function joinGroup(track: TransformMember) {
+function joinGroup(track: TransformMember) {
     const owner = getOwner(track.options)
     const group = getGroup(owner.current) || createGroup(owner)
     group.tracks.add(track)

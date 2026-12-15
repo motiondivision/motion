@@ -22,3 +22,6 @@
 export const mixNumber = (from: number, to: number, progress: number) => {
     return from + (to - from) * progress
 }
+
+export const createNumberMixer = (from: number, to: number) => (p: number) =>
+    mixNumber(from, to, p)

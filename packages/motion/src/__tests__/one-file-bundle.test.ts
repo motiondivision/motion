@@ -37,6 +37,33 @@ async function oneFile(code: string, minify = true) {
 
 const gzip = (code: string) => gzipSync(code).length
 
+/**
+ * Even with splitting enabled, esbuild can put the projection code
+ * shared with dynamic feature imports into a hook's initial graph.
+ */
+test.each(["useInView", "useMotionValueEvent"])(
+    "motion/react-sync keeps %s small with esbuild splitting",
+    async (hook) => {
+        const { outputFiles } = await build({
+            stdin: {
+                contents: `export { ${hook} } from "motion/react-sync"`,
+                resolveDir: __dirname,
+            },
+            bundle: true,
+            splitting: true,
+            outdir: "out",
+            minify: true,
+            write: false,
+            format: "esm",
+            external: ["react", "react-dom", "react/jsx-runtime"],
+            define: { "process.env.NODE_ENV": '"production"' },
+        })
+        expect(outputFiles).toHaveLength(1)
+        expect(outputFiles[0].text).toContain(hook)
+        expect(gzip(outputFiles[0].text)).toBeLessThan(1000)
+    }
+)
+
 describe("motion/react-sync in a one-file bundle", () => {
     test.each([
         ["motion", `export const D = entry.motion.div`, 3000],

@@ -56,6 +56,10 @@ Get started with [Motion for React](https://motion.dev/docs/react).
 
 **Note:** Framer Motion is now Motion. Import from `motion/react` instead of `framer-motion`.
 
+When loading features asynchronously with `LazyMotion`, import `useAnimationControls` from `motion/react-m` to keep the animation engine in the deferred chunk. Pass the controls to an `m` component's `animate` prop. Calls made before the component subscribes are ignored. For manual subscribers without an animation feature, use the hook from `motion/react`.
+
+If you use esbuild and only need hooks, try `import { useInView } from "motion/react-sync"`. This avoids shared layout and drag chunks that esbuild can include even with code splitting. For apps using `motion` components, `motion/react` lets the browser load those features on demand.
+
 #### View transitions
 
 `AnimateView` is available from a separate entry point and requires React and React DOM 19.3 or later. Other Motion React APIs continue to support React 18.

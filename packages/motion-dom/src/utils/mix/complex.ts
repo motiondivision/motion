@@ -11,7 +11,7 @@ import {
 import { HSLA, RGBA } from "../../value/types/types"
 import { mixColor } from "./color"
 import { mixImmediate } from "./immediate"
-import { mixNumber as mixNumberImmediate } from "./number"
+import { createNumberMixer } from "./number"
 import { invisibleValues, mixVisibility } from "./visibility"
 
 type MixableArray = Array<number | RGBA | HSLA | string>
@@ -19,13 +19,9 @@ interface MixableObject {
     [key: string]: AnyResolvedKeyframe | RGBA | HSLA
 }
 
-function mixNumber(a: number, b: number) {
-    return (p: number) => mixNumberImmediate(a, b, p)
-}
-
 export function getMixer<T>(a: T) {
     if (typeof a === "number") {
-        return mixNumber
+        return createNumberMixer
     } else if (typeof a === "string") {
         return isCSSVariableToken(a)
             ? mixImmediate

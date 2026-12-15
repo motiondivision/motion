@@ -1,0 +1,29 @@
+--- a/packages/motion-dom/src/view/queue.ts
++++ b/packages/motion-dom/src/view/queue.ts
+@@ -1,6 +1,5 @@
+ import { removeItem } from "motion-utils"
+ import type { ViewTransitionBuilder } from "."
+-import { microtask } from "../frameloop/microtask"
+ import { startViewAnimation } from "./start"
+ 
+ let builders: ViewTransitionBuilder[] = []
+@@ -28,7 +27,10 @@
+         .finally(next)
+ }
+ 
++let scheduled = false
++
+ function processQueue() {
++    scheduled = false
+     /**
+      * Iterate backwards over the builders array. We can ignore the
+      * "wait" animations. If we have an interrupting animation in the
+@@ -62,5 +64,7 @@
+ 
+ export function addToQueue(builder: ViewTransitionBuilder) {
+     builders.push(builder)
+-    microtask.render(processQueue)
++    if (scheduled) return
++    scheduled = true
++    queueMicrotask(processQueue)
+ }

@@ -5,6 +5,7 @@ import type { MotionNode } from "../../node/MotionNode"
 import { positionalKeys } from "../../render/utils/keys-position"
 import { transformProps } from "../../render/utils/keys-transform"
 import { markRepaint } from "../waapi/transforms/groups"
+import { getTransformComposition } from "../waapi/transforms/TransformAnimation"
 import { acceleratedValues } from "../waapi/utils/accelerated-values"
 import { MotionValue } from "../../value"
 import { supportPlayback } from "../playback"
@@ -140,6 +141,7 @@ export function animateValues(
                 reduceMotion && positionalKeys.has(key)
                     ? { type: false }
                     : transition,
+                getTransformComposition,
                 element,
                 composes
             )

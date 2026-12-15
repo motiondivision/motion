@@ -1,6 +1,6 @@
 import { wrap } from "motion-utils"
 import { motionValue } from "../../value"
-import { animateMotionValue } from "../interfaces/motion-value"
+import { startValueAnimation } from "../animate/multi-value"
 import type {
     AnimationPlaybackControlsWithThen,
     MotionPath,
@@ -283,7 +283,7 @@ export function arc(options: ArcOptions = {}): MotionPath {
 
             const progress = motionValue(0)
             progress.start(
-                animateMotionValue("", progress, [0, 1000] as any, {
+                startValueAnimation(undefined, "", progress, [0, 1000], {
                     ...pathTransition,
                     isSync: true,
                     velocity: 0,

@@ -6,6 +6,7 @@ import {
     frames,
     pressAndMove,
     rect,
+    translate,
 } from "./drag-helpers"
 
 /**
@@ -24,6 +25,30 @@ const position = async (page: Page) => {
 }
 
 test.describe("drag: interop with animate()", () => {
+    test("release and an animated rotation share the transform", async ({
+        page,
+    }) => {
+        await open(page, "?target=160")
+        await pressAndMove(page, { x: 150, y: 150 }, { x: 190, y: 150 })
+        await page.evaluate(() => {
+            ;(window as any).animateBox({ rotate: 90 }, 1)
+        })
+        await frames(page, 2)
+        await page.mouse.up()
+
+        // The release updates x while rotate is running on the same element.
+        await expect
+            .poll(() => translate(page, "#box"))
+            .toEqual({ x: 160, y: 0 })
+        await expect.poll(() => events(page)).toContain("animated")
+        await frames(page, 2)
+        expect(await translate(page, "#box")).toEqual({ x: 160, y: 0 })
+        const rotation = await page
+            .locator("#box")
+            .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).b)
+        expect(rotation).toBeCloseTo(1)
+    })
+
     test("animate() moves the element after a drag", async ({ page }) => {
         await open(page)
         await dragBy(page, "#box", 150, 50)
