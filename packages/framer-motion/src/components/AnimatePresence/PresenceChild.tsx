@@ -75,11 +75,7 @@ export const PresenceChild = ({
             onExitComplete: (childId: string) => {
                 presenceChildren.set(childId, true)
 
-                for (const isComplete of presenceChildren.values()) {
-                    if (!isComplete) return // can stop searching when any is incomplete
-                }
-
-                onExitComplete && onExitComplete()
+                if (allComplete(presenceChildren)) onExitComplete?.()
             },
             register: (childId: string, node?: VisualElement) => {
                 presenceChildren.set(childId, false)
@@ -87,9 +83,11 @@ export const PresenceChild = ({
                     popNode.current = node
                 }
                 return () => {
+                    const pending = presenceChildren.get(childId) === false
                     presenceChildren.delete(childId)
-                    !isPresentRef.current &&
-                        !presenceChildren.size &&
+                    pending &&
+                        !isPresentRef.current &&
+                        allComplete(presenceChildren) &&
                         onExitCompleteRef.current?.()
                 }
             },
@@ -135,4 +133,11 @@ export const PresenceChild = ({
 
 function newChildrenMap(): Map<string, boolean> {
     return new Map()
+}
+
+function allComplete(children: Map<string, boolean>) {
+    for (const isComplete of children.values()) {
+        if (!isComplete) return false
+    }
+    return true
 }

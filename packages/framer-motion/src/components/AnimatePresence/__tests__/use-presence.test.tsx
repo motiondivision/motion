@@ -1,4 +1,4 @@
-import { act, useEffect } from "react"
+import { act, useEffect, useState } from "react"
 import { AnimatePresence } from ".."
 import { render } from "../../../jest.setup"
 import { usePresence } from "../use-presence"
@@ -40,6 +40,46 @@ describe("usePresence", () => {
         })
 
         await promise
+    })
+
+    test("Releases the child when the last pending consumer unmounts", () => {
+        const onExitComplete = jest.fn()
+        let setPending: (count: number) => void
+
+        function Pending() {
+            usePresence()
+            return null
+        }
+
+        function Page() {
+            const [count, setCount] = useState(2)
+            setPending = setCount
+            const [isPresent, safeToRemove] = usePresence()
+            useEffect(() => {
+                if (!isPresent) safeToRemove()
+            }, [isPresent, safeToRemove])
+
+            return (
+                <div>
+                    {count > 0 && <Pending />}
+                    {count > 1 && <Pending />}
+                </div>
+            )
+        }
+
+        const { container, rerender } = render(
+            <AnimatePresence onExitComplete={onExitComplete}>
+                <Page key="page" />
+            </AnimatePresence>
+        )
+        rerender(<AnimatePresence onExitComplete={onExitComplete} />)
+        act(() => setPending(1))
+        expect(container.firstChild).toBeTruthy()
+        expect(onExitComplete).not.toHaveBeenCalled()
+
+        act(() => setPending(0))
+        expect(container.firstChild).toBeNull()
+        expect(onExitComplete).toHaveBeenCalledTimes(1)
     })
 
     test("Multiple children can exit", async () => {
