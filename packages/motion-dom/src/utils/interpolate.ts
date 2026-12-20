@@ -6,6 +6,7 @@ import {
     noop,
     pipe,
     progress,
+    reverseEasing,
 } from "motion-utils"
 import { mix } from "./mix"
 import { Mixer, MixerFactory } from "./mix/types"
@@ -87,10 +88,24 @@ export function interpolate<T>(
 
     const isZeroDeltaRange = input[0] === input[1]
 
-    // If input runs highest -> lowest, reverse both arrays
+    /**
+     * If input runs highest -> lowest, reverse both arrays. Each segment
+     * now runs the other way, so its easing is reversed too.
+     */
     if (input[0] > input[inputLength - 1]) {
         input = [...input].reverse()
         output = [...output].reverse()
+
+        const eases = ease
+        if (eases) {
+            ease = Array.isArray(eases)
+                ? input
+                      .slice(1)
+                      .map((_, i) =>
+                          reverseEasing(eases[inputLength - 2 - i] || noop)
+                      )
+                : reverseEasing(eases)
+        }
     }
 
     const mixers = createMixers(output, ease, mixer)
