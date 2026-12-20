@@ -241,7 +241,7 @@ const demoteTransforms = (node: IProjectionNode) =>
  * does, they're rebuilt, and move back to the compositor.
  */
 const heldAncestors = new Set<object>()
-let isSharing = false
+let isSharing: unknown
 
 const holdAncestors = (node: IProjectionNode) =>
     node.path.forEach(
@@ -251,22 +251,13 @@ const holdAncestors = (node: IProjectionNode) =>
             heldAncestors.add(instance)
     )
 
-function holdSharedAncestors(node: IProjectionNode) {
-    const { resumingFrom } = node
-    if (resumingFrom) {
-        isSharing = true
-        holdAncestors(node)
-        holdAncestors(resumingFrom)
-    }
-}
+const holdSharedAncestors = (node: IProjectionNode) =>
+    node.resumingFrom &&
+    ((isSharing = 1), holdAncestors(node), holdAncestors(node.resumingFrom))
 
-function releaseAncestors() {
-    if (!isSharing) {
-        heldAncestors.forEach((instance) =>
-            transformGroups.get(instance)?.schedule(true)
-        )
-        heldAncestors.clear()
-    }
+const releaseAncestor = (instance: object) => {
+    transformGroups.get(instance)?.schedule(true)
+    heldAncestors.delete(instance)
 }
 
 function cancelTreeOptimisedTransformAnimations(
@@ -1210,9 +1201,9 @@ export function createProjectionNode<I>({
         updateProjection = () => {
             this.projectionUpdateScheduled = false
 
-            isSharing = false
+            isSharing = 0
             this.nodes!.forEach(holdSharedAncestors)
-            releaseAncestors()
+            isSharing || heldAncestors.forEach(releaseAncestor)
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
             this.nodes!.forEach(calcProjection)
