@@ -233,6 +233,27 @@ const demoteTransforms = (node: IProjectionNode) =>
     transformGroups.get(node.instance)?.demote() &&
     node.resetSkewAndRotation()
 
+/**
+ * The two ends of a shared layout animation are placed in page space
+ * with their ancestors' transforms, from latestValues, which an
+ * accelerated transform doesn't update. So while they animate, their
+ * ancestors' transforms run on the main thread.
+ */
+const demoteAncestors = (node: IProjectionNode) =>
+    node.path.forEach(
+        (ancestor) =>
+            ancestor.instance &&
+            transformGroups.get(ancestor.instance)?.demote()
+    )
+
+function demoteSharedAncestors(node: IProjectionNode) {
+    const { resumingFrom } = node
+    if (resumingFrom) {
+        demoteAncestors(node)
+        demoteAncestors(resumingFrom)
+    }
+}
+
 function cancelTreeOptimisedTransformAnimations(
     projectionNode: IProjectionNode
 ) {
@@ -1174,6 +1195,7 @@ export function createProjectionNode<I>({
         updateProjection = () => {
             this.projectionUpdateScheduled = false
 
+            this.nodes!.forEach(demoteSharedAncestors)
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
             this.nodes!.forEach(calcProjection)
