@@ -1428,16 +1428,16 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     const demote = (canReturn?: boolean): true | void => {
-        if (group.isJS || isEnded) return
-
         /**
          * Unless only another animation is holding the group on the
-         * main thread, these animations stay there until they end.
+         * main thread, these animations stay there until they end, even
+         * if something is holding it there already.
          */
-        tracks.forEach((track) => {
-            track.isAccelerated() && track.sync()
-            canReturn || (track.canAccelerate = false)
-        })
+        canReturn || tracks.forEach((track) => (track.canAccelerate = false))
+
+        if (group.isJS || isEnded) return
+
+        tracks.forEach((track) => track.isAccelerated() && track.sync())
 
         group.isJS = true
         built.clear()

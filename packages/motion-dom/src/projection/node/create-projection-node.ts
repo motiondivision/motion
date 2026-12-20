@@ -244,12 +244,16 @@ const heldAncestors = new Set<object>()
 let isSharing: unknown
 
 const holdAncestors = (node: IProjectionNode) =>
-    node.path.forEach(
-        ({ instance }) =>
-            instance &&
-            transformGroups.get(instance)?.demote(true) &&
-            heldAncestors.add(instance)
-    )
+    node.path.forEach(({ instance }) => {
+        const group = transformGroups.get(instance as object)
+        /**
+         * One on a scroll timeline couldn't come back to the compositor.
+         */
+        group &&
+            !group.isScrolling &&
+            group.demote(true) &&
+            heldAncestors.add(instance as object)
+    })
 
 const holdSharedAncestors = (node: IProjectionNode) =>
     node.resumingFrom &&
