@@ -166,6 +166,21 @@ describe("frame", () => {
         })
     })
 
+    it("doesn't loop a callback that cancels and re-schedules itself immediately", () => {
+        return new Promise<void>((resolve, reject) => {
+            let count = 0
+            const callback = () => {
+                if (++count > 10) return
+                cancelFrame(callback)
+                frame.update(callback, false, true)
+            }
+
+            frame.update(callback)
+
+            frame.postRender(() => (count === 1 ? resolve() : reject(count)))
+        })
+    })
+
     it("correctly cancels", () => {
         return new Promise<void>((resolve, reject) => {
             const callback = () => reject()

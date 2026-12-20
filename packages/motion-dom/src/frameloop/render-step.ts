@@ -82,10 +82,12 @@ export function createRenderStep(runNextFrame: () => void): Step {
 
         /**
          * Cancel the provided callback. If this step is processing, it's
-         * also removed from the callbacks still to run this frame.
+         * also removed from the callbacks still to run this frame. The
+         * running callback has already been visited, and is left so one
+         * that cancels and re-schedules itself with `immediate` can't loop.
          */
         cancel: (callback) => {
-            thisFrame.delete(callback)
+            callback !== running && thisFrame.delete(callback)
             nextFrame.delete(callback)
             toKeepAlive.delete(callback)
         },
