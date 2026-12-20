@@ -7,11 +7,12 @@ describe("Shared layout crossfade with a relayout mid-flight", () => {
             .wait(3200)
             .get("#out")
             .should(($out) => {
-                const [held] = $out.text().split(" ").map(Number)
+                const [held, exit] = $out.text().split(" ").map(Number)
                 // The opacity changes every frame. A frozen crossfade
                 // stands still for the whole 2s animation.
-                expect(held).to.be.greaterThan(-1)
                 expect(held).to.be.lessThan(300)
+                // The leaving box fades out too, rather than holding at 1.
+                expect(exit).to.be.lessThan(0.9)
             })
     })
 })

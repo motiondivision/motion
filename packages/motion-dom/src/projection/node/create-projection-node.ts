@@ -2047,13 +2047,11 @@ export function createProjectionNode<I>({
 
             /**
              * A relayout mid-crossfade measures this element against itself,
-             * so it isn't shared, but the crossfade isn't done. It carries on
-             * from the values it had.
+             * so it isn't shared, but the crossfade isn't done (even if the
+             * other element has gone). It carries on from the values it had.
              */
             const crossfadeFrom =
-                !isSharedLayoutAnimation &&
-                this.resumingFrom &&
-                this.animationValues
+                !isSharedLayoutAnimation && this.animationValues
 
             this.animationProgress = 0
 

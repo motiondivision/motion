@@ -7,31 +7,32 @@ import { useState } from "react"
  * starts a new layout animation. The crossfade should carry on.
  *
  * Records the longest time the arriving box's opacity stood still before
- * reaching 1.
+ * reaching 1, and the leaving box's opacity 1.2s in.
  */
 const slow = { duration: 2, ease: "linear" } as const
 
-function measure(done: (held: number, at: number) => void) {
+function measure(done: (held: number, exit: number) => void) {
     const start = performance.now()
     let last: number | undefined
     let since = start
     let held = 0
-    let at = 1
+    let exit = 1
     const tick = () => {
         const b = document.getElementById("b")
         if (b) {
             const opacity = Number(getComputedStyle(b).opacity)
             const now = performance.now()
             if (opacity !== last || opacity === 1) since = now
-            if (now - since > held) {
-                held = now - since
-                at = opacity
-            }
+            if (now - since > held) held = now - since
             last = opacity
+        }
+        const a = document.getElementById("a")
+        if (a && performance.now() - start < 1200) {
+            exit = Number(getComputedStyle(a).opacity)
         }
         performance.now() - start < 2800
             ? requestAnimationFrame(tick)
-            : done(held, at)
+            : done(held, exit)
     }
     requestAnimationFrame(tick)
 }
@@ -56,8 +57,8 @@ export const App = () => {
                     onClick={() => {
                         setPage("b")
                         setTimeout(() => setLower(40), 150)
-                        measure((held, at) =>
-                            setResult(`${Math.round(held)} ${at.toFixed(2)}`)
+                        measure((held, exit) =>
+                            setResult(`${Math.round(held)} ${exit.toFixed(2)}`)
                         )
                     }}
                 >
