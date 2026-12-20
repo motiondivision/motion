@@ -2045,6 +2045,16 @@ export function createProjectionNode<I>({
                 this.options.crossfade !== false &&
                 !this.path.some(hasOpacityCrossfade)
 
+            /**
+             * A relayout mid-crossfade measures this element against itself,
+             * so it isn't shared, but the crossfade isn't done. It carries on
+             * from the values it had.
+             */
+            const crossfadeFrom =
+                !isSharedLayoutAnimation &&
+                this.resumingFrom &&
+                this.animationValues
+
             this.animationProgress = 0
 
             let prevRelativeTarget: Box
@@ -2204,17 +2214,28 @@ export function createProjectionNode<I>({
                     copyBoxInto(prevRelativeTarget, this.relativeTarget)
                 }
 
-                if (isSharedLayoutAnimation) {
+                if (isSharedLayoutAnimation || crossfadeFrom) {
                     this.animationValues = mixedValues
 
                     mixValues(
                         mixedValues,
-                        snapshotLatestValues,
+                        crossfadeFrom || snapshotLatestValues,
                         this.latestValues,
                         progress,
                         shouldCrossfadeOpacity,
-                        isOnlyMember
+                        isOnlyMember || !!crossfadeFrom
                     )
+
+                    if (
+                        crossfadeFrom &&
+                        crossfadeFrom.opacityExit !== undefined
+                    ) {
+                        mixedValues.opacityExit = mixNumber(
+                            crossfadeFrom.opacityExit as number,
+                            0,
+                            progress
+                        )
+                    }
                 }
 
                 if (point?.rotate !== undefined) {

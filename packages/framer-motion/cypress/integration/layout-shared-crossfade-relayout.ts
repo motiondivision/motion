@@ -1,0 +1,17 @@
+describe("Shared layout crossfade with a relayout mid-flight", () => {
+    it("keeps crossfading when the target's layout changes", () => {
+        cy.visit("?test=layout-shared-crossfade-relayout")
+            .wait(200)
+            .get("#go")
+            .click()
+            .wait(3200)
+            .get("#out")
+            .should(($out) => {
+                const [held] = $out.text().split(" ").map(Number)
+                // The opacity changes every frame. A frozen crossfade
+                // stands still for the whole 2s animation.
+                expect(held).to.be.greaterThan(-1)
+                expect(held).to.be.lessThan(300)
+            })
+    })
+})
