@@ -236,21 +236,36 @@ const demoteTransforms = (node: IProjectionNode) =>
 /**
  * The two ends of a shared layout animation are placed in page space
  * with their ancestors' transforms, from latestValues, which an
- * accelerated transform doesn't update. So while they animate, their
- * ancestors' transforms run on the main thread.
+ * accelerated transform doesn't update. So while any shared animation
+ * runs, their ancestors' transforms run on the main thread. Once none
+ * does, they're rebuilt, and move back to the compositor.
  */
-const demoteAncestors = (node: IProjectionNode) =>
+const heldAncestors = new Set<object>()
+let isSharing = false
+
+const holdAncestors = (node: IProjectionNode) =>
     node.path.forEach(
-        (ancestor) =>
-            ancestor.instance &&
-            transformGroups.get(ancestor.instance)?.demote()
+        ({ instance }) =>
+            instance &&
+            transformGroups.get(instance)?.demote(true) &&
+            heldAncestors.add(instance)
     )
 
-function demoteSharedAncestors(node: IProjectionNode) {
+function holdSharedAncestors(node: IProjectionNode) {
     const { resumingFrom } = node
     if (resumingFrom) {
-        demoteAncestors(node)
-        demoteAncestors(resumingFrom)
+        isSharing = true
+        holdAncestors(node)
+        holdAncestors(resumingFrom)
+    }
+}
+
+function releaseAncestors() {
+    if (!isSharing) {
+        heldAncestors.forEach((instance) =>
+            transformGroups.get(instance)?.schedule(true)
+        )
+        heldAncestors.clear()
     }
 }
 
@@ -1195,7 +1210,9 @@ export function createProjectionNode<I>({
         updateProjection = () => {
             this.projectionUpdateScheduled = false
 
-            this.nodes!.forEach(demoteSharedAncestors)
+            isSharing = false
+            this.nodes!.forEach(holdSharedAncestors)
+            releaseAncestors()
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
             this.nodes!.forEach(calcProjection)
@@ -2455,6 +2472,13 @@ export function createProjectionNode<I>({
             }
 
             this.getStack()?.exitAnimationComplete()
+
+            /**
+             * Projection may not update again, so check now whether held
+             * ancestors can go back to the compositor.
+             */
+            heldAncestors.size && this.root.scheduleUpdateProjection()
+
             this.resumingFrom =
                 this.currentAnimation =
                 this.animationValues =

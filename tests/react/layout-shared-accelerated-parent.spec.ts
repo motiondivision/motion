@@ -24,7 +24,7 @@ test("a shared pair stays together while its parents slide", async ({
                         const rb = b.getBoundingClientRect()
                         worst = Math.max(worst, Math.abs(ra.left - rb.left))
                     }
-                    now - start < 2000
+                    now - start < 1400
                         ? requestAnimationFrame(tick)
                         : resolve(worst)
                 }
@@ -34,4 +34,14 @@ test("a shared pair stays together while its parents slide", async ({
     )
 
     expect(worst).toBeLessThan(2)
+
+    /**
+     * The box has landed, so the sliding page is back on the compositor.
+     */
+    await page.waitForTimeout(400)
+    const accelerated = await page.evaluate(
+        () =>
+            document.getElementById("b")!.parentElement!.getAnimations().length
+    )
+    expect(accelerated).toBe(1)
 })

@@ -7,6 +7,9 @@ import { createRoot } from "react-dom/client"
  * old page to the new. While both boxes show, they're drawn in one place,
  * even though the pages' x runs as an accelerated transform.
  *
+ * The pages slide for longer than the box moves, so once the box is done
+ * the pages can go back to the compositor.
+ *
  * The page is changed outside the click, as after a fetch.
  */
 const slow = { duration: 1.5, ease: "easeOut" } as const
@@ -38,7 +41,7 @@ const Pages = () => {
                     initial={{ x: 200 }}
                     animate={{ x: 0 }}
                     exit={{ x: -200 }}
-                    transition={slow}
+                    transition={{ ...slow, x: { duration: 3 } }}
                 >
                     <motion.div
                         layoutId="box"
