@@ -233,6 +233,37 @@ const demoteTransforms = (node: IProjectionNode) =>
     transformGroups.get(node.instance)?.demote() &&
     node.resetSkewAndRotation()
 
+/**
+ * The two ends of a shared layout animation are placed in page space
+ * with their ancestors' transforms, from latestValues, which an
+ * accelerated transform doesn't update. So while any shared animation
+ * runs, their ancestors' transforms run on the main thread. Once none
+ * does, they're rebuilt, and move back to the compositor.
+ */
+const heldAncestors = new Set<object>()
+let isSharing: unknown
+
+const holdAncestors = (node: IProjectionNode) =>
+    node.path.forEach(({ instance }) => {
+        const group = transformGroups.get(instance as object)
+        /**
+         * One on a scroll timeline couldn't come back to the compositor.
+         */
+        group &&
+            !group.isScrolling &&
+            group.demote(true) &&
+            heldAncestors.add(instance as object)
+    })
+
+const holdSharedAncestors = (node: IProjectionNode) =>
+    node.resumingFrom &&
+    ((isSharing = 1), holdAncestors(node), holdAncestors(node.resumingFrom))
+
+const releaseAncestor = (instance: object) => {
+    transformGroups.get(instance)?.schedule(true)
+    heldAncestors.delete(instance)
+}
+
 function cancelTreeOptimisedTransformAnimations(
     projectionNode: IProjectionNode
 ) {
@@ -1174,6 +1205,9 @@ export function createProjectionNode<I>({
         updateProjection = () => {
             this.projectionUpdateScheduled = false
 
+            isSharing = 0
+            this.nodes!.forEach(holdSharedAncestors)
+            isSharing || heldAncestors.forEach(releaseAncestor)
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
             this.nodes!.forEach(calcProjection)
@@ -2433,6 +2467,13 @@ export function createProjectionNode<I>({
             }
 
             this.getStack()?.exitAnimationComplete()
+
+            /**
+             * Projection may not update again, so check now whether held
+             * ancestors can go back to the compositor.
+             */
+            heldAncestors.size && this.root.scheduleUpdateProjection()
+
             this.resumingFrom =
                 this.currentAnimation =
                 this.animationValues =
