@@ -73,6 +73,33 @@ test("interpolate - reverse complex", () => {
     expect(a(200)).toBe(1000)
 })
 
+test("interpolate - reverse with easing matches the forward range", () => {
+    const square = (p: number) => p * p
+    const reversed = interpolate([100, 0], [0, 100], { ease: square })
+    expect(reversed(75)).toBe(6.25)
+
+    const forward = interpolate([0, 100], [100, 0], { ease: square })
+    expect(reversed(75)).toBeCloseTo(100 - forward(25))
+})
+
+test("interpolate - reverse with an easing array", () => {
+    const square = (p: number) => p * p
+    const linear = (p: number) => p
+    const reversed = interpolate([200, 100, 0], [0, 100, 200], {
+        ease: [square, linear],
+    })
+    // 200 -> 100 uses square, 100 -> 0 uses linear
+    expect(reversed(150)).toBe(25)
+    expect(reversed(50)).toBe(150)
+
+    // A short array leaves the missing segments linear
+    const short = interpolate([200, 100, 0], [0, 100, 200], {
+        ease: [square],
+    })
+    expect(short(150)).toBe(25)
+    expect(short(50)).toBe(150)
+})
+
 test("interpolate complex strings", () => {
     const a = interpolate(
         [0, 1, 2],
