@@ -3063,6 +3063,15 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      */
     if (!node.isProjecting()) {
         node.isProjectionDirty = node.parent.isProjectionDirty
+    } else if (!node.relativeTarget) {
+        /**
+         * A target that isn't relative to a parent is fixed in page space,
+         * so its projection changes whenever any ancestor moves. Without
+         * this, a node whose own animation has ended keeps a stale
+         * transform while an ancestor is still animating.
+         */
+        node.isProjectionDirty ||=
+            node.parent.isProjectionDirty || node.parent.isSharedProjectionDirty
     }
 
     /**
