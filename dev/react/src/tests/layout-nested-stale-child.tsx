@@ -76,7 +76,7 @@ export function App() {
     return (
         <>
             <style>{css}</style>
-            <button id="move" onClick={() => setMoved(true)}>
+            <button id="move" onClick={() => setMoved(!moved)}>
                 Move
             </button>
             <LayoutGroup id="root">
