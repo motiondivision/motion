@@ -875,14 +875,6 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
  * the same time. A frame flushed before the first only moves it: it's
  * decided at the first frame the browser renders.
  */
-/**
- * WAAPI made in a frame the browser renders is painted from this frame,
- * so the start time is decided now.
- */
-function anchorPainted(anim: MultiValueAnimation) {
-    frameData.isProcessing && !isFlushing && anchor(anim, time.now())
-}
-
 function anchor(anim: MultiValueAnimation, now: number) {
     const { startTime, pendingStartTime } = anim
     anim.pendingStartTime = undefined
@@ -896,6 +888,14 @@ function anchor(anim: MultiValueAnimation, now: number) {
         )
         regroup(anim)
     }
+}
+
+/**
+ * WAAPI made in a frame the browser renders is painted from this frame,
+ * so the start time is decided now.
+ */
+function anchorPainted(anim: MultiValueAnimation) {
+    frameData.isProcessing && !isFlushing && anchor(anim, time.now())
 }
 
 /**
