@@ -1,5 +1,7 @@
 import { secondsToMilliseconds } from "motion-utils"
 import { time } from "../frameloop/sync-time"
+import { isFlushing } from "../frameloop/flush-frame"
+import { frameData } from "../frameloop/frame-data"
 import { animateStyle, setStyle } from "../effects/style/output"
 import { sampleDelta } from "./utils/sample-delta"
 import { getFinalKeyframe } from "./keyframes/get-final"
@@ -312,7 +314,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
  * Join its element's transform group, which composes it from now.
  */
 function joinTrack(track: ValueTrack) {
-    anchor(track.parent, time.now())
+    anchorPainted(track.parent)
     const group = (track.group = track.composition!.join(track))
     group.isJS || group.schedule(false)
 }
@@ -854,7 +856,8 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
         native.pause()
         native.currentTime = anim.holdTime ?? 0
     } else {
-        native.startTime = anchor(anim, time.now())
+        anchorPainted(anim)
+        native.startTime = anim.startTime
 
         /**
          * At a speed of 0 it's running, but held. A start time alone
@@ -866,17 +869,33 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
 
 /**
  * A start time that was given is kept. One the animation picked may
- * have been long ago by the time its keyframes resolve, or its first
- * frame renders, so it starts from then instead. That's decided once,
- * by whichever of WAAPI and the first tick needs it first, so the
- * values WAAPI plays and the clock run from the same time.
+ * have been long ago by the time its first frame renders, after
+ * keyframes resolve late or other work holds the main thread, so it
+ * starts from then instead. WAAPI follows, so every value starts from
+ * the same time. A frame flushed before the first only moves it: it's
+ * decided at the first frame the browser renders.
  */
 function anchor(anim: MultiValueAnimation, now: number) {
-    if (anim.startTime === anim.pendingStartTime) {
-        anim.startTime = resolveStartTime(anim.startTime!, now)
-    }
+    const { startTime, pendingStartTime } = anim
     anim.pendingStartTime = undefined
-    return anim.startTime
+    if (startTime !== pendingStartTime) return
+    anim.startTime = resolveStartTime(startTime!, now)
+    if (isFlushing) anim.pendingStartTime = anim.startTime
+    if (anim.startTime !== startTime) {
+        natives(
+            anim,
+            (native, track) => track.isDone || syncNative(anim, native)
+        )
+        regroup(anim)
+    }
+}
+
+/**
+ * WAAPI made in a frame the browser renders is painted from this frame,
+ * so the start time is decided now.
+ */
+function anchorPainted(anim: MultiValueAnimation) {
+    frameData.isProcessing && !isFlushing && anchor(anim, time.now())
 }
 
 /**
@@ -1003,7 +1022,13 @@ export function run(anim: MultiValueAnimation) {
     if (!anim.driver) {
         anim.driver = driver((timestamp) => {
             anim.tick(timestamp)
-            anim.isOffloaded && anim.driver?.stop()
+            /**
+             * It runs to its first rendered frame, which decides its
+             * start time.
+             */
+            anim.isOffloaded &&
+                anim.pendingStartTime === undefined &&
+                anim.driver?.stop()
         })
     }
 
