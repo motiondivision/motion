@@ -1,5 +1,6 @@
 import { secondsToMilliseconds } from "motion-utils"
 import { time } from "../frameloop/sync-time"
+import { isFlushing } from "../frameloop/flush-frame"
 import { animateStyle, setStyle } from "../effects/style/output"
 import { sampleDelta } from "./utils/sample-delta"
 import { getFinalKeyframe } from "./keyframes/get-final"
@@ -312,7 +313,6 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
  * Join its element's transform group, which composes it from now.
  */
 function joinTrack(track: ValueTrack) {
-    anchor(track.parent, time.now())
     const group = (track.group = track.composition!.join(track))
     group.isJS || group.schedule(false)
 }
@@ -612,7 +612,7 @@ export class MultiValueAnimation
     tick(timestamp: number): AnimationState<any> {
         if (this.startTime === null) return undefined as any
 
-        anchor(this, timestamp)
+        isFlushing || anchor(this, timestamp)
 
         const { playbackSpeed: speed, holdTime, totalDuration, tracks } = this
 
@@ -854,7 +854,7 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
         native.pause()
         native.currentTime = anim.holdTime ?? 0
     } else {
-        native.startTime = anchor(anim, time.now())
+        native.startTime = anim.startTime
 
         /**
          * At a speed of 0 it's running, but held. A start time alone
@@ -866,17 +866,22 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
 
 /**
  * A start time that was given is kept. One the animation picked may
- * have been long ago by the time its keyframes resolve, or its first
- * frame renders, so it starts from then instead. That's decided once,
- * by whichever of WAAPI and the first tick needs it first, so the
- * values WAAPI plays and the clock run from the same time.
+ * have been long ago by the time its first frame renders, after
+ * keyframes resolve late or other work holds the main thread, so it
+ * starts from then instead. That's decided at its first frame, not a
+ * frame flushed before it, and WAAPI follows, so every value starts
+ * from the same time.
  */
 function anchor(anim: MultiValueAnimation, now: number) {
-    if (anim.startTime === anim.pendingStartTime) {
-        anim.startTime = resolveStartTime(anim.startTime!, now)
+    const { startTime } = anim
+    if (
+        startTime === anim.pendingStartTime &&
+        (anim.startTime = resolveStartTime(startTime!, now)) !== startTime
+    ) {
+        natives(anim, (native) => syncNative(anim, native))
+        regroup(anim)
     }
     anim.pendingStartTime = undefined
-    return anim.startTime
 }
 
 /**
