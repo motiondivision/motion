@@ -244,6 +244,44 @@ describe("start time with WAAPI", () => {
         animation!.stop()
     })
 
+    test("WAAPI values made in a rendered frame after a long task start then", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        element.style.opacity = "1"
+        document.body.appendChild(element)
+        let animation: { stop: VoidFunction } | undefined
+        frame.update(() => {
+            // Read from the element, so its keyframes resolve next frame
+            ;[animation] = animateElement(element, { opacity: 0 }, options)
+        })
+        processFrame(16)
+        longTask(500)
+        processFrame(520)
+
+        expect(animations[0].startTime).toBe(520)
+        animation!.stop()
+        element.remove()
+    })
+
+    test("main thread values started in a rendered frame start from their first frame after a long task", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        let animation: { stop: VoidFunction } | undefined
+        frame.postRender(() => {
+            ;[animation] = animateElement(
+                element,
+                { height: ["100px", "0px"] },
+                options
+            )
+        })
+        processFrame(16)
+        longTask(500)
+        processFrame(520)
+
+        expect(element.style.height).toBe("100px")
+        animation!.stop()
+    })
+
     test("a value WAAPI finished during a long task isn't played again", () => {
         processFrame(0)
         const element = document.createElement("div")

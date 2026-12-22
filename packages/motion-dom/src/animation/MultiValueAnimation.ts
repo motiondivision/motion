@@ -855,6 +855,11 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
         native.pause()
         native.currentTime = anim.holdTime ?? 0
     } else {
+        /**
+         * Made in a frame the browser renders, it's painted from this
+         * frame, so the start time is decided now.
+         */
+        frameData.isProcessing && !isFlushing && anchor(anim, time.now())
         native.startTime = anim.startTime
 
         /**
@@ -874,20 +879,18 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
  * decided at the first frame the browser renders.
  */
 function anchor(anim: MultiValueAnimation, now: number) {
-    const { startTime } = anim
-    const isPending = startTime === anim.pendingStartTime
-    if (
-        isPending &&
-        (anim.startTime = resolveStartTime(startTime!, now)) !== startTime
-    ) {
+    const { startTime, pendingStartTime } = anim
+    anim.pendingStartTime = undefined
+    if (startTime !== pendingStartTime) return
+    anim.startTime = resolveStartTime(startTime!, now)
+    if (isFlushing) anim.pendingStartTime = anim.startTime
+    if (anim.startTime !== startTime) {
         natives(
             anim,
             (native, track) => track.isDone || syncNative(anim, native)
         )
         regroup(anim)
     }
-    anim.pendingStartTime =
-        isPending && isFlushing ? anim.startTime! : undefined
 }
 
 /**
@@ -1035,15 +1038,7 @@ export function run(anim: MultiValueAnimation) {
     } else if (anim.holdTime !== null) {
         anim.startTime = now - anim.holdTime / (anim.playbackSpeed || 1)
     } else if (!anim.startTime) {
-        /**
-         * Started in a frame the browser renders, its WAAPI values are
-         * painted from now, so that's when it starts.
-         */
-        anim.startTime =
-            startTime ??
-            (frameData.isProcessing && !isFlushing
-                ? now
-                : (anim.pendingStartTime = now))
+        anim.startTime = startTime ?? (anim.pendingStartTime = now)
     }
 
     anim.holdTime = null
