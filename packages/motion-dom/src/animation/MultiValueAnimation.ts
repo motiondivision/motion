@@ -612,7 +612,7 @@ export class MultiValueAnimation
     tick(timestamp: number): AnimationState<any> {
         if (this.startTime === null) return undefined as any
 
-        isFlushing || anchor(this, timestamp)
+        anchor(this, timestamp)
 
         const { playbackSpeed: speed, holdTime, totalDuration, tracks } = this
 
@@ -868,20 +868,22 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
  * A start time that was given is kept. One the animation picked may
  * have been long ago by the time its first frame renders, after
  * keyframes resolve late or other work holds the main thread, so it
- * starts from then instead. That's decided at its first frame, not a
- * frame flushed before it, and WAAPI follows, so every value starts
- * from the same time.
+ * starts from then instead. WAAPI follows, so every value starts from
+ * the same time. A frame flushed before the first only moves it: it's
+ * decided at the first frame the browser renders.
  */
 function anchor(anim: MultiValueAnimation, now: number) {
     const { startTime } = anim
+    const isPending = startTime === anim.pendingStartTime
     if (
-        startTime === anim.pendingStartTime &&
+        isPending &&
         (anim.startTime = resolveStartTime(startTime!, now)) !== startTime
     ) {
         natives(anim, (native) => syncNative(anim, native))
         regroup(anim)
     }
-    anim.pendingStartTime = undefined
+    anim.pendingStartTime =
+        isPending && isFlushing ? anim.startTime! : undefined
 }
 
 /**
@@ -1008,7 +1010,13 @@ export function run(anim: MultiValueAnimation) {
     if (!anim.driver) {
         anim.driver = driver((timestamp) => {
             anim.tick(timestamp)
-            anim.isOffloaded && anim.driver?.stop()
+            /**
+             * It runs to its first rendered frame, which decides its
+             * start time.
+             */
+            anim.isOffloaded &&
+                anim.pendingStartTime === undefined &&
+                anim.driver?.stop()
         })
     }
 

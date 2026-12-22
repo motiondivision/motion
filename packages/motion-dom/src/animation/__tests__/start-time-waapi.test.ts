@@ -167,6 +167,45 @@ describe("start time with WAAPI", () => {
         animation.stop()
     })
 
+    test("a flushed frame before the first frame doesn't fix the start time of values all on WAAPI", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        const [animation] = animateElement(
+            element,
+            { opacity: [1, 0] },
+            options
+        )
+
+        flushFrame()
+        longTask(150)
+        processFrame(166)
+
+        expect(animations[0].startTime).toBe(166)
+        animation.stop()
+    })
+
+    test("a frame flushed after a long task doesn't sample the animation partway", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        const onComplete = jest.fn()
+        const [animation] = animateElement(
+            element,
+            { height: ["100px", "0px"] },
+            { duration: 0.1, ease: "linear", onComplete }
+        )
+
+        longTask(150)
+        flushFrame()
+        expect(element.style.height).toBe("100px")
+        expect(onComplete).not.toHaveBeenCalled()
+
+        // It starts from the flush, which its first frame is soon after
+        processFrame(166)
+        expect(element.style.height).toBe("84px")
+        expect(onComplete).not.toHaveBeenCalled()
+        animation.stop()
+    })
+
     test("a transform group starts from the first frame after a long task", async () => {
         processFrame(0)
         const element = document.createElement("div")
