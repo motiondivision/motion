@@ -244,6 +244,28 @@ describe("start time with WAAPI", () => {
         animation!.stop()
     })
 
+    test("a transform group started in a rendered frame keeps its start time", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        let animation: { stop: VoidFunction } | undefined
+        frame.update(() => {
+            ;[animation] = animateElement(
+                element,
+                { opacity: [1, 0], y: [0, 100] },
+                options
+            )
+        })
+        processFrame(16)
+        longTask(150)
+        processFrame(200)
+
+        const composed = animations.find(({ keyframes }) =>
+            Array.isArray(keyframes?.transform)
+        )
+        expect(composed!.startTime).toBe(16)
+        animation!.stop()
+    })
+
     test("WAAPI values made in a rendered frame after a long task start then", () => {
         processFrame(0)
         const element = document.createElement("div")

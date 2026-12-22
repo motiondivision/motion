@@ -314,6 +314,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
  * Join its element's transform group, which composes it from now.
  */
 function joinTrack(track: ValueTrack) {
+    anchorPainted(track.parent)
     const group = (track.group = track.composition!.join(track))
     group.isJS || group.schedule(false)
 }
@@ -855,11 +856,7 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
         native.pause()
         native.currentTime = anim.holdTime ?? 0
     } else {
-        /**
-         * Made in a frame the browser renders, it's painted from this
-         * frame, so the start time is decided now.
-         */
-        frameData.isProcessing && !isFlushing && anchor(anim, time.now())
+        anchorPainted(anim)
         native.startTime = anim.startTime
 
         /**
@@ -878,6 +875,14 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
  * the same time. A frame flushed before the first only moves it: it's
  * decided at the first frame the browser renders.
  */
+/**
+ * WAAPI made in a frame the browser renders is painted from this frame,
+ * so the start time is decided now.
+ */
+function anchorPainted(anim: MultiValueAnimation) {
+    frameData.isProcessing && !isFlushing && anchor(anim, time.now())
+}
+
 function anchor(anim: MultiValueAnimation, now: number) {
     const { startTime, pendingStartTime } = anim
     anim.pendingStartTime = undefined
