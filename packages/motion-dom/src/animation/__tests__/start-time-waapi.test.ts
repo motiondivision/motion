@@ -1,4 +1,4 @@
-import { frameData, frameSteps } from "../../frameloop"
+import { frame, frameData, frameSteps } from "../../frameloop"
 import { flushFrame } from "../../frameloop/flush-frame"
 import { time } from "../../frameloop/sync-time"
 import { animateElement } from "../animate/element"
@@ -222,6 +222,46 @@ describe("start time with WAAPI", () => {
             Array.isArray(keyframes?.transform)
         )
         expect(composed!.startTime).toBe(166)
+        animation.stop()
+    })
+
+    test("WAAPI values started in a rendered frame keep their start time", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        let animation: { stop: VoidFunction } | undefined
+        frame.update(() => {
+            ;[animation] = animateElement(
+                element,
+                { opacity: [1, 0] },
+                options
+            )
+        })
+        processFrame(16)
+        longTask(150)
+        processFrame(200)
+
+        expect(animations[0].startTime).toBe(16)
+        animation!.stop()
+    })
+
+    test("a value WAAPI finished during a long task isn't played again", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        const [animation] = animateElement(
+            element,
+            {
+                opacity: [1, 0],
+                height: ["100px", "0px"],
+            },
+            { ...options, opacity: { duration: 0.03, ease: "linear" } } as any
+        )
+        const [native] = animations
+        longTask(150)
+        native.startTime = null
+        native.onfinish?.()
+        processFrame(166)
+
+        expect(native.startTime).toBe(null)
         animation.stop()
     })
 

@@ -5,7 +5,7 @@ import { time } from "./sync-time"
 
 /**
  * Whether the frame being processed is flushed early, rather than one
- * the browser renders.
+ * the browser renders. A flush within a rendered frame is part of it.
  */
 export let isFlushing = false
 
@@ -14,12 +14,15 @@ export let isFlushing = false
  * the DOM is up to date without waiting for the next animation frame.
  */
 export function flushFrame() {
+    const wasFlushing = isFlushing
+    isFlushing ||= !frameData.isProcessing
     const now = time.now()
     frameData.delta = clamp(0, 1000 / 60, now - frameData.timestamp)
     frameData.timestamp = now
-    frameData.isProcessing = isFlushing = true
+    frameData.isProcessing = true
     frameSteps.update.process(frameData)
     frameSteps.preRender.process(frameData)
     frameSteps.render.process(frameData)
-    frameData.isProcessing = isFlushing = false
+    frameData.isProcessing = false
+    isFlushing = wasFlushing
 }

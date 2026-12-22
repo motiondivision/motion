@@ -1,6 +1,7 @@
 import { secondsToMilliseconds } from "motion-utils"
 import { time } from "../frameloop/sync-time"
 import { isFlushing } from "../frameloop/flush-frame"
+import { frameData } from "../frameloop/frame-data"
 import { animateStyle, setStyle } from "../effects/style/output"
 import { sampleDelta } from "./utils/sample-delta"
 import { getFinalKeyframe } from "./keyframes/get-final"
@@ -879,7 +880,10 @@ function anchor(anim: MultiValueAnimation, now: number) {
         isPending &&
         (anim.startTime = resolveStartTime(startTime!, now)) !== startTime
     ) {
-        natives(anim, (native) => syncNative(anim, native))
+        natives(
+            anim,
+            (native, track) => track.isDone || syncNative(anim, native)
+        )
         regroup(anim)
     }
     anim.pendingStartTime =
@@ -1031,7 +1035,15 @@ export function run(anim: MultiValueAnimation) {
     } else if (anim.holdTime !== null) {
         anim.startTime = now - anim.holdTime / (anim.playbackSpeed || 1)
     } else if (!anim.startTime) {
-        anim.startTime = startTime ?? (anim.pendingStartTime = now)
+        /**
+         * Started in a frame the browser renders, its WAAPI values are
+         * painted from now, so that's when it starts.
+         */
+        anim.startTime =
+            startTime ??
+            (frameData.isProcessing && !isFlushing
+                ? now
+                : (anim.pendingStartTime = now))
     }
 
     anim.holdTime = null
