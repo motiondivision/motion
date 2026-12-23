@@ -1,4 +1,5 @@
 {
+    "globalDependencies": ["packages/config/tsconfig.json"],
     "tasks": {
         "clean": {},
         "build": {

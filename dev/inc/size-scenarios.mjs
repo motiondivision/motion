@@ -333,7 +333,7 @@ async function bundleEsbuild(code, withMeta = false) {
         define: { "process.env.NODE_ENV": '"production"' },
         metafile: withMeta,
         logLevel: "silent",
-        target: "es2020",
+        target: "es2022",
     })
     const buf = Buffer.from(res.outputFiles[0].contents)
     const result = {
