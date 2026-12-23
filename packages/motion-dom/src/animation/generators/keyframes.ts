@@ -97,7 +97,12 @@ export function createKeyframes<T extends AnyResolvedKeyframe>(
 
     const setSegment = (t: number) => {
         let i = 0
-        while (i < last && t >= offsets[i + 1]) i++
+        /**
+         * A zero-duration animation that repeats forever has no progress to
+         * read, so t is NaN. That's never before an offset, and so ends on
+         * the final keyframe.
+         */
+        while (i < last && !(t < offsets[i + 1])) i++
 
         const origin = values[i]
         const target = values[i + 1]
@@ -126,7 +131,7 @@ export function createKeyframes<T extends AnyResolvedKeyframe>(
 
                 state.value = mixer(
                     easeSegment(
-                        t >= to ? 1 : t <= from ? 0 : (t - from) / (to - from)
+                        t < to ? (t <= from ? 0 : (t - from) / (to - from)) : 1
                     )
                 )
             }

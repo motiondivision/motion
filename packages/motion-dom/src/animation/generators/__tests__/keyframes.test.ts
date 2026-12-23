@@ -286,4 +286,19 @@ describe("keyframes that hold, move once, then hold", () => {
         expect(generator.next(999).done).toBe(false)
         expect(generator.next(1000).done).toBe(true)
     })
+
+    test("ends on the final keyframe when there's no progress to read", () => {
+        // What a zero-duration animation that repeats forever passes.
+        for (const values of [
+            [0, 100],
+            [0, 50, 100],
+        ]) {
+            const { next } = keyframes({
+                keyframes: values,
+                duration: 0,
+                ease: "linear",
+            })
+            expect(next(NaN).value).toBe(100)
+        }
+    })
 })
