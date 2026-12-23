@@ -4,14 +4,6 @@ import { ResolvedKeyframes } from "../keyframes/KeyframesResolver"
 import { AnimationGeneratorType } from "../types"
 import { isAnimatable } from "./is-animatable"
 
-function hasKeyframesChanged(keyframes: ResolvedKeyframes<any>) {
-    const current = keyframes[0]
-    if (keyframes.length === 1) return true
-    for (let i = 0; i < keyframes.length; i++) {
-        if (keyframes[i] !== current) return true
-    }
-}
-
 export function canAnimate(
     keyframes: ResolvedKeyframes<any>,
     name?: string,
@@ -56,7 +48,8 @@ export function canAnimate(
     }
 
     return (
-        hasKeyframesChanged(keyframes) ||
+        keyframes.length === 1 ||
+        keyframes.some((keyframe) => keyframe !== originKeyframe) ||
         ((type === "spring" || isGenerator(type)) && velocity)
     )
 }

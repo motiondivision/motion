@@ -51,36 +51,32 @@ export function supportsBrowserAnimation<T extends AnyResolvedKeyframe>(
     const { motionValue, name, repeatDelay, repeatType, damping, keyframes } =
         options
 
-    const isAccelerated = Boolean(name && acceleratedValues.has(name))
-
     /**
      * Most values can't be accelerated at all, so check the name before
      * looking at the element or its props.
+     *
+     * Force WAAPI for color properties with browser-only color formats
+     * (oklch, oklab, lab, lch, etc.) that the JS animation path can't parse.
      */
-    if (!isAccelerated && !(name && colorProperties.has(name))) {
+    if (
+        !acceleratedValues.has(name!) &&
+        !(colorProperties.has(name!) && hasBrowserOnlyColors(keyframes))
+    ) {
         return false
     }
 
     const subject = motionValue?.owner?.current
 
-    /**
-     * We use instanceof checks instead of isHTMLElement()/isSVGElement()
-     * because we explicitly **don't** want elements in different timing
-     * contexts (i.e. popups) to be accelerated, as it's not possible to sync
-     * these animations properly with those driven from the main window
-     * frameloop.
-     */
-    if (!(subject instanceof HTMLElement) && !(subject instanceof SVGElement)) {
-        return false
-    }
-
     return (
-        supportsWaapi() &&
         /**
-         * Force WAAPI for color properties with browser-only color formats
-         * (oklch, oklab, lab, lch, etc.) that the JS animation path can't parse.
+         * We use instanceof checks instead of isHTMLElement()/isSVGElement()
+         * because we explicitly **don't** want elements in different timing
+         * contexts (i.e. popups) to be accelerated, as it's not possible to sync
+         * these animations properly with those driven from the main window
+         * frameloop.
          */
-        (isAccelerated || hasBrowserOnlyColors(keyframes)) &&
+        (subject instanceof HTMLElement || subject instanceof SVGElement) &&
+        supportsWaapi() &&
         !repeatDelay &&
         repeatType !== "mirror" &&
         damping !== 0 &&

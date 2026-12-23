@@ -119,8 +119,7 @@ export const layerLimits = { computer: 2000, touch: 100, max: 500 }
 
 let touch: MediaQueryList | undefined
 const isTouch = () =>
-    typeof matchMedia !== "undefined" &&
-    (touch ||= matchMedia("(pointer:coarse)")).matches
+    (touch ||= window.matchMedia?.("(pointer:coarse)"))?.matches
 
 const isOver = (limit: number) =>
     Math.max(repainting.size, repainted.size) > limit

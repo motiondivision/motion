@@ -13,7 +13,6 @@ import {
     UnresolvedKeyframes,
 } from "./KeyframesResolver"
 import { WithRender } from "./types"
-import { isNone } from "./utils/is-none"
 import { makeNoneKeyframesAnimatable } from "./utils/make-none-animatable"
 import { isNumOrPxType, positionalValues } from "./utils/unit-conversion"
 
@@ -161,25 +160,7 @@ export class DOMKeyframesResolver<
     }
 
     resolveNoneKeyframes() {
-        const { unresolvedKeyframes, name } = this
-
-        const noneKeyframeIndexes: number[] = []
-        for (let i = 0; i < unresolvedKeyframes.length; i++) {
-            if (
-                unresolvedKeyframes[i] === null ||
-                isNone(unresolvedKeyframes[i])
-            ) {
-                noneKeyframeIndexes.push(i)
-            }
-        }
-
-        if (noneKeyframeIndexes.length) {
-            makeNoneKeyframesAnimatable(
-                unresolvedKeyframes,
-                noneKeyframeIndexes,
-                name
-            )
-        }
+        makeNoneKeyframesAnimatable(this.unresolvedKeyframes, this.name)
     }
 
     private measure() {

@@ -253,7 +253,7 @@ function resolveNow(target: any[], value: MotionValue) {
  * transforms then compose into two keyframes rather than many sampled
  * ones, which the browser parses slowly.
  */
-function shareSpring(options: any, springs: Record<string, object>) {
+function shareSpring(options: any, springs: Record<string, any>) {
     const { keyframes } = options
     const distance =
         Math.abs(parseFloat(keyframes[1]) - parseFloat(keyframes[0])) || 100
@@ -268,19 +268,13 @@ function shareSpring(options: any, springs: Record<string, object>) {
             options.restDelta,
             options.restSpeed,
         ] + ""
-    const id = curve + distance
+    const { ease, duration } = (springs[curve + distance] ||=
+        createGeneratorEasing(options, distance, spring))
 
-    if (!springs[id]) {
-        const easing = createGeneratorEasing(options, distance, spring)
-        springs[id] = {
-            ease: easing.ease,
-            duration: secondsToMilliseconds(easing.duration),
-            type: keyframesType,
-            curve,
-        }
-    }
-
-    Object.assign(options, springs[id])
+    options.ease = ease
+    options.duration = secondsToMilliseconds(duration)
+    options.type = keyframesType
+    options.curve = curve
 }
 
 function resolve(

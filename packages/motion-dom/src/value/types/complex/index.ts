@@ -28,17 +28,12 @@ export type ComplexValues = Array<
     CSSVariableToken | AnyResolvedKeyframe | Color
 >
 
-export interface ValueIndexes {
-    color: number[]
-    number: number[]
-    var: number[]
-}
+export type ComplexValueType = "color" | "number" | "var"
 
 export interface ComplexValueInfo {
     values: ComplexValues
     split: string[]
-    indexes: ValueIndexes
-    types: Array<keyof ValueIndexes>
+    types: ComplexValueType[]
 }
 
 // this regex consists of the `singleCssVariableRegex|rgbHSLValueRegex|digitRegex`.
@@ -62,34 +57,24 @@ export function analyseComplexValue(
     const originalValue = value.toString()
 
     const values: ComplexValues = []
-    const indexes: ValueIndexes = {
-        color: [],
-        number: [],
-        var: [],
-    }
-    const types: Array<keyof ValueIndexes> = []
+    const types: ComplexValueType[] = []
 
-    let i = 0
     const tokenised = originalValue.replace(complexRegex, (parsedValue) => {
         if (color.test(parsedValue)) {
-            indexes.color.push(i)
             types.push(COLOR_TOKEN)
             values.push(color.parse(parsedValue))
         } else if (parsedValue.startsWith(VAR_FUNCTION_TOKEN)) {
-            indexes.var.push(i)
             types.push(VAR_TOKEN)
             values.push(parsedValue)
         } else {
-            indexes.number.push(i)
             types.push(NUMBER_TOKEN)
             values.push(parseFloat(parsedValue))
         }
-        ++i
         return SPLIT_TOKEN
     })
     const split = tokenised.split(SPLIT_TOKEN)
 
-    return { values, split, indexes, types }
+    return { values, split, types }
 }
 
 function parseComplexValue(v: AnyResolvedKeyframe) {

@@ -72,25 +72,25 @@ export function mixObject(a: MixableObject, b: MixableObject) {
     }
 }
 
+/**
+ * The values of one type, in order.
+ */
+const valuesOf = ({ values, types }: ComplexValueInfo, type: string) =>
+    values.filter((_, i) => types[i] === type)
+
+/**
+ * The origin's values in the order of the target's types.
+ */
 function matchOrder(
     origin: ComplexValueInfo,
-    target: ComplexValueInfo
+    { types }: ComplexValueInfo
 ): ComplexValues {
-    const orderedOrigin: ComplexValues = []
-
-    const pointers = { color: 0, var: 0, number: 0 }
-
-    for (let i = 0; i < target.values.length; i++) {
-        const type = target.types[i]
-        const originIndex = origin.indexes[type][pointers[type]]
-        const originValue = origin.values[originIndex] ?? 0
-
-        orderedOrigin[i] = originValue
-
-        pointers[type]++
-    }
-
-    return orderedOrigin
+    const indexes = { color: 0, var: 0, number: 0 }
+    const byType: { [type: string]: ComplexValues } = {}
+    return types.map(
+        (type) =>
+            (byType[type] ||= valuesOf(origin, type))[indexes[type]++] ?? 0
+    )
 }
 
 export const mixComplex = (
@@ -99,10 +99,10 @@ export const mixComplex = (
 ) => {
     const originStats = analyseComplexValue(origin)
     const targetStats = analyseComplexValue(target)
+    const extra = (type: string) =>
+        valuesOf(originStats, type).length - valuesOf(targetStats, type).length
     const canInterpolate =
-        originStats.indexes.var.length === targetStats.indexes.var.length &&
-        originStats.indexes.color.length === targetStats.indexes.color.length &&
-        originStats.indexes.number.length >= targetStats.indexes.number.length
+        !extra("var") && !extra("color") && extra("number") >= 0
 
     if (canInterpolate) {
         if (

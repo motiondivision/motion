@@ -82,34 +82,23 @@ export function inertia({
         })
     }
 
+    const isSprung = (t: number) => spring && t >= timeReachedBoundary!
+
     checkCatchBoundary(0)
 
     return {
         calculatedDuration: null,
         next: (t: number) => {
             /**
-             * We need to resolve the friction to figure out if we need a
-             * spring but we don't want to do this twice per frame. So here
-             * we flag if we updated for this frame and later if we did
-             * we can skip doing it again.
+             * Friction moves it until it crosses a boundary, from where
+             * a spring takes it.
              */
-            let hasUpdatedFrame = false
-            if (!spring && timeReachedBoundary === undefined) {
-                hasUpdatedFrame = true
+            if (!isSprung(t)) {
                 applyFriction(t)
-                checkCatchBoundary(t)
+                spring || checkCatchBoundary(t)
             }
 
-            /**
-             * If we have a spring and the provided t is beyond the moment the friction
-             * animation crossed the min/max boundary, use the spring.
-             */
-            if (timeReachedBoundary !== undefined && t >= timeReachedBoundary) {
-                return spring!.next(t - timeReachedBoundary)
-            } else {
-                !hasUpdatedFrame && applyFriction(t)
-                return state
-            }
+            return isSprung(t) ? spring!.next(t - timeReachedBoundary!) : state
         },
     }
 }
