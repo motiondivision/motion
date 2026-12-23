@@ -31,12 +31,10 @@ describe("DOMKeyframesResolver", () => {
         )
         resolver.scheduleResolve()
 
-        expect(resolver.state).toBe("scheduled")
         expect(onComplete).not.toHaveBeenCalled()
 
         await nextFrame()
 
-        expect(resolver.state).toBe("complete")
         expect(onComplete).toHaveBeenCalledWith([20, 100], undefined, false)
     })
 
@@ -51,7 +49,6 @@ describe("DOMKeyframesResolver", () => {
         )
         resolver.scheduleResolve()
 
-        expect(resolver.state).toBe("complete")
         expect(onComplete).toHaveBeenCalledWith([50, 100], undefined, false)
     })
 })

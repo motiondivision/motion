@@ -582,10 +582,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
     let hasChurned = false
     let lastChurn = -Infinity
 
-    const has = (key: string) => {
-        for (const track of tracks) if (track.name === key) return true
-    }
-
     /**
      * Write the transform as an inline style, from the motion values, as
      * the renderer would.
@@ -1479,7 +1475,10 @@ function createGroup(owner: TransformOwner): TransformGroup {
             if (group.isJS) return
 
             for (const key in statics) {
-                if (read(owner, key) !== statics[key] && !has(key)) {
+                if (
+                    read(owner, key) !== statics[key] &&
+                    ![...tracks].some(({ name }) => name === key)
+                ) {
                     return schedule(true, true)
                 }
             }

@@ -170,22 +170,11 @@ export function generateTrack<T extends AnyResolvedKeyframe>(
     if (repeat) {
         /**
          * Progress through all iterations, so 2.5 is midway through the
-         * third.
+         * third. The end of an iteration isn't the start of the next.
          */
         const progress = Math.min(currentTime, totalDuration) / resolvedDuration
-
-        let currentIteration = Math.floor(progress)
-        let iterationProgress = progress % 1.0
-
-        /**
-         * If iteration progress is 1 we count that as the end
-         * of the previous iteration.
-         */
-        if (!iterationProgress && progress >= 1) {
-            iterationProgress = 1
-        }
-
-        iterationProgress === 1 && currentIteration--
+        let currentIteration = Math.max(Math.ceil(progress) - 1, 0)
+        let iterationProgress = progress - currentIteration
 
         currentIteration = Math.min(currentIteration, repeat + 1)
 

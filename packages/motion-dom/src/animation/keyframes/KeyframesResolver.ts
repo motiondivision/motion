@@ -166,8 +166,6 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     protected motionValue?: MotionValue<T>
     private onComplete: OnKeyframesResolved<T>
 
-    state: "pending" | "scheduled" | "complete" = "pending"
-
     /**
      * Track whether this resolver is async. If it is, it'll be added to the
      * resolver queue and flushed in the next frame. Resolvers that aren't going
@@ -198,8 +196,6 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     }
 
     scheduleResolve() {
-        this.state = "scheduled"
-
         if (this.isAsync) {
             toResolve.add(this)
 
@@ -272,8 +268,6 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     measureEndState() {}
 
     complete(isForcedComplete = false) {
-        this.state = "complete"
-
         this.onComplete(
             this.unresolvedKeyframes as ResolvedKeyframes<T>,
             this.finalKeyframe as T,
@@ -284,13 +278,6 @@ export class KeyframeResolver<T extends AnyResolvedKeyframe = any> {
     }
 
     cancel() {
-        if (this.state === "scheduled") {
-            toResolve.delete(this)
-            this.state = "pending"
-        }
-    }
-
-    resume() {
-        if (this.state === "pending") this.scheduleResolve()
+        toResolve.delete(this)
     }
 }
