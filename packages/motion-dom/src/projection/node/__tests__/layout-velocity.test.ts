@@ -1,4 +1,5 @@
 import { Box, MotionGlobalConfig } from "motion-utils"
+import { supportPlayback } from "../../../animation/playback"
 import { spring } from "../../../animation/generators/spring"
 import { frameData } from "../../../frameloop"
 import { processFrame } from "../../../frameloop/process-frame"
@@ -157,18 +158,13 @@ describe("layout velocity", () => {
             })
             await scene.change(() => (node.box = layouts[i % 2]))
             await step(2)
-            const prev = right()
             await step()
 
             expectClose([right()], [expected.next(t).value], 1)
             // Only the right edge ever moves.
             expect(node.drawn().x.min).toBeCloseTo(100)
 
-            // A spring from rest hands on the speed of its last frame.
-            velocity =
-                i === 1
-                    ? ((right() - prev) / frameLength) * 1000
-                    : expected.velocity!(t)
+            velocity = expected.velocity!(t)
         }
     })
 
@@ -202,6 +198,62 @@ describe("layout velocity", () => {
                 expectClose([child.drawn().x.min - min - 20], [min], 1.5)
                 await step()
             }
+        }
+    )
+
+    test("a child holds its place when its parent starts to move during its animation", async () => {
+        const scene = createScene()
+        const parent = scene.add(makeBox(0, 0, 400, 300), physics)
+        const child = scene.add(makeBox(20, 20, 100, 100), physics, { parent })
+        const expectHeld = async (frames: number) => {
+            for (let i = 0; i < frames; i++) {
+                await step()
+                expectClose([child.drawn().x.min], [20], 0.1)
+            }
+        }
+
+        await scene.change(() => (child.box = makeBox(20, 60, 100, 100)))
+        await expectHeld(4)
+
+        // The parent starts from rest, and its child is mid-spring.
+        await scene.change(() => {
+            parent.box = makeBox(400, 0, 400, 300)
+            child.box = makeBox(20, 100, 100, 100)
+        })
+        await expectHeld(4)
+
+        await scene.change(() => {
+            parent.box = makeBox(0, 0, 400, 300)
+            child.box = makeBox(20, 20, 100, 100)
+        })
+        await expectHeld(60)
+    })
+
+    test.each([0.5, 2])(
+        "a spring playing at speed %s hands on the speed it's seen to move at",
+        async (speed) => {
+            supportPlayback()
+            const scene = createScene()
+            const node = scene.add(makeBox(0, 0, 100, 100), physics)
+            const left = () => node.drawn().x.min
+
+            await scene.change(() => (node.box = makeBox(400, 0, 100, 100)))
+            await step()
+            node.currentAnimation.speed = speed
+            await step(6)
+            const t = (1 + 6 * speed) * frameLength
+            const first = spring({ ...start, keyframes: [0, 400] })
+            const from = left()
+            expectClose([from], [first.next(t).value], 1)
+
+            await scene.change(() => (node.box = makeBox(0, 0, 100, 100)))
+            const second = spring({
+                ...start,
+                keyframes: [from, 0],
+                velocity: first.velocity!(t) * speed,
+            })
+            await step(5)
+            expectClose([left()], [second.next(5 * frameLength).value], 2)
         }
     )
 })

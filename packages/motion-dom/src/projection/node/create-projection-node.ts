@@ -1227,15 +1227,17 @@ export function createProjectionNode<I>({
                 const edges = isRunning && this.animationEdges
                 /**
                  * How fast its progress is moving, in progress (0-1) per
-                 * second. Without an impulse it's worked out from the
+                 * second. A spring knows. Otherwise it's worked out from the
                  * value's last two frames, as its own getVelocity() reads 0
                  * once the last frame is 30ms old, which a slow frame or a
                  * long render before this snapshot can pass. NaN before its
                  * second frame.
                  */
                 const value = this.motionValue as any
-                const [, impulseVelocity = 0, progressVelocity] =
-                    this.impulse || []
+                const [progressVelocity, impulseVelocity = 0] = (
+                    (isRunning && this.impulse?.[1]()) ||
+                    []
+                ).map((v) => (v * this.currentAnimation!.speed) / 1000)
                 const progress =
                     (isRunning &&
                         (progressVelocity ??
@@ -2008,14 +2010,14 @@ export function createProjectionNode<I>({
          * relativeStart is the start velocity of each edge inside the
          * parent, and relativeLayout where the animation ends inside it.
          * impulse is how far 1px/s of start velocity has moved an edge so
-         * far, how fast it's still moving it, and the progress velocity of
-         * the spring it runs next to.
+         * far, and a function that returns the velocity of a spring's
+         * progress and of its response to 1000px/s, per second of animation.
          */
         animationEdges?: number[]
         startVelocity?: number | number[]
         relativeStart?: number[]
         relativeLayout?: Box
-        impulse?: number[]
+        impulse?: [number, () => number[]]
 
         setAnimationOrigin(
             delta: Delta,
@@ -2278,7 +2280,7 @@ export function createProjectionNode<I>({
                      * Only springs take a velocity. A tween keeps one
                      * driver, so its controls (pause, time) reach it all.
                      */
-                    if ((velocity || this.relativeStart) && !options.repeat) {
+                    if (!options.repeat) {
                         if (typeof velocity === "number") {
                             mainVelocity = velocity
                         } else {
@@ -2289,6 +2291,11 @@ export function createProjectionNode<I>({
                              * thrown element keeps its size. One generator
                              * steps both, so one animation drives them and
                              * its controls reach them.
+                             *
+                             * A spring that starts from rest also hands on
+                             * the exact velocity it has when interrupted. A
+                             * parent and child that move against each other
+                             * only cancel out if both do.
                              */
                             transition = {
                                 ...transition,
@@ -2298,29 +2305,38 @@ export function createProjectionNode<I>({
                                      * Coarse rest thresholds, as most edges
                                      * take a fraction of the response.
                                      */
-                                    const kick = spring({
-                                        restDelta: 0.1,
-                                        restSpeed: 1,
-                                        ...o,
-                                        keyframes: [0, 0],
-                                        velocity: 1000,
-                                    })
+                                    const kick =
+                                        (velocity || this.relativeStart) &&
+                                        spring({
+                                            restDelta: 0.1,
+                                            restSpeed: 1,
+                                            ...o,
+                                            keyframes: [0, 0],
+                                            velocity: 1000,
+                                        })
+                                    let time = 0
+                                    const getVelocity = () => [
+                                        main.velocity!(time),
+                                        kick ? kick.velocity!(time) : 0,
+                                    ]
                                     const generator = {
-                                        calculatedDuration: null as
-                                            | number
-                                            | null,
+                                        calculatedDuration:
+                                            main.calculatedDuration,
                                         next: (t: number) => {
-                                            const state = main.next(t)
-                                            const { value, done } = kick.next(t)
+                                            const state = main.next((time = t))
+                                            const added = kick && kick.next(t)
                                             this.impulse = [
-                                                value / 1000,
-                                                kick.velocity!(t) / 1000,
-                                                main.velocity!(t) / 1000,
+                                                added ? added.value / 1000 : 0,
+                                                getVelocity,
                                             ]
-                                            state.done = state.done && done
+                                            if (added && !added.done) {
+                                                state.done = false
+                                            }
                                             return state
                                         },
                                     }
+                                    if (!kick) return generator
+
                                     /**
                                      * Measure the duration now, then go back
                                      * to the start, so a delay shows the

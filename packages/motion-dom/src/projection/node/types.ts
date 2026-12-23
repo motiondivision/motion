@@ -146,11 +146,10 @@ export interface IProjectionNode<I = unknown> {
     animationValues?: ResolvedValues
     currentAnimation?: AnimationPlaybackControlsWithThen
     /**
-     * While a layout animation runs with velocity: how far 1px/s of start
-     * velocity has moved an edge, how fast it's still moving it, and the
-     * progress velocity.
+     * While a layout spring runs: how far 1px/s of start velocity has moved
+     * an edge, and a function that returns the spring's velocities.
      */
-    impulse?: number[]
+    impulse?: [number, () => number[]]
     isTreeAnimating?: boolean
     isAnimationBlocked?: boolean
     setAnimationOrigin(
