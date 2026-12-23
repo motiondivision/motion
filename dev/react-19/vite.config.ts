@@ -1,6 +1,7 @@
 import path from "path"
 import react from "@vitejs/plugin-react-swc"
 import { defineConfig } from "vite"
+import { compileForOldBrowsers } from "../inc/vite-old-browsers.mjs"
 
 // https://vitejs.dev/config/
 /**
@@ -22,7 +23,7 @@ export default defineConfig({
         port: parseInt(process.env.TEST_PORT || "9991"),
         hmr: false,
     },
-    plugins: [react(), markFeatureFetches()],
+    plugins: [react(), markFeatureFetches(), compileForOldBrowsers()],
     resolve: {
         dedupe: ["react", "react-dom"],
         alias: {
