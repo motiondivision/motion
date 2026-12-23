@@ -2501,6 +2501,56 @@ describe("independent transform acceleration", () => {
             animation.forEach((a) => a.stop())
         })
 
+        it("holds the first keyframe for the delay's share of the timeline", async () => {
+            const element = document.createElement("div")
+            const scrollTimeline = {}
+            const timeline = { timeline: scrollTimeline, observe: jest.fn() }
+
+            const animation = animateElement(
+                element,
+                { x: [0, 100] },
+                { ease: "linear", duration: 1, delay: 1 }
+            )
+            animation.forEach((a) => a.attachTimeline(timeline as any))
+            await nextFrame()
+
+            const [native] = created(element).filter(
+                (a) => a.timeline === scrollTimeline
+            )
+            expect(native.keyframes!.transform).toEqual([
+                "translateX(0px) ",
+                "translateX(0px) ",
+                "translateX(100px) ",
+            ])
+            expect((native.keyframes as any).offset).toEqual([0, 0.5, 1])
+
+            /**
+             * Its value is where the timeline is, not the clock.
+             */
+            ;(native as any).effect = {
+                getComputedTiming: () => ({ progress: 0.75 }),
+            }
+            expect((animation[0] as any).sampleAt(0)).toBe(50)
+            animation.forEach((a) => a.stop())
+        })
+
+        it("follows the timeline from JS if a value repeats", async () => {
+            const element = document.createElement("div")
+            const timeline = { timeline: {}, observe: jest.fn(() => () => {}) }
+
+            const animation = animateElement(
+                element,
+                { x: [0, 100] },
+                { ease: "linear", duration: 1, repeat: 1 }
+            )
+            animation.forEach((a) => a.attachTimeline(timeline as any))
+            await nextFrame()
+
+            expect(running(element)).toHaveLength(0)
+            expect(timeline.observe).toHaveBeenCalled()
+            animation.forEach((a) => a.stop())
+        })
+
         it("doesn't split a span of one value at another's keyframe", async () => {
             const element = document.createElement("div")
             const scrollTimeline = {}

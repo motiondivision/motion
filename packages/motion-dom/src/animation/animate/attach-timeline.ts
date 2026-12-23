@@ -7,6 +7,62 @@ import {
 } from "../MultiValueAnimation"
 import { initTrack } from "../track"
 import { TimelineWithFallback } from "../types"
+import { forgetLayer } from "../waapi/transforms/groups"
+import {
+    groupSupport,
+    type FitTimeline,
+} from "../waapi/transforms/TransformAnimation"
+
+/**
+ * Each animation runs from its start to its end over the timeline, as one
+ * followed from JS does. Its delay holds the first keyframe for its share.
+ * There's no room for repeats.
+ */
+const fitTimeline: FitTimeline = (
+    { options: { delay, repeat }, totalDuration },
+    native
+) => {
+    native[0] = native[1] = 0
+    native[4] = 1
+    if (delay) {
+        const share = totalDuration / (delay + totalDuration)
+        native[5] = [0, ...native[5].map((o) => 1 - share + o * share)]
+        native[6] = [native[6][0], ...native[6]]
+        native[7].unshift("linear")
+    }
+    return !repeat
+}
+
+const scrollGroup: typeof groupSupport.scroll = (
+    group,
+    { timeline, onAttach },
+    compose,
+    create
+) => {
+    const composed = compose(fitTimeline)
+    if (!composed) return
+
+    const { 5: offset, 6: props, 7: easing } = composed
+    const animation = create(
+        { ...props, offset, easing } as PropertyIndexedKeyframes,
+        { duration: 1000, fill: "both" }
+    )
+    animation.timeline = timeline as AnimationTimeline
+    onAttach ? onAttach(animation) : animation.play()
+    group.isScrolling = true
+    group.scrollTime = (track) => {
+        const progress =
+            track.scrollTimeline &&
+            animation.effect?.getComputedTiming().progress
+        return progress && progress * track.iterationDuration * 1000
+    }
+
+    /**
+     * If it was held before it joined its timeline, the end of that
+     * hold has nothing to return.
+     */
+    forgetLayer(group)
+}
 
 /**
  * Make a shared animation follow a timeline.
@@ -85,4 +141,5 @@ function attachTimeline(
  */
 export const supportTimelines = () => {
     timelineSupport.attach = attachTimeline
+    groupSupport.scroll = scrollGroup
 }
