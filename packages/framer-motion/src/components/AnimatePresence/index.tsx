@@ -64,11 +64,15 @@ export const AnimatePresence = ({
     const presentChildren = useMemo(() => onlyElements(children), [children])
 
     /**
+     * When the AnimatePresence itself is exiting, so are all its children.
+     */
+    const isRemoving = propagate && !isParentPresent
+
+    /**
      * Track the keys of the currently rendered children. This is used to
      * determine which children are exiting.
      */
-    const presentKeys =
-        propagate && !isParentPresent ? [] : presentChildren.map(getChildKey)
+    const presentKeys = isRemoving ? [] : presentChildren.map(getChildKey)
 
     /**
      * If `initial={false}` we only want to pass this to components in the first render.
@@ -76,14 +80,9 @@ export const AnimatePresence = ({
     const isInitialRender = useRef(true)
 
     /**
-     * Track which exiting children have finished animating out.
+     * Whether each exiting child has finished animating out.
      */
     const exitComplete = useConstant(() => new Map<ComponentKey, boolean>())
-
-    /**
-     * Track which components are currently processing exit to prevent duplicate processing.
-     */
-    const exitingComponents = useRef(new Set<ComponentKey>())
 
     /**
      * Save children to render as React state. To ensure this component is concurrent-safe,
@@ -93,10 +92,8 @@ export const AnimatePresence = ({
     const [renderedChildren, setRenderedChildren] = useState(presentChildren)
 
     useIsomorphicLayoutEffect(() => {
-        if (propagate && !isParentPresent && !renderedChildren.length) {
-            safeToRemove?.()
-        }
-    }, [isParentPresent, propagate, renderedChildren.length, safeToRemove])
+        if (isRemoving && !renderedChildren.length) safeToRemove?.()
+    }, [isRemoving, renderedChildren.length, safeToRemove])
 
     /**
      * When every exit completes, we re-render to remove the exited children
@@ -121,16 +118,13 @@ export const AnimatePresence = ({
         /**
          * Update complete status of exiting children.
          */
-        for (let i = 0; i < renderedChildren.length; i++) {
-            const key = getChildKey(renderedChildren[i])
+        for (const child of renderedChildren) {
+            const key = getChildKey(child)
 
-            if (!presentKeys.includes(key)) {
-                if (exitComplete.get(key) !== true) {
-                    exitComplete.set(key, false)
-                }
-            } else {
+            if (presentKeys.includes(key)) {
                 exitComplete.delete(key)
-                exitingComponents.current.delete(key)
+            } else {
+                exitComplete.set(key, !!exitComplete.get(key))
             }
         }
     }, [renderedChildren, presentKeys.length, presentKeys.join("-")])
@@ -211,29 +205,17 @@ export const AnimatePresence = ({
                 const key = getChildKey(child)
 
                 const isPresent =
-                    propagate && !isParentPresent
-                        ? false
-                        : presentChildren === renderedChildren ||
-                          presentKeys.includes(key)
+                    !isRemoving &&
+                    (presentChildren === renderedChildren ||
+                        presentKeys.includes(key))
 
                 const onExit = () => {
-                    if (exitingComponents.current.has(key)) {
-                        return
-                    }
+                    // Ignore a child that's present, or has already exited
+                    if (exitComplete.get(key) !== false) return
 
-                    if (exitComplete.has(key)) {
-                        exitingComponents.current.add(key)
-                        exitComplete.set(key, true)
-                    } else {
-                        return
-                    }
+                    exitComplete.set(key, true)
 
-                    let isEveryExitComplete = true
-                    exitComplete.forEach((isExitComplete) => {
-                        if (!isExitComplete) isEveryExitComplete = false
-                    })
-
-                    if (isEveryExitComplete) {
+                    if ([...exitComplete.values()].every(Boolean)) {
                         forceRender?.()
                         /**
                          * Re-diff rather than setting the children to render
