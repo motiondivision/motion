@@ -61,6 +61,11 @@ const ORIGIN_DEFAULTS: Record<string, Record<string, number>> = {
  */
 const ASPECT_TOLERANCE = 0.2
 
+/**
+ * Removes the names and styles of the transition that last wrote them.
+ */
+let releaseActive: VoidFunction | undefined
+
 export function startViewAnimation(
     builder: ViewTransitionBuilder
 ): Promise<GroupAnimation> {
@@ -439,12 +444,26 @@ export function startViewAnimation(
     }
 
     const cleanup = () => {
+        if (releaseActive !== cleanup) return
+        releaseActive = undefined
         releaseViewTransitionNames(assigned, classed, grouped)
         css.remove() // Write
     }
 
+    /**
+     * A transition only settles after the one that replaces it has started,
+     * even if its animations are finished. So release it here, before we write
+     * to the same elements. Its own cleanup is then a no-op, as it would
+     * remove what we wrote.
+     */
+    releaseActive?.()
+    releaseActive = cleanup
+
     const callback = async () => {
         await update()
+
+        // Replaced while the update was pending, so there's nothing to capture.
+        if (releaseActive !== cleanup) return
 
         /**
          * Re-resolve so elements created by the update are named for the new

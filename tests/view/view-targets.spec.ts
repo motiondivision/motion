@@ -43,6 +43,10 @@ interface ViewResult {
     boxGroup: number | null
     boxOld: number | null
     boxOldEasing: string | null
+    name: string
+    otherName: string
+    afterName: string
+    hasStyleAfter: boolean
     error: string | null
 }
 
@@ -553,4 +557,36 @@ test.describe("animateView() target resolution", () => {
         // the additive plus-lighter blend must be dropped (else a bright streak).
         expect(result.blendKept).toBe(false)
     })
+
+    /**
+     * Each transition writes names and styles to the same elements. The end of
+     * the earlier one must not remove what the later one has written.
+     */
+    for (const [title, query] of [
+        ["interrupts a running transition", ""],
+        ["interrupts a transition whose update is pending", "?pending"],
+        ["is queued behind another", "?wait"],
+    ]) {
+        test(`an element still morphs when its transition ${title}`, async ({
+            page,
+        }) => {
+            await page.goto(`view/view-interrupt.html${query}`)
+            const result = await readResult(page)
+            test.skip(!result.supported, "No startViewTransition support")
+
+            expect(result.error).toBeNull()
+            expect(result.name).toMatch(/^motion-view-\d+$/)
+            expect(result.pseudos).toContain(
+                `::view-transition-group(${result.name})`
+            )
+            expect(result.cls).toBe("tag")
+            expect(result.css).toContain("animation-timing-function")
+
+            // The earlier transition's other elements are released, and so is
+            // everything once the later transition ends.
+            expect(result.otherName).toBe("none")
+            expect(result.afterName).toBe("none")
+            expect(result.hasStyleAfter).toBe(false)
+        })
+    }
 })
