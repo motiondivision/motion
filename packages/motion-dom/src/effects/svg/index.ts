@@ -8,6 +8,7 @@ import { MotionValue } from "../../value"
 import { numberValueTypes } from "../../value/types/maps/number"
 import { getAttrRender } from "../attr"
 import {
+    addStyleValue,
     getStyleRender,
     readStyleValue,
     RenderSource,
@@ -140,6 +141,7 @@ export const readSVGValue = (element: SVGElement, key: string) => {
  */
 export const svgSubjectEffect = /*@__PURE__*/ createEffect(addSVGValue, {
     nodes: nodeStore,
+    extend: addStyleValue,
 })
 
 export const svgEffect = /*@__PURE__*/ createSelectorEffect(svgSubjectEffect)

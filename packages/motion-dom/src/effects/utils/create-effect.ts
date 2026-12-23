@@ -44,6 +44,12 @@ export interface EffectOptions<Subject extends object> {
     nodes?: WeakMap<object, MotionNode>
 
     /**
+     * How the nodes of a simpler effect in the same store bind a key. This
+     * effect writes all that one does, so it takes over a node it made.
+     */
+    extend?: Function
+
+    /**
      * During a frame, write each change as it's made rather than in
      * `step`. For subjects a write can't make the browser lay out.
      * The write is given the value that changed and uses it or the
@@ -108,7 +114,7 @@ export function createEffect<Subject extends object>(
 ): Effect<Subject>
 export function createEffect<Subject extends object>(
     addValue: AddEffectValue<Subject>,
-    { step, sync, nodes, ...options }: EffectOptions<Subject> = {}
+    { step, sync, nodes, extend, ...options }: EffectOptions<Subject> = {}
 ): Effect<Subject> {
     const own = new WeakMap<Subject, MotionNode<Subject>>()
 
@@ -119,6 +125,7 @@ export function createEffect<Subject extends object>(
      */
     const state = (subject: Subject) => {
         const node = nodes?.get(subject)
+        if (extend && node?.bind === extend) node.bind = addValue as any
         return node?.bind === addValue ? node : own.get(subject)
     }
 
