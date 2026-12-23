@@ -25,7 +25,6 @@ import { getValueTransition } from "../../animation/utils/get-value-transition"
 import { cancelFrame, frame, frameData } from "../../frameloop"
 import { flushFrame } from "../../frameloop/flush-frame"
 import { microtask } from "../../frameloop/microtask"
-import { time } from "../../frameloop/sync-time"
 import type { Process } from "../../frameloop/types"
 import { elementDragControls } from "../../gestures/drag/state/controls"
 import type { MotionNodeOptions } from "../../node/types"
@@ -1227,33 +1226,46 @@ export function createProjectionNode<I>({
                 const isRunning = this.currentAnimation?.state === "running"
                 const edges = isRunning && this.animationEdges
                 /**
+                 * How fast its progress is moving, in progress (0-1) per
+                 * second. Without an impulse it's worked out from the
+                 * value's last two frames, as its own getVelocity() reads 0
+                 * once the last frame is 30ms old, which a slow frame or a
+                 * long render before this snapshot can pass. NaN before its
+                 * second frame.
+                 */
+                const value = this.motionValue as any
+                const [, impulseVelocity = 0, progressVelocity] =
+                    this.impulse || []
+                const progress =
+                    (isRunning &&
+                        (progressVelocity ??
+                            (value?.current - value?.prevFrameValue) /
+                                (value?.updatedAt - value?.prevUpdatedAt))) ||
+                    0
+                /**
+                 * An edge's velocity: its share of the progress, and what's
+                 * left of the velocity it started with.
+                 */
+                const getVelocity = (distance: number, start: any, i: number) =>
+                    distance * progress + (start?.[i] || 0) * impulseVelocity
+
+                /**
                  * A child moving inside its parent hands on only its
                  * velocity relative to the parent.
                  */
                 if (isRunning && this.relativeTarget) {
-                    this.snapshot.relativeVelocity =
-                        this.relativeVelocity?.slice() || []
+                    const from = toEdges(this.relativeTargetOrigin!)
+                    this.snapshot.relativeVelocity = (
+                        this.relativeLayout ? toEdges(this.relativeLayout) : []
+                    ).map((to, i) =>
+                        getVelocity(to - from[i], this.relativeStart, i)
+                    )
                 }
-                /**
-                 * Worked out from the value's last two frames, as its own
-                 * getVelocity() reads 0 once the last frame is 30ms old,
-                 * which a slow frame or a long render before this snapshot
-                 * can pass. NaN before its second frame. In progress
-                 * (0-1000) per ms, which is edge px per second.
-                 */
-                const value = this.motionValue as any
-                const progress =
-                    (edges &&
-                        (value.current - value.prevFrameValue) /
-                            (value.updatedAt - value.prevUpdatedAt)) ||
-                    0
                 const velocity = [0, 1, 2, 3, 4, 5].map(
                     (i) =>
                         (i < 4
                             ? edges &&
-                              (this.edgeValues
-                                  ? this.edgeVelocity!(i)
-                                  : -edges[i] * progress)
+                              getVelocity(-edges[i], this.startVelocity, i)
                             : visualElement
                                   ?.getValue(i < 5 ? "x" : "y")
                                   ?.getVelocity()) || 0
@@ -1991,26 +2003,19 @@ export function createProjectionNode<I>({
          * Layout velocity.
          * animationEdges are the offsets (px) of the x min, x max, y min and
          * y max edges from the layout at the start of the animation.
-         * startVelocity is for the next animation: one progress velocity for
-         * a curved path, or a velocity (px/s) for each edge.
-         * edgeValues hold the latest edge offsets while each edge runs on
-         * its own spring, and edgeVelocity reads an edge's velocity.
+         * startVelocity is what the animation starts with: one progress
+         * velocity for a curved path, or a velocity (px/s) for each edge.
+         * relativeStart is the start velocity of each edge inside the
+         * parent, and relativeLayout where the animation ends inside it.
+         * impulse is how far 1px/s of start velocity has moved an edge so
+         * far, how fast it's still moving it, and the progress velocity of
+         * the spring it runs next to.
          */
         animationEdges?: number[]
         startVelocity?: number | number[]
-        edgeValues?: number[]
-        edgeVelocity?: (i: number) => number
-        /**
-         * relativeVelocity is measured each frame while a child moves inside
-         * its parent. relativeStart is the relative velocity of the next
-         * animation, and impulse is how far one px/s of it has moved the
-         * child so far.
-         */
-        relativeVelocity?: number[]
-        relativeTime?: number
         relativeStart?: number[]
-        impulse?: number
-        isSpringLayout?: boolean
+        relativeLayout?: Box
+        impulse?: number[]
 
         setAnimationOrigin(
             delta: Delta,
@@ -2027,7 +2032,7 @@ export function createProjectionNode<I>({
             }
             this.attemptToResolveRelativeTarget = !hasOnlyRelativeTargetChanged
 
-            const relativeLayout = createBox()
+            const relativeLayout = (this.relativeLayout = createBox())
 
             const isSharedLayoutAnimation =
                 snapshot?.source !== this.layout?.source
@@ -2051,7 +2056,7 @@ export function createProjectionNode<I>({
             const box = this.layout?.layoutBox
             let edges =
                 box &&
-                [box.x.min, box.x.max, box.y.min, box.y.max].map((edge, i) => {
+                toEdges(box).map((edge, i) => {
                     const { translate, scale, originPoint } =
                         delta[i < 2 ? "x" : "y"]
                     return (edge - originPoint) * (scale - 1) + translate
@@ -2061,12 +2066,7 @@ export function createProjectionNode<I>({
              */
             if (!edges?.every(isFinite)) edges = undefined
             this.animationEdges = edges
-            this.edgeValues =
-                this.startVelocity =
-                this.impulse =
-                this.relativeVelocity =
-                this.relativeStart =
-                    undefined
+            this.startVelocity = this.impulse = this.relativeStart = undefined
 
             /**
              * A shared snapshot is measured with the old element's own
@@ -2109,23 +2109,34 @@ export function createProjectionNode<I>({
             this.mixTargetDelta = (latest: number) => {
                 const progress = latest / 1000
                 const point = interpolate?.(progress)
-                const values = this.edgeValues
+                const impulse = this.impulse?.[0]
 
                 for (let i = 0; i < 2; i++) {
                     const axis = i ? "y" : "x"
-                    values
-                        ? edgesToDelta(
-                              targetDelta[axis],
-                              delta[axis],
-                              this.layout!.layoutBox[axis],
-                              values[i * 2],
-                              values[i * 2 + 1]
-                          )
-                        : mixAxisDeltaLinear(
-                              targetDelta[axis],
-                              delta[axis],
-                              progress
-                          )
+                    const output = targetDelta[axis]
+                    mixAxisDeltaLinear(output, delta[axis], progress)
+
+                    /**
+                     * Springs are linear, so each edge's own velocity adds
+                     * the impulse response on top of the mix.
+                     */
+                    if (impulse && this.startVelocity) {
+                        const { min, max } = this.layout!.layoutBox[axis]
+                        const length = max - min
+                        const v = this.startVelocity as number[]
+                        const minOffset = v[i * 2] * impulse
+                        const maxOffset = v[i * 2 + 1] * impulse
+                        const { scale } = output
+                        if (length) {
+                            output.scale = Math.max(
+                                0,
+                                scale + (maxOffset - minOffset) / length
+                            )
+                        }
+                        output.translate +=
+                            minOffset -
+                            (min - output.originPoint) * (output.scale - scale)
+                    }
                 }
 
                 if (point) {
@@ -2155,32 +2166,13 @@ export function createProjectionNode<I>({
                      */
                     mixBox(this.relativeTarget, from, to, progress)
 
-                    /**
-                     * Springs are linear, so the child's own velocity adds
-                     * the impulse response on top of the mix.
-                     */
-                    /**
-                     * Only springs take velocity, so a tween skips this.
-                     */
-                    if (this.isSpringLayout) {
-                        const box = this.relativeTarget
-                        const impulse = this.impulse || 0
-                        const start = this.relativeStart
-                        const now = time.now()
-                        const dt = (now - this.relativeTime!) / 1000
-                        this.relativeTime = now
-                        const speeds = (this.relativeVelocity ||= [0, 0, 0, 0])
-                        for (let i = 0; i < 4; i++) {
-                            const axis = i < 2 ? "x" : "y"
-                            const edge = i & 1 ? "max" : "min"
-                            if (start) box[axis][edge] += start[i] * impulse
-                            if (prevRelativeTarget && dt > 0) {
-                                speeds[i] =
-                                    (box[axis][edge] -
-                                        prevRelativeTarget[axis][edge]) /
-                                    dt
-                            }
-                        }
+                    const start = this.relativeStart
+                    if (impulse && start) {
+                        const { x, y } = this.relativeTarget
+                        x.min += start[0] * impulse
+                        x.max += start[1] * impulse
+                        y.min += start[2] * impulse
+                        y.max += start[3] * impulse
                     }
 
                     /**
@@ -2236,7 +2228,7 @@ export function createProjectionNode<I>({
         startAnimation(options: ValueAnimationOptions<number>) {
             this.notifyListeners("animationStart")
 
-            const isSpring = (this.isSpringLayout = options.type === "spring")
+            const isSpring = options.type === "spring"
 
             /**
              * The transition the node was given, which it's cleared of once
@@ -2245,7 +2237,7 @@ export function createProjectionNode<I>({
             const { transition: clockKey } = this.options
             this.currentAnimation?.stop()
             this.resumingFrom?.currentAnimation?.stop()
-            if (this.resumingFrom) this.resumingFrom.edgeValues = undefined
+            if (this.resumingFrom) this.resumingFrom.impulse = undefined
 
             this.pendingAnimation && cancelFrame(this.pendingAnimation)
 
@@ -2265,7 +2257,6 @@ export function createProjectionNode<I>({
                  * it ends on time.
                  */
                 const velocity = this.startVelocity
-                this.startVelocity = undefined
 
                 let transition: any = options
                 let mainVelocity = 0
@@ -2287,79 +2278,46 @@ export function createProjectionNode<I>({
                      * Only springs take a velocity. A tween keeps one
                      * driver, so its controls (pause, time) reach it all.
                      */
-                    const relative = this.relativeStart
-                    if ((velocity || relative) && !options.repeat) {
+                    if ((velocity || this.relativeStart) && !options.repeat) {
                         if (typeof velocity === "number") {
                             mainVelocity = velocity
                         } else {
                             /**
-                             * Each edge (x min, x max, y min, y max) gets its
-                             * own spring in pixels, with its own start
-                             * velocity. An edge that doesn't move keeps
-                             * still, and a thrown element keeps its size.
-                             * One generator steps them all with the main
-                             * spring, so one animation drives them and its
-                             * controls reach them all.
+                             * The response to 1000 px/s runs next to the main
+                             * spring, and each edge adds its share of it, so
+                             * an edge that doesn't move keeps still, and a
+                             * thrown element keeps its size. One generator
+                             * steps both, so one animation drives them and
+                             * its controls reach them.
                              */
-                            const edges = velocity && this.animationEdges!
                             transition = {
                                 ...transition,
                                 type: (o: any) => {
-                                    const springs = [
-                                        o.velocity,
-                                        ...(velocity || []),
-                                    ].map((v, i) =>
-                                        spring({
-                                            ...o,
-                                            keyframes: i
-                                                ? [edges![i - 1], 0]
-                                                : o.keyframes,
-                                            velocity: v,
-                                        })
-                                    )
-                                    const count = springs.length
+                                    const main = spring(o)
                                     /**
-                                     * The response to 1000 px/s, for a
-                                     * child's velocity inside its parent.
-                                     * Coarse rest thresholds, because a
-                                     * small offset of it is far below 1px.
+                                     * Coarse rest thresholds, as most edges
+                                     * take a fraction of the response.
                                      */
-                                    relative &&
-                                        springs.push(
-                                            spring({
-                                                ...o,
-                                                keyframes: [0, 0],
-                                                velocity: 1000,
-                                                restDelta: 0.5,
-                                                restSpeed: 5,
-                                            })
-                                        )
-                                    let time = 0
-                                    const values: number[] = []
+                                    const kick = spring({
+                                        restDelta: 0.1,
+                                        restSpeed: 1,
+                                        ...o,
+                                        keyframes: [0, 0],
+                                        velocity: 1000,
+                                    })
                                     const generator = {
                                         calculatedDuration: null as
                                             | number
                                             | null,
                                         next: (t: number) => {
-                                            time = t
-                                            const state = springs[0].next(t)
-                                            let done = state.done
-                                            for (
-                                                let i = 1;
-                                                i < springs.length;
-                                                i++
-                                            ) {
-                                                const { value, done: rest } =
-                                                    springs[i].next(t)
-                                                if (i < count) {
-                                                    values[i - 1] = value
-                                                } else {
-                                                    this.impulse = value / 1000
-                                                }
-                                                done = done && rest
-                                            }
-                                            if (edges) this.edgeValues = values
-                                            state.done = done
+                                            const state = main.next(t)
+                                            const { value, done } = kick.next(t)
+                                            this.impulse = [
+                                                value / 1000,
+                                                kick.velocity!(t) / 1000,
+                                                main.velocity!(t) / 1000,
+                                            ]
+                                            state.done = state.done && done
                                             return state
                                         },
                                     }
@@ -2371,8 +2329,6 @@ export function createProjectionNode<I>({
                                     generator.calculatedDuration =
                                         calcGeneratorDuration(generator)
                                     generator.next(0)
-                                    this.edgeVelocity = (i) =>
-                                        springs[i + 1].velocity!(time)
                                     return generator
                                 },
                             }
@@ -2430,8 +2386,6 @@ export function createProjectionNode<I>({
             this.resumingFrom =
                 this.currentAnimation =
                 this.animationValues =
-                this.edgeValues =
-                this.edgeVelocity =
                 this.impulse =
                     undefined
 
@@ -2440,7 +2394,7 @@ export function createProjectionNode<I>({
 
         finishAnimation() {
             if (this.currentAnimation) {
-                this.edgeValues = this.impulse = undefined
+                this.impulse = undefined
                 this.mixTargetDelta?.(animationTarget)
                 this.currentAnimation.stop()
             }
@@ -3218,24 +3172,7 @@ function resetSkewAndRotation(node: IProjectionNode) {
     node.resetSkewAndRotation()
 }
 
-/**
- * Build an axis delta that moves the layout's edges by these offsets (px).
- */
-function edgesToDelta(
-    output: AxisDelta,
-    delta: AxisDelta,
-    layout: Axis,
-    min: number,
-    max: number
-) {
-    const length = layout.max - layout.min
-    const scale = length ? Math.max(0, (length + max - min) / length) : 1
-    const origin = (output.originPoint = delta.originPoint)
-    output.origin = delta.origin
-    output.scale = scale
-    output.translate =
-        layout.min + min - (origin + (layout.min - origin) * scale)
-}
+const toEdges = ({ x, y }: Box) => [x.min, x.max, y.min, y.max]
 
 function mixAxisDeltaLinear(output: AxisDelta, delta: AxisDelta, p: number) {
     output.translate = mixNumber(delta.translate, 0, p)

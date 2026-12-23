@@ -146,10 +146,11 @@ export interface IProjectionNode<I = unknown> {
     animationValues?: ResolvedValues
     currentAnimation?: AnimationPlaybackControlsWithThen
     /**
-     * The latest offsets (px) of the x min, x max, y min and y max edge
-     * springs, while a layout animation runs with velocity.
+     * While a layout animation runs with velocity: how far 1px/s of start
+     * velocity has moved an edge, how fast it's still moving it, and the
+     * progress velocity.
      */
-    edgeValues?: number[]
+    impulse?: number[]
     isTreeAnimating?: boolean
     isAnimationBlocked?: boolean
     setAnimationOrigin(
