@@ -45,7 +45,8 @@ export interface EffectOptions<Subject extends object> {
 
     /**
      * How the nodes of a simpler effect in the same store bind a key. This
-     * effect writes all that one does, so it takes over a node it made.
+     * effect writes all that one does, so it takes over a node it made. A
+     * component keeps its own.
      */
     extend?: Function
 
@@ -136,8 +137,10 @@ export function createEffect<Subject extends object>(
      * change how that node writes.
      */
     const state = (subject: Subject) => {
-        const node = nodes.get(subject)
-        if (extend && node?.bind === extend) node.bind = addValue as any
+        const node = nodes.get(subject) as any
+        if (extend && node?.bind === extend && !node.scheduleRender) {
+            node.bind = addValue
+        }
         return node?.bind === addValue ? node : own.get(subject)
     }
 
