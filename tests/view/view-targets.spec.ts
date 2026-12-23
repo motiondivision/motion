@@ -47,6 +47,7 @@ interface ViewResult {
     otherName: string
     afterName: string
     hasStyleAfter: boolean
+    views: Record<"old" | "new", Record<string, string[][]>>
     error: string | null
 }
 
@@ -556,6 +557,30 @@ test.describe("animateView() target resolution", () => {
         // No opacity fade -> both layers stay opaque and overlap mid-slide, so
         // the additive plus-lighter blend must be dropped (else a bright streak).
         expect(result.blendKept).toBe(false)
+    })
+
+    test("enter/exit win over new/old, and enter starts from the exit value", async ({
+        page,
+    }) => {
+        await page.goto("view/view-presence.html")
+        const result = await readResult(page)
+        test.skip(!result.supported, "No startViewTransition support")
+
+        expect(result.error).toBeNull()
+        // One animation per property: the browser's own fades are replaced, and
+        // .new()/.old() only add the properties that .enter()/.exit() don't set.
+        expect(result.views).toEqual({
+            new: {
+                opacity: [["0.5", "1"]],
+                scale: [["0.6", "1"]],
+                rotate: [["10deg", "0deg"]],
+            },
+            old: {
+                opacity: [["1", "0.5"]],
+                scale: [["1", "0.6"]],
+                rotate: [["0deg", "20deg"]],
+            },
+        })
     })
 
     /**
