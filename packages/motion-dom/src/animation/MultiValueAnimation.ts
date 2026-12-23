@@ -173,7 +173,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      */
     at(timestamp: number): number {
         return (
-            (this.scrollTimeline && this.group?.scrollTime(this)) ??
+            this.group?.scrollTime?.(this) ??
             timeOf(this.parent, this, at(this.parent, timestamp))
         )
     }
