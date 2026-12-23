@@ -116,3 +116,42 @@ describe("HTMLVisualElement.sortNodePosition", () => {
         ).toBe(0.1)
     })
 })
+
+describe("HTMLVisualElement.notify", () => {
+    test("calls the listener in the latest props, and subscribers", () => {
+        const first = jest.fn()
+        const second = jest.fn()
+        const subscriber = jest.fn()
+        const visualElement = createVisualElement(document.createElement("div"))
+        visualElement.on("AnimationComplete", subscriber)
+
+        visualElement.update({ onAnimationComplete: first }, null)
+        visualElement.notify("AnimationComplete", "a")
+        visualElement.update({ onAnimationComplete: second }, null)
+        visualElement.notify("AnimationComplete", "b")
+        visualElement.update({}, null)
+        visualElement.notify("AnimationComplete", "c")
+
+        expect(first.mock.calls).toEqual([["a"]])
+        expect(second.mock.calls).toEqual([["b"]])
+        expect(subscriber.mock.calls).toEqual([["a"], ["b"], ["c"]])
+    })
+
+    test("calls no listeners once unmounted", () => {
+        const listener = jest.fn()
+        const subscriber = jest.fn()
+        const element = document.createElement("div")
+        const visualElement = createVisualElement(element)
+        visualElement.update({ onAnimationComplete: listener }, null)
+        visualElement.on("AnimationComplete", subscriber)
+
+        visualElement.unmount()
+        visualElement.notify("AnimationComplete", "a")
+        expect(listener).not.toHaveBeenCalled()
+        expect(subscriber).not.toHaveBeenCalled()
+
+        visualElement.mount(element)
+        visualElement.notify("AnimationComplete", "b")
+        expect(listener.mock.calls).toEqual([["b"]])
+    })
+})
