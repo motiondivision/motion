@@ -55,18 +55,21 @@ export const PresenceChild = ({
      */
     const popNode = useRef<VisualElement>()
 
+    /**
+     * An exit is complete when no `motion` components are left to wait for.
+     */
+    const checkEmpty = () => {
+        if (!isPresent && !presenceChildren.size) onExitComplete?.()
+    }
+
     // Written in a layout effect (not render) so discarded concurrent
-    // renders can't leave the refs pointing at uncommitted state.
-    const isPresentRef = useRef(isPresent)
-    const onExitCompleteRef = useRef(onExitComplete)
+    // renders can't leave the ref pointing at uncommitted state.
+    const latestCheckEmpty = useRef<VoidFunction>()
     useIsomorphicLayoutEffect(() => {
-        isPresentRef.current = isPresent
-        onExitCompleteRef.current = onExitComplete
+        latestCheckEmpty.current = checkEmpty
     })
 
-    let isReusedContext = true
     let context = useMemo((): PresenceContextProps => {
-        isReusedContext = false
         return {
             id,
             initial,
@@ -75,11 +78,9 @@ export const PresenceChild = ({
             onExitComplete: (childId: string) => {
                 presenceChildren.set(childId, true)
 
-                for (const isComplete of presenceChildren.values()) {
-                    if (!isComplete) return // can stop searching when any is incomplete
+                if ([...presenceChildren.values()].every(Boolean)) {
+                    onExitComplete?.()
                 }
-
-                onExitComplete && onExitComplete()
             },
             register: (childId: string, node?: VisualElement) => {
                 presenceChildren.set(childId, false)
@@ -88,9 +89,7 @@ export const PresenceChild = ({
                 }
                 return () => {
                     presenceChildren.delete(childId)
-                    !isPresentRef.current &&
-                        !presenceChildren.size &&
-                        onExitCompleteRef.current?.()
+                    latestCheckEmpty.current?.()
                 }
             },
         }
@@ -101,7 +100,7 @@ export const PresenceChild = ({
      * we want to make a new context value to ensure they get re-rendered
      * so they can detect that layout change.
      */
-    if (presenceAffectsLayout && isReusedContext) {
+    if (presenceAffectsLayout) {
         context = { ...context }
     }
 
@@ -113,12 +112,7 @@ export const PresenceChild = ({
      * If there's no `motion` components to fire exit animations, we want to remove this
      * component immediately.
      */
-    React.useEffect(() => {
-        !isPresent &&
-            !presenceChildren.size &&
-            onExitComplete &&
-            onExitComplete()
-    }, [isPresent])
+    React.useEffect(checkEmpty, [isPresent])
 
     children = (
         <PopChild pop={mode === "popLayout"} isPresent={isPresent} anchorX={anchorX} anchorY={anchorY} root={root} popNode={popNode}>
