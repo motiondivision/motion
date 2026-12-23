@@ -236,7 +236,6 @@ export function createMotionComponent<
                         HTMLRenderState | SVGRenderState
                     >(visualState, context.visualElement, externalRef),
                     visualState,
-                    isStatic,
                     forwardMotionProps,
                     isSVG,
                     isValidProp
