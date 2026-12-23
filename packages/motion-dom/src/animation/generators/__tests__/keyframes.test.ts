@@ -149,6 +149,17 @@ describe("keyframes", () => {
      * In production invariant() is a no-op, so an unrecognised easing string
      * (e.g. the CSS "ease" keyword, which WAAPI accepts) resolves to undefined.
      */
+    test("pairs without an easing of their own are linear", () => {
+        const animation = keyframes({
+            keyframes: [0, 0, 0, 100],
+            duration: 300,
+            ease: ["linear", "easeIn"],
+        })
+        expect(animation.next(100).value).toBe(0)
+        expect(animation.next(225).value).toBe(25)
+        expect(animation.next(300).value).toBe(100)
+    })
+
     describe("with an unrecognised easing in production", () => {
         let prodKeyframes: typeof keyframes
 
