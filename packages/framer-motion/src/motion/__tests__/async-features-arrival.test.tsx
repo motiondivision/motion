@@ -1,6 +1,7 @@
 import { visualElementStore } from "motion-dom"
 import { act, Suspense } from "react"
 import { LazyMotion } from "../../components/LazyMotion"
+import { SwitchLayoutGroupContext } from "../../context/SwitchLayoutGroupContext"
 import {
     drag as startDrag,
     MockDrag,
@@ -131,6 +132,51 @@ describe("async features and hidden elements", () => {
         expect(transformOf(container, "drag")).toBe(
             "translateX(50px) translateY(50px)"
         )
+    })
+})
+
+describe("async features and unmounted elements", () => {
+    test("an element that unmounted before the code arrived isn't given a node", async () => {
+        const arrive = hold()
+
+        const Component = ({ isVisible = false }) => (
+            <motion.div id="parent">
+                {isVisible && <motion.div id="leaves" layout drag />}
+            </motion.div>
+        )
+        const { container, rerender } = render(<Component isVisible />)
+        const leaves = visualElementOf(container, "leaves")
+        rerender(<Component />)
+        await arrive()
+
+        expect(leaves.projection).toBeUndefined()
+        expect(leaves.features.drag?.isMounted).toBeFalsy()
+        expect(visualElementOf(container, "parent").projection).toBeTruthy()
+    })
+})
+
+describe("async features and SwitchLayoutGroupContext", () => {
+    test("nodes made when the code arrives are promoted as the group says", async () => {
+        const arrive = hold()
+        const group = { transition: { duration: 2 } }
+
+        const { container } = render(
+            <LazyMotion features={domAnimation}>
+                <SwitchLayoutGroupContext.Provider value={group}>
+                    <m.div id="lazy">
+                        <motion.div id="fetches" layoutId="a" />
+                    </m.div>
+                </SwitchLayoutGroupContext.Provider>
+            </LazyMotion>
+        )
+        await arrive()
+
+        for (const id of ["lazy", "fetches"]) {
+            expect(
+                visualElementOf(container, id).projection.options
+                    .initialPromotionConfig
+            ).toBe(group)
+        }
     })
 })
 

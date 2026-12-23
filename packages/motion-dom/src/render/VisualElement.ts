@@ -14,6 +14,7 @@ import { cancelFrame, frame } from "../frameloop"
 import { microtask } from "../frameloop/microtask"
 import type { MotionNodeOptions } from "../node/types"
 import { createBox } from "../projection/geometry/models"
+import type { InitialPromotionConfig } from "../projection/node/types"
 import type { MotionValue } from "../value"
 import { complex } from "../value/types/complex"
 import { getAnimatableNone } from "../value/types/utils/animatable-none"
@@ -162,6 +163,18 @@ export abstract class VisualElement<
      */
     isVariantNode: boolean
     isControllingVariants: boolean
+
+    /**
+     * The mounted component that measures this element's layout. It's told
+     * of a projection node made after it mounted.
+     */
+    measurer?: { attach: VoidFunction }
+
+    /**
+     * How the element's projection node is first promoted, for a node made
+     * after the element's component rendered.
+     */
+    promotion?: InitialPromotionConfig
 
     /**
      * If this component is part of the variant tree, it should track
