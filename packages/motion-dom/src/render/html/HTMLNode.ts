@@ -1,4 +1,3 @@
-import { DOMKeyframesResolver } from "../../animation/keyframes/DOMKeyframesResolver"
 import { addStyleValue, readStyleValue } from "../../effects/style"
 import { MotionNode } from "../../node/MotionNode"
 import type { MotionValue } from "../../value"
@@ -28,8 +27,6 @@ export class HTMLNode extends MotionNode<HTMLElement> {
     shouldReduceMotion: boolean | null
 
     bind = addStyleValue
-
-    KeyframeResolver = DOMKeyframesResolver
 
     constructor(element: HTMLElement) {
         super()

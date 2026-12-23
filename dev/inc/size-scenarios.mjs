@@ -196,6 +196,11 @@ export const canaries = [
         why: "The frameloop batcher is bundled into motion/mini",
     },
     {
+        scenarios: ["drag", "animateLayout"],
+        forbid: "resolveNoneKeyframes",
+        why: "The DOM keyframe resolver is bundled without animate()",
+    },
+    {
         scenarios: ["useSpring"],
         forbid: "hsla(",
         why: "useSpring pulls in useTransform's range mapping and the colour mixer",
