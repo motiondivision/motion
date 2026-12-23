@@ -201,6 +201,11 @@ export const canaries = [
         why: "The DOM keyframe resolver is bundled without animate()",
     },
     {
+        scenarios: ["pinch"],
+        forbid: "stroke-dashoffset",
+        why: "Pinch only writes transforms, so it doesn't need the SVG effect",
+    },
+    {
         scenarios: ["useSpring"],
         forbid: "hsla(",
         why: "useSpring pulls in useTransform's range mapping and the colour mixer",

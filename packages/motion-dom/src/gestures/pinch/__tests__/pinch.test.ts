@@ -964,6 +964,33 @@ describe("pinch edge cases", () => {
         await gesture.end()
     })
 
+    test("pinches an SVG element, which can then animate its attributes", async () => {
+        const circle = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "circle"
+        )
+        document.body.appendChild(circle)
+        layout(circle as unknown as HTMLElement, 50, 0)
+        makePinchable(circle)
+
+        const gesture = await twoFinger(circle, [0, 0, 100, 0])
+        await gesture.to([-50, 0, 150, 0])
+        await nextFrame()
+        expect(circle.style.transform).toMatch(/^scale\((2|1\.9999\d*)\)$/)
+        expect(circle.style.transformBox).toBe("fill-box")
+        await gesture.end()
+
+        const [animation] = animateElement(
+            circle,
+            { attrR: 20, x: 10 },
+            { duration: 0 }
+        )
+        await animation.finished
+        await nextFrame()
+        expect(circle.getAttribute("r")).toBe("20")
+        expect(circle.style.transform).toMatch(/^translateX\(10px\) scale/)
+    })
+
     test("works with px and % x/y", async () => {
         const x = motionValue<number | string>("-50%")
         const y = motionValue<number | string>("20px")

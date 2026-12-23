@@ -77,6 +77,11 @@ export interface Effect<Subject extends object = object>
      * The node for `subject`, made if it has none.
      */
     node(subject: Subject): MotionNode<Subject>
+
+    /**
+     * How the effect's nodes bind a key.
+     */
+    bind: MotionNode<Subject>["bind"]
 }
 
 /**
@@ -108,17 +113,23 @@ export function createEffect<Subject extends object>(
 ): Effect<Subject>
 export function createEffect<Subject extends object>(
     addValue: AddEffectValue<Subject>,
-    { step, sync, nodes, ...options }: EffectOptions<Subject> = {}
+    {
+        step,
+        sync,
+        nodes = new WeakMap(),
+        ...options
+    }: EffectOptions<Subject> = {}
 ): Effect<Subject> {
     const own = new WeakMap<Subject, MotionNode<Subject>>()
 
     /**
      * A subject in a shared store can be owned by another effect's
      * node, which writes its keys differently. This effect then keeps
-     * its own.
+     * its own. A node it made itself stays its own, though animate() can
+     * change how that node writes.
      */
     const state = (subject: Subject) => {
-        const node = nodes?.get(subject)
+        const node = nodes.get(subject)
         return node?.bind === addValue ? node : own.get(subject)
     }
 
@@ -130,7 +141,8 @@ export function createEffect<Subject extends object>(
             node.current = subject
             node.bind = addValue as MotionNode<Subject>["bind"]
             node.read = options.read
-            ;(nodes && !nodes.has(subject) ? nodes : own).set(subject, node)
+            own.set(subject, node)
+            nodes.has(subject) || nodes.set(subject, node)
         }
 
         return node
@@ -157,5 +169,6 @@ export function createEffect<Subject extends object>(
         flush: (subject: Subject) => state(subject)?.flush(),
         state,
         node: getNode,
+        bind: addValue as MotionNode<Subject>["bind"],
     })
 }

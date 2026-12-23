@@ -72,6 +72,12 @@ export function getElementNode(element: StyleSubject): MotionNode {
         node.KeyframeResolver = DOMKeyframesResolver
         node.measureViewportBox = measureNode
         node.read ||= effect.read
+
+        /**
+         * styleEffect() and pinch() only write styles, so a node they made
+         * for an SVG element has no way to write its attributes.
+         */
+        node.bind = effect.bind
     }
 
     return node

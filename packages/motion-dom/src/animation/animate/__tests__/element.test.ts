@@ -475,6 +475,32 @@ describe("animateElement", () => {
             animation.stop()
         })
 
+        it("writes attributes on an element styleEffect() reached first", async () => {
+            const rect = svg("rect")
+            rect.setAttribute("x", "50")
+            styleEffect(rect, { rotate: motionValue(45) })
+
+            const [animation] = animateElement(
+                rect,
+                { attrX: 60, pathLength: 1, x: 20 },
+                { duration: 0 }
+            )
+            await animation.finished
+            await nextFrame()
+
+            expect(rect.getAttribute("x")).toBe("60px")
+            expect(rect.getAttribute("pathLength")).toBe("1")
+            expect(rect.getAttribute("stroke-dasharray")).toBe("1 0")
+
+            // They still share the element's transform
+            styleEffect(rect, { scale: motionValue(2) })
+            await nextFrame()
+            expect(rect.style.transform).toBe(
+                "translateX(20px) scale(2) rotate(45deg)"
+            )
+            expect(styleEffect.get(rect, "x")!.get()).toBe(20)
+        })
+
         it("reads dash-cased attributes as origins", async () => {
             const circle = svg("circle")
             circle.setAttribute("stroke-width", "2")
