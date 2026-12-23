@@ -50,139 +50,33 @@ const bounceToDampingRatio = (bounce: number) =>
         : Math.max(1 - bounce, minDamping)
 
 /**
- * Scales an overdamped spring's undamped frequency so that, at its defining
- * time, it has as far left to go as the critically damped spring that's
- * criticalFreqTime radians in by then. A negative bounce then changes the
- * shape of the curve, not when it arrives. 1 at a damping ratio of 1, so
- * there's no jump at a bounce of 0.
+ * How many radians a spring's undamped frequency covers by its defining time,
+ * given how many the critically damped one does. Overdamped, it has as far
+ * left to go by then, so a negative bounce changes the shape of the curve, not
+ * when it arrives. The two agree at a damping ratio of 1, so there's no jump
+ * at a bounce of 0.
  *
  * Solved by Newton on the remaining distance (times fast - slow), which is
  * convex from criticalFreqTime onwards. criticalFreqTime is always below the
  * answer, so it converges from below without overshooting.
  */
-function overdampedFreqScale(dampingRatio: number, criticalFreqTime: number) {
-    if (!(dampingRatio > 1)) return 1
-
+function overdampedFreqTime(dampingRatio: number, criticalFreqTime: number) {
     const root = Math.sqrt(dampingRatio * dampingRatio - 1)
     const slow = dampingRatio - root
     const fast = dampingRatio + root
     const target =
         2 * root * Math.exp(-criticalFreqTime) * (1 + criticalFreqTime)
+    let freqTime = criticalFreqTime
 
-    return (
-        approximateRoot(
-            (freqTime) =>
-                fast * Math.exp(-slow * freqTime) -
-                slow * Math.exp(-fast * freqTime) -
-                target,
-            (freqTime) =>
-                Math.exp(-fast * freqTime) - Math.exp(-slow * freqTime),
-            criticalFreqTime
-        ) / criticalFreqTime
-    )
-}
-
-function calcAngularFreq(undampedFreq: number, dampingRatio: number) {
-    return undampedFreq * Math.sqrt(1 - dampingRatio * dampingRatio)
-}
-
-const rootIterations = 12
-function approximateRoot(
-    envelope: (num: number) => number,
-    derivative: (num: number) => number,
-    initialGuess: number
-): number {
-    let result = initialGuess
-    for (let i = 1; i < rootIterations; i++) {
-        result = result - envelope(result) / derivative(result)
-    }
-    return result
-}
-
-/**
- * This is ported from the Framer implementation of duration-based spring resolution.
- */
-const safeMin = 0.001
-
-/**
- * Assumes zero initial velocity and the default mass: duration springs start
- * from rest so they end exactly at their duration. Only resolves without
- * valid physics. Returns NaN physics when the root search doesn't converge.
- */
-function findSpring({
-    duration = defaultDuration,
-    bounce = defaultBounce,
-}: SpringOptions) {
-    let envelope: (num: number) => number
-    let derivative: (num: number) => number
-
-    process.env.NODE_ENV !== "production" &&
-        warning(
-            duration <= secondsToMilliseconds(maxDuration),
-            "Spring duration must be 10 seconds or less",
-            "spring-duration-limit"
-        )
-
-    const dampingRatio = bounceToDampingRatio(bounce)
-
-    duration = clamp(minDuration, maxDuration, millisecondsToSeconds(duration))
-
-    if (dampingRatio < 1) {
-        /**
-         * Underdamped spring
-         */
-        envelope = (undampedFreq) => {
-            const exponentialDecay = undampedFreq * dampingRatio
-            const delta = exponentialDecay * duration
-            const b = calcAngularFreq(undampedFreq, dampingRatio)
-            const c = Math.exp(-delta)
-            return safeMin - (exponentialDecay / b) * c
-        }
-
-        derivative = (undampedFreq) => {
-            const exponentialDecay = undampedFreq * dampingRatio
-            const delta = exponentialDecay * duration
-            const e =
-                dampingRatio *
-                dampingRatio *
-                undampedFreq *
-                undampedFreq *
-                duration
-            const f = Math.exp(-delta)
-            const g = calcAngularFreq(undampedFreq * undampedFreq, dampingRatio)
-            const factor = -envelope(undampedFreq) + safeMin > 0 ? -1 : 1
-            return (factor * -e * f) / g
-        }
-    } else {
-        /**
-         * Critically-damped spring. Overdamped springs reuse this root,
-         * scaled below.
-         */
-        envelope = (undampedFreq) => {
-            const a = Math.exp(-undampedFreq * duration)
-            const b = undampedFreq * duration + 1
-            return -safeMin + a * b
-        }
-
-        derivative = (undampedFreq) => {
-            const a = Math.exp(-undampedFreq * duration)
-            const b = -undampedFreq * (duration * duration)
-            return a * b
-        }
+    for (let i = 0; i < 11; i++) {
+        const slowDecay = Math.exp(-slow * freqTime)
+        const fastDecay = Math.exp(-fast * freqTime)
+        freqTime -=
+            (fast * slowDecay - slow * fastDecay - target) /
+            (fastDecay - slowDecay)
     }
 
-    const initialGuess = 5 / duration
-    const criticalFreq = approximateRoot(envelope, derivative, initialGuess)
-    const undampedFreq =
-        criticalFreq *
-        overdampedFreqScale(dampingRatio, criticalFreq * duration)
-    const stiffness = undampedFreq * undampedFreq
-
-    return {
-        stiffness,
-        damping: dampingRatio * 2 * Math.sqrt(stiffness),
-        duration: secondsToMilliseconds(duration),
-    }
+    return freqTime
 }
 
 /**
@@ -237,25 +131,65 @@ export function getSpringOptions(options: SpringOptions) {
     }
 
     if (springOptions.isTimeDefined) {
-        if (options.visualDuration) {
-            const dampingRatio = bounceToDampingRatio(options.bounce || 0)
-            const root =
-                ((2 * Math.PI) / (options.visualDuration * 1.2)) *
-                overdampedFreqScale(dampingRatio, (2 * Math.PI) / 1.2)
-            springOptions.stiffness = root * root
-            springOptions.damping =
-                2 * dampingRatio * Math.sqrt(springOptions.stiffness)
-        } else {
-            Object.assign(springOptions, findSpring(springOptions))
+        const {
+            visualDuration,
+            duration = defaultDuration,
+            bounce = visualDuration ? 0 : defaultBounce,
+        } = options
+        const dampingRatio = bounceToDampingRatio(bounce)
+
+        /**
+         * The time that defines the spring, and how many radians its
+         * undamped frequency covers by then.
+         */
+        let seconds = visualDuration!
+        let freqTime = (2 * Math.PI) / 1.2
+
+        if (!visualDuration) {
+            process.env.NODE_ENV !== "production" &&
+                warning(
+                    duration <= secondsToMilliseconds(maxDuration),
+                    "Spring duration must be 10 seconds or less",
+                    "spring-duration-limit"
+                )
+
+            seconds = clamp(
+                minDuration,
+                maxDuration,
+                millisecondsToSeconds(duration)
+            )
+            springOptions.duration = secondsToMilliseconds(seconds)
             springOptions.isResolvedFromDuration = true
+
+            /**
+             * It starts from rest, and at its duration its envelope has
+             * 0.001 of the distance left. Underdamped, that's when
+             * ratio / sqrt(1 - ratio ** 2) * exp(-ratio * x) = 0.001.
+             * Critically damped, it's when (1 + x) * exp(-x) = 0.001, whose
+             * root is constant.
+             */
+            freqTime =
+                dampingRatio < 1
+                    ? Math.log(
+                          (1000 * dampingRatio) /
+                              Math.sqrt(1 - dampingRatio * dampingRatio)
+                      ) / dampingRatio
+                    : 9.233413476451586
         }
+
+        if (dampingRatio > 1) {
+            freqTime = overdampedFreqTime(dampingRatio, freqTime)
+        }
+
+        const undampedFreq = freqTime / seconds
+        springOptions.stiffness = undampedFreq * undampedFreq
+        springOptions.damping = 2 * dampingRatio * undampedFreq
 
         /**
          * Time options can degenerate: a NaN bounce gives a NaN damping, an
-         * infinite visualDuration a 0 stiffness, and findSpring NaN for both
-         * when it doesn't converge. Replace the two together, so the
-         * relationship duration resolution establishes between them is never
-         * left half-overwritten.
+         * infinite visualDuration a 0 stiffness. Replace the two together, so
+         * the relationship duration resolution establishes between them is
+         * never left half-overwritten.
          */
         if (
             !isValidPhysics(springOptions.stiffness) ||
@@ -360,7 +294,8 @@ function springGenerator(
     let update: VoidFunction
 
     if (dampingRatio < 1) {
-        const angularFreq = calcAngularFreq(undampedAngularFreq, dampingRatio)
+        const angularFreq =
+            undampedAngularFreq * Math.sqrt(1 - dampingRatio * dampingRatio)
 
         /**
          * A is the position coefficient, sinC/cosC the coefficients of the
