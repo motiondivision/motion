@@ -271,6 +271,59 @@ describe("drag() and animateLayout()", () => {
         expect(node.instance).toBeUndefined()
     })
 
+    test.each([[["x"]], [["x", "y"]]] as const)(
+        "a drag stays with the pointer when animateLayout() first runs during it (axes: %s)",
+        async (axes) => {
+            let isolatedDrag!: typeof drag
+            let isolatedAnimateLayout!: typeof animateLayout
+            let isolatedUtils!: typeof import("./utils")
+
+            jest.isolateModules(() => {
+                isolatedAnimateLayout =
+                    require("../../../layout/animate-layout").animateLayout
+                isolatedDrag = require("..").drag
+                isolatedUtils = require("./utils")
+            })
+
+            const element = isolatedUtils.createElement()
+            element.setAttribute("data-layout", "")
+            let layoutLeft = 0
+            element.getBoundingClientRect = () => {
+                const x = /translateX\((.+?)px/.exec(element.style.transform)
+                const left = layoutLeft + (x ? parseFloat(x[1]) : 0)
+                return {
+                    left,
+                    top: 0,
+                    width: 100,
+                    height: 100,
+                    right: left + 100,
+                    bottom: 100,
+                    x: left,
+                    y: 0,
+                } as DOMRect
+            }
+
+            for (const axis of axes) {
+                stops.push(isolatedDrag(element, { axis, momentum: false }))
+            }
+
+            const pointer = await isolatedUtils.gesture(element).to(40, 0)
+            expect(isolatedUtils.values(element).x).toBe(40)
+
+            await isolatedAnimateLayout(
+                () => {
+                    layoutLeft = 50
+                },
+                { duration: 0.05 }
+            )
+            await isolatedUtils.nextFrame()
+
+            // The layout moved 50px right, so x gives that back.
+            expect(isolatedUtils.values(element).x).toBe(-10)
+            pointer.end()
+        }
+    )
+
     test("keeps a dragged parent without data-layout in the layout tree when animateLayout() runs later", async () => {
         let isolatedDrag!: typeof drag
         let isolatedAnimateLayout!: typeof animateLayout

@@ -7,7 +7,7 @@ import {
     resolveElements,
     type ElementOrSelector,
 } from "../../utils/resolve-elements"
-import { acquireDragNode } from "./projection"
+import { acquireDragNode, releaseDragged } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
 import { releaseAxis } from "./release"
 import { BaseDragControls } from "./VisualElementDragControls"
@@ -191,8 +191,9 @@ export function drag(
 
     const cleanups = resolveElements(elementOrSelector).map((element) => {
         scope?.track(element)
-        const [node, release] = acquireDragNode(element as HTMLElement)
+        const [node, dragged] = acquireDragNode(element as HTMLElement)
         const controls = new BaseDragControls(node, releaseAxis, () => props)
+        if (dragged) dragged.controls = controls
         const removeListeners = controls.addListeners()
         const removeStyles = applyDragStyles(
             element as HTMLElement,
@@ -204,7 +205,7 @@ export function drag(
             removeListeners?.()
             controls.cancel()
             controls.stopAnimation()
-            release?.()
+            dragged && releaseDragged(dragged)
         }
     })
 
