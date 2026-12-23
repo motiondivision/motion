@@ -9,12 +9,6 @@ import { MotionProps } from "../../types"
 import type { MeasureProps } from "./MeasureLayout"
 
 /**
- * Each mounted component's shell, to attach it to a projection node made
- * after it mounted.
- */
-export const measurers = new WeakMap<VisualElement, { attach: VoidFunction }>()
-
-/**
  * The methods of the layout feature's MeasureLayout. Looked up on each
  * call, as the shell mounts before the feature arrives. The feature holds
  * the class and not its prototype: reading a property as a module loads
@@ -35,7 +29,7 @@ class MeasureLayoutShell extends Component<MeasureProps> {
     node?: VisualElement["projection"]
 
     componentDidMount() {
-        measurers.set(this.props.visualElement, this)
+        this.props.visualElement.measurer = this
         this.attach()
         this.release()
     }
@@ -70,7 +64,7 @@ class MeasureLayoutShell extends Component<MeasureProps> {
      * component that no longer has a layout to measure.
      */
     componentWillUnmount() {
-        measurers.delete(this.props.visualElement)
+        this.props.visualElement.measurer = undefined
         getLifecycle()?.componentWillUnmount.call(this)
     }
 
