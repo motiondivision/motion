@@ -1,8 +1,6 @@
 import type { BoundingBox } from "motion-utils"
 import type { InertiaOptions } from "../../animation/types"
 import type { MotionNodeOptions } from "../../node/types"
-import { visualElementStore } from "../../render/store"
-import type { VisualElement } from "../../render/VisualElement"
 import { activeScope, addToScope } from "../../scope/active"
 import { motionValue, type MotionValue } from "../../value"
 import {
@@ -194,18 +192,7 @@ export function drag(
     const cleanups = resolveElements(elementOrSelector).map((element) => {
         scope?.track(element)
         const [node, release] = acquireDragNode(element as HTMLElement)
-
-        /**
-         * Measure layout even when not animating it, as constraints and
-         * layout-shift correction are computed from it.
-         */
-        node.setOptions({ alwaysMeasureLayout: true })
-
-        const controls = new BaseDragControls(
-            visualElementStore.get(element) as VisualElement<HTMLElement>,
-            releaseAxis,
-            () => props
-        )
+        const controls = new BaseDragControls(node, releaseAxis, () => props)
         const removeListeners = controls.addListeners()
         const removeStyles = applyDragStyles(
             element as HTMLElement,
@@ -217,7 +204,7 @@ export function drag(
             removeListeners?.()
             controls.cancel()
             controls.stopAnimation()
-            release()
+            release?.()
         }
     })
 

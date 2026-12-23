@@ -12,8 +12,8 @@ import {
 } from "../utils/reduced-motion"
 
 /**
- * The node of an HTML element that has a projection node but no motion
- * component: one that `animateLayout()` or `drag()` is given. It has
+ * The node of an HTML element that `animateLayout()` or `drag()` is given
+ * and that has no motion component. It has
  * the parts of a VisualElement that a projection node and drag controls
  * use, without props, variants or features.
  */
@@ -36,11 +36,12 @@ export class HTMLNode extends MotionNode<HTMLElement> {
     }
 
     /**
-     * An element's computed transform includes its projection
-     * transform, so a transform the node has no value for is its default.
+     * The element's computed transform is the one this node renders, for
+     * its projection or drag, and values can't all be told apart in a
+     * matrix. One the node has no value for is its default.
      */
     read = (element: HTMLElement, key: string) =>
-        this.projection && transformProps.has(key)
+        transformProps.has(key)
             ? defaultTransformValue(key)
             : readStyleValue(element, key)
 

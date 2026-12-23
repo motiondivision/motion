@@ -30,16 +30,10 @@ function ensureNode(
     visualElement: VisualElement | undefined,
     made?: VisualElement[]
 ) {
-    const { projection } = visualElement || {}
+    if (!visualElement || visualElement.projection) return
 
-    /**
-     * A node that only measures, which a draggable element has before the
-     * layout feature arrives, is replaced by one that projects.
-     */
-    if (!visualElement || (projection && !projection.isMeasureOnly)) return
-
-    const { layout, drag } = getInitializedFeatureDefinitions()
-    const ProjectionNode = layout?.ProjectionNode || drag?.ProjectionNode
+    const ProjectionNode =
+        getInitializedFeatureDefinitions().layout?.ProjectionNode
     if (!ProjectionNode) return
 
     /**
@@ -62,7 +56,7 @@ function ensureNode(
     )
     visualElement.current = current
 
-    if (visualElement.projection !== projection) {
+    if (visualElement.projection) {
         made ? made.push(visualElement) : attachNode(visualElement)
     }
 }
@@ -178,9 +172,9 @@ export function useAsyncFeatures(
 
     /**
      * A layout effect, as the effect that mounts an element's features is
-     * one too and runs after this. The drag feature needs the element's
-     * node when it mounts. A feature that arrived between this component's
-     * render and now missed it.
+     * one too and runs after this, so they mount with the element's node.
+     * A feature that arrived between this component's render and now
+     * missed it.
      */
     useIsomorphicLayoutEffect(() => {
         mounted.add(latest)

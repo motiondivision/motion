@@ -10,7 +10,7 @@ import { expect, Page, test } from "@playwright/test"
  * The dev server marks the files Motion fetches itself, as a page that
  * imports all of Motion also loads them with the page.
  */
-const featureFile = /motion\/features\/(layout-fetched|drag-measure)\.mjs\?lazy/
+const featureFile = /motion\/features\/(layout-fetched|drag)\.mjs\?lazy/
 
 /**
  * Open a page with its feature files held until release() is called.
@@ -223,6 +223,56 @@ for (const strict of ["", "&strict"]) {
             const back = await rect(page, "drag")
             expect(back.x).toBe(area.x)
             expect(back.y).toBe(area.y)
+        })
+
+        test("a dragged element stays under the pointer when a render moves it after the layout feature arrives mid-drag", async ({
+            page,
+        }) => {
+            const features = await open(page, "case=shift" + strict)
+            await features.arrive()
+
+            await page.mouse.move(50, 50)
+            await page.mouse.down()
+            await page.mouse.move(70, 70, { steps: 4 })
+            await page.mouse.move(250, 250, { steps: 4 })
+            await page.waitForTimeout(100)
+            const dragged = await rect(page, "drag")
+            expect(dragged.x).toBeCloseTo(200, 0)
+            expect(dragged.y).toBeCloseTo(200, 0)
+
+            const layout = page.waitForResponse(
+                /features\/layout-fetched\.mjs\?lazy/
+            )
+            await page.evaluate(() => (window as any).addLayout())
+            await layout
+            await page.waitForTimeout(200)
+            await page.evaluate(() => (window as any).shift())
+            await page.waitForTimeout(200)
+            expect(await rect(page, "drag")).toEqual(dragged)
+
+            await page.mouse.move(280, 260, { steps: 4 })
+            await page.waitForTimeout(100)
+            const after = await rect(page, "drag")
+            expect(after.x).toBeCloseTo(dragged.x + 30, 0)
+            expect(after.y).toBeCloseTo(dragged.y + 10, 0)
+            await page.mouse.up()
+        })
+
+        test("whileDrag animates a rotated element's scale from 1", async ({
+            page,
+        }) => {
+            const features = await open(page, "case=rotated" + strict)
+            await features.arrive()
+
+            await page.mouse.move(50, 50)
+            await page.mouse.down()
+            await page.mouse.move(70, 70, { steps: 4 })
+            await page.waitForTimeout(200)
+
+            const { width } = await rect(page, "drag")
+            expect(width).toBeGreaterThan(100)
+            expect(width).toBeLessThan(150)
+            await page.mouse.up()
         })
 
         /**

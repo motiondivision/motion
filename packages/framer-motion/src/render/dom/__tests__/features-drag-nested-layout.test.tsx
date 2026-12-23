@@ -24,7 +24,5 @@ describe("domDrag with a full motion layout child", () => {
             container.querySelector("#child")!
         )!
         expect(child.projection).toBeInstanceOf(HTMLProjectionNode)
-        expect(child.projection!.isMeasureOnly).toBeFalsy()
-        expect(child.projection!.parent?.isMeasureOnly).toBeFalsy()
     })
 })

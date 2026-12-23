@@ -59,7 +59,12 @@ export class HTMLVisualElement extends DOMVisualElement<
         key: string
     ): AnyResolvedKeyframe | null | undefined {
         if (transformProps.has(key)) {
-            return this.projection?.isProjecting
+            /**
+             * A projecting or draggable element's computed transform is
+             * the one Motion renders, and values can't all be told apart in
+             * a matrix. One the element has no value for is its default.
+             */
+            return this.projection?.isProjecting || this.features.drag
                 ? defaultTransformValue(key)
                 : readTransformValue(instance, key)
         } else {

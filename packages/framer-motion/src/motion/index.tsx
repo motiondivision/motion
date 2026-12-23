@@ -344,7 +344,6 @@ function getProjectionFunctionality(props: MotionProps) {
     const { drag, layout } = getInitializedFeatureDefinitions()
 
     return {
-        ...drag,
         ...layout,
         isEnabled: drag?.isEnabled(props) || layout?.isEnabled(props),
     }

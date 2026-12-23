@@ -102,7 +102,7 @@ export function animateElement(
  * Detach the values bound to `element` by animate(), styleEffect() or
  * svgEffect(), so the next animation reads its starting values from the
  * DOM again. A motion component keeps its values, as does an element
- * that has a projection node.
+ * that animateLayout() or drag() was given.
  */
 export const releaseElement = (element: Element) => {
     const node = nodeStore.get(element)

@@ -12,7 +12,7 @@ import { featureLoaders } from "../../render/components/motion-async/loaders"
 import { motion } from "../../render/components/motion-async/proxy"
 import { domAnimation } from "../../render/dom/features-animation"
 import { getInitializedFeatureDefinitions } from "../features/definitions"
-import { dragMeasure } from "../features/drag-measure"
+import { drag as dragFeatures } from "../features/drag"
 import { layout } from "../features/layout"
 import { loadFeatures } from "../features/load-features"
 
@@ -34,7 +34,7 @@ function hold() {
         featureLoaders[name].promise = undefined
     }
     featureLoaders.layout.load = () => held.then(() => layout)
-    featureLoaders.drag.load = () => held.then(() => dragMeasure)
+    featureLoaders.drag.load = () => held.then(() => dragFeatures)
 
     return () =>
         act(async () => {
@@ -58,7 +58,7 @@ describe("async features that arrive before a component's effects", () => {
          * component that bundles them and is first made further down.
          */
         const Arrives = () => {
-            loadFeatures(dragMeasure)
+            loadFeatures(dragFeatures)
             return null
         }
 
@@ -73,7 +73,7 @@ describe("async features that arrive before a component's effects", () => {
         })
 
         const visualElement = visualElementOf(container, "drag")
-        expect(visualElement.projection).toBeTruthy()
+        expect(visualElement.projection).toBeFalsy()
         expect(visualElement.features.drag).toBeTruthy()
 
         const pointer = await startDrag(container.querySelector("#drag")).to(

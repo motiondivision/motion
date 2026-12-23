@@ -27,6 +27,7 @@ import { flushFrame } from "../../frameloop/flush-frame"
 import { microtask } from "../../frameloop/microtask"
 import { time } from "../../frameloop/sync-time"
 import type { Process } from "../../frameloop/types"
+import { elementDragControls } from "../../gestures/drag/state/controls"
 import type { MotionNodeOptions } from "../../node/types"
 import type { ResolvedValues } from "../../render/types"
 import { scaleCorrectors } from "../../render/utils/is-forced-motion-value"
@@ -270,12 +271,7 @@ function getClosestProjectingNode(
 ): IProjectionNode | undefined {
     if (!visualElement) return undefined
 
-    /**
-     * Skip drag's measure-only nodes: they aren't in the projection tree, so
-     * a layout node can't be their child.
-     */
-    return visualElement.options.allowProjection !== false &&
-        !visualElement.projection?.isMeasureOnly
+    return visualElement.options.allowProjection !== false
         ? visualElement.projection
         : getClosestProjectingNode(visualElement.parent)
 }
@@ -305,21 +301,15 @@ export function createProjectionNode<I>({
          * children. It's here rather than in the component so React
          * bundles only include it with the features that supply a
          * ProjectionNode. Vanilla bundles that use the projection node
-         * (drag(), animateLayout()) include it too, as a class static
-         * can't be tree-shaken.
+         * (animateLayout()) include it too, as a class static can't be
+         * tree-shaken.
          */
         static create(
             visualElement: VisualElement<any>,
             props: MotionNodeOptions,
             initialPromotionConfig?: InitialPromotionConfig
         ) {
-            const prevProjection = visualElement.projection
-
-            /**
-             * Only a drag measure-only node can be replaced, e.g. when
-             * domLayout or domMax loads after domDrag.
-             */
-            if (prevProjection && !prevProjection.isMeasureOnly) return
+            if (visualElement.projection) return
 
             const {
                 layoutId,
@@ -360,9 +350,6 @@ export function createProjectionNode<I>({
                 layoutAnchor,
             })
 
-            if (prevProjection?.isMeasureOnly) {
-                prevProjection.upgrade?.([projection])
-            }
             if (visualElement.current && !projection.instance) {
                 projection.mount(visualElement.current)
             }
@@ -764,6 +751,13 @@ export function createProjectionNode<I>({
             }
 
             this.addLayoutListener()
+
+            /**
+             * A draggable element can be given its node after its drag
+             * controls, for instance when the layout feature loads later
+             * or animateLayout() first runs, and even during a drag.
+             */
+            elementDragControls.get(visualElement!)?.followProjection()
         }
 
         /**

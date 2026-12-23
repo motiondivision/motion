@@ -1,6 +1,6 @@
 "use client"
 
-import { dragMeasure } from "../../motion/features/drag-measure"
+import { drag } from "../../motion/features/drag"
 import { FeatureBundle } from "../../motion/features/types"
 import { domAnimation } from "./features-animation"
 
@@ -14,5 +14,5 @@ import { domAnimation } from "./features-animation"
 export const domDrag: FeatureBundle = /* @__PURE__ */ Object.assign(
     {},
     domAnimation,
-    dragMeasure
+    drag
 )
