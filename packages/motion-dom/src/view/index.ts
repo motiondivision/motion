@@ -3,11 +3,8 @@ import type { GroupAnimation } from "../animation/GroupAnimation"
 import { AnimationOptions, DOMKeyframesDefinition } from "../animation/types"
 import { addBuilderToScope } from "../scope/active"
 import { addToQueue } from "./queue"
-import {
-    ViewTransitionOptions,
-    ViewTransitionTarget,
-    ViewTransitionTargetDefinition,
-} from "./types"
+import type { ViewTransitionSubject } from "./start"
+import { ViewTransitionOptions, ViewTransitionTargetDefinition } from "./types"
 import "./types.global"
 
 // Re-export the public view-transition types so they flow out through
@@ -17,47 +14,7 @@ export type * from "./types"
 export class ViewTransitionBuilder {
     private currentSubject: ViewTransitionTargetDefinition = "root"
 
-    targets = new Map<ViewTransitionTargetDefinition, ViewTransitionTarget>()
-
-    /**
-     * Definitions that must be resolved to elements (and assigned a
-     * `view-transition-name`) rather than treated as pre-named layers.
-     */
-    resolveDefs = new Set<ViewTransitionTargetDefinition>()
-
-    /**
-     * Per-subject crop override: `true` forces the crop (clip + object-fit:
-     * cover + animated corner radii) on, `false` forces it off. A subject with
-     * no entry uses the default - crop only a genuine morph (a layer present in
-     * both snapshots), so a fade-only enter/exit isn't clipped to nothing.
-     */
-    cropOverride = new Map<ViewTransitionTargetDefinition, boolean>()
-
-    /**
-     * Subjects paired with a different new-snapshot target (the second `.add()`
-     * argument), so two distinct elements share one name and morph into each
-     * other - a shared-element transition.
-     */
-    pairs = new Map<
-        ViewTransitionTargetDefinition,
-        ViewTransitionTargetDefinition
-    >()
-
-    /**
-     * A `view-transition-class` to apply to each subject's resolved elements,
-     * so authors can target the generated layers from CSS by class rather than
-     * the opaque generated name.
-     */
-    classNames = new Map<ViewTransitionTargetDefinition, string>()
-
-    /**
-     * Subjects opted out of automatic group nesting via `.group(false)`. Their
-     * layer stays a flat top-level group (`view-transition-group: none`) instead
-     * of nesting under its DOM-ancestor layer - so it animates independently and
-     * escapes an ancestor's clip/transform (e.g. an element that lifts out of a
-     * card and flies across, which nesting would clip to the card).
-     */
-    flatGroups = new Set<ViewTransitionTargetDefinition>()
+    subjects = new Map<ViewTransitionTargetDefinition, ViewTransitionSubject>()
 
     update: () => void | Promise<void>
 
@@ -101,13 +58,9 @@ export class ViewTransitionBuilder {
         newSubject?: ViewTransitionTargetDefinition
     ) {
         this.currentSubject = subject
-        this.resolveDefs.add(subject)
-        if (newSubject !== undefined) this.pairs.set(subject, newSubject)
         // Register the subject so it participates (and gets an automatic
         // layout/morph animation) even without an explicit enter/exit/layout.
-        if (!this.targets.has(subject)) this.targets.set(subject, {})
-
-        return this
+        return this.set(newSubject === undefined ? {} : { pair: newSubject })
     }
 
     /**
@@ -123,9 +76,7 @@ export class ViewTransitionBuilder {
      * it on for a non-morph the default wouldn't otherwise crop.
      */
     crop(enabled = true) {
-        this.cropOverride.set(this.currentSubject, enabled)
-
-        return this
+        return this.set({ crop: enabled })
     }
 
     /**
@@ -141,11 +92,7 @@ export class ViewTransitionBuilder {
      * that should lift out of a card and fly across, which nesting would clip.
      */
     group(enabled = true) {
-        enabled
-            ? this.flatGroups.delete(this.currentSubject)
-            : this.flatGroups.add(this.currentSubject)
-
-        return this
+        return this.set({ group: enabled ? "contain" : "none" })
     }
 
     /**
@@ -158,9 +105,7 @@ export class ViewTransitionBuilder {
      * on a morph layer.
      */
     class(name: string) {
-        this.classNames.set(this.currentSubject, name)
-
-        return this
+        return this.set({ className: name })
     }
 
     /**
@@ -170,21 +115,15 @@ export class ViewTransitionBuilder {
      * opts the page into the transition (the root crossfade).
      */
     layout(options: AnimationOptions = {}) {
-        this.updateTarget("layout", {}, options)
-
-        return this
+        return this.updateTarget("layout", {}, options)
     }
 
     enter(keyframes: DOMKeyframesDefinition, options?: AnimationOptions) {
-        this.updateTarget("enter", keyframes, options)
-
-        return this
+        return this.updateTarget("enter", keyframes, options)
     }
 
     exit(keyframes: DOMKeyframesDefinition, options?: AnimationOptions) {
-        this.updateTarget("exit", keyframes, options)
-
-        return this
+        return this.updateTarget("exit", keyframes, options)
     }
 
     /**
@@ -193,9 +132,7 @@ export class ViewTransitionBuilder {
      * Pair with `.old()` for a crossfade or slide-through.
      */
     new(keyframes: DOMKeyframesDefinition, options?: AnimationOptions) {
-        this.updateTarget("new", keyframes, options)
-
-        return this
+        return this.updateTarget("new", keyframes, options)
     }
 
     /**
@@ -203,9 +140,7 @@ export class ViewTransitionBuilder {
      * persisting (unlike `.exit()`, which only fires for a pure leaver).
      */
     old(keyframes: DOMKeyframesDefinition, options?: AnimationOptions) {
-        this.updateTarget("old", keyframes, options)
-
-        return this
+        return this.updateTarget("old", keyframes, options)
     }
 
     updateTarget(
@@ -213,15 +148,15 @@ export class ViewTransitionBuilder {
         keyframes: DOMKeyframesDefinition,
         options: AnimationOptions = {}
     ) {
-        const { currentSubject, targets } = this
+        return this.set({ [target]: { keyframes, options } })
+    }
 
-        if (!targets.has(currentSubject)) {
-            targets.set(currentSubject, {})
-        }
-
-        const targetData = targets.get(currentSubject)!
-
-        targetData[target] = { keyframes, options }
+    private set(values: ViewTransitionSubject) {
+        this.subjects.set(this.currentSubject, {
+            ...this.subjects.get(this.currentSubject),
+            ...values,
+        })
+        return this
     }
 
     then(resolve: () => void, reject?: () => void) {
