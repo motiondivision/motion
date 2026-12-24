@@ -1,0 +1,63 @@
+import { motionValue, MotionValue } from "."
+
+/**
+ * How far, in pixels, a gesture moves to change a value by `1`. A number,
+ * or a function that measures it as each gesture starts.
+ */
+export type GestureDistance = number | (() => number)
+
+/**
+ * A view of `value` in the pixels a gesture moves, so the gesture keeps
+ * its own physics (thresholds, elastic, inertia) in pixels. Writes reach
+ * `value` divided by `distance`, and its limits, resting points and
+ * holds pass through. `distance` is measured again with each gesture,
+ * as the gesture stops the value.
+ */
+export function scaleValue(
+    value: MotionValue<number>,
+    distance: GestureDistance
+): MotionValue<number> {
+    const measure = () =>
+        typeof distance === "function" ? distance() : distance
+    let d = measure()
+
+    const view = motionValue(0)
+    const write = (v: number) => value.updateAndNotify(v / d)
+
+    view.get = () => value.get() * d
+    view.getVelocity = () => value.getVelocity() * d
+    view.updateAndNotify = write
+    view.attach(write, () => {})
+
+    const stop = view.stop.bind(view)
+    view.stop = () => {
+        d = measure()
+        stop()
+        value.stop()
+    }
+
+    view.hold = (held) => value.hold?.(held)
+
+    if (value.destination) {
+        view.destination = (v) => value.destination!(v / d) * d
+    }
+
+    const limits = value.limits
+    if (limits) {
+        const edge = (low: boolean) => {
+            const v = low === d > 0 ? limits.min : limits.max
+            return v === undefined ? undefined : v * d
+        }
+        view.limits = {
+            get min() {
+                return edge(true)
+            },
+            get max() {
+                return edge(false)
+            },
+            elastic: limits.elastic,
+        }
+    }
+
+    return view
+}

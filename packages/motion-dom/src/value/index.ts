@@ -107,7 +107,7 @@ export class MotionValue<V = any> {
     /**
      * The previous state of the `MotionValue`.
      */
-    private prev: V | undefined
+    private previous: V | undefined
 
     /**
      * The previous state of the `MotionValue` at the end of the previous frame.
@@ -185,6 +185,18 @@ export class MotionValue<V = any> {
      * write to the value.
      */
     limits?: ValueLimits
+
+    /**
+     * Where the value comes to rest when it's sent towards `v`, from
+     * `snap()` or `paginate()`. `animate()` and gesture releases aim
+     * for it.
+     */
+    destination?: (v: number) => number
+
+    /**
+     * Called by gestures as they grab and release the value.
+     */
+    hold?: (held: boolean) => void
 
     /**
      * @param init - The initiating value
@@ -367,7 +379,7 @@ export class MotionValue<V = any> {
 
     setWithVelocity(prev: V, current: V, delta: number) {
         this.set(current)
-        this.prev = undefined
+        this.previous = undefined
         this.prevFrameValue = prev
         this.prevUpdatedAt = this.updatedAt - delta
     }
@@ -388,7 +400,7 @@ export class MotionValue<V = any> {
             this.stop()
         }
         this.updateAndNotify(v)
-        this.prev = v
+        this.previous = v
         this.prevUpdatedAt = this.prevFrameValue = undefined
         this.stopPassiveEffect?.()
     }
@@ -429,7 +441,7 @@ export class MotionValue<V = any> {
          * than the previous frame, then the we set the previous frame value
          * to current.
          */
-        const prev = (this.prev = this.current)
+        const prev = (this.previous = this.current)
 
         if (this.updatedAt !== currentTime) {
             this.prevFrameValue = prev
@@ -486,7 +498,7 @@ export class MotionValue<V = any> {
      * @public
      */
     getPrevious() {
-        return this.prev
+        return this.previous
     }
 
     /**

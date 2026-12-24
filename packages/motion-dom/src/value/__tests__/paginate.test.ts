@@ -1,0 +1,280 @@
+import { animateSingleValue } from "../../animation/animate/single-value"
+import { frame } from "../../frameloop"
+import { constrain } from "../../gestures/constrain"
+import { drag } from "../../gestures/drag"
+import { wheel } from "../../gestures/wheel"
+import { motionValue } from ".."
+import { paginate } from "../paginate"
+import { resolveSnap, snap } from "../snap-value"
+
+const nextFrame = () =>
+    new Promise<void>((resolve) => frame.postRender(() => resolve()))
+
+const sleep = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+let stops: VoidFunction[] = []
+
+afterEach(() => {
+    stops.forEach((stop) => stop())
+    stops = []
+    document.body.innerHTML = ""
+})
+
+const pointer = (type: string, on: EventTarget, pageX: number) => {
+    const e = new Event(type, { bubbles: true, cancelable: true })
+    Object.assign(e, { isPrimary: true, button: 0, pageX, pageY: 0 })
+    on.dispatchEvent(e)
+}
+
+/**
+ * Press `target`, move the pointer to `dx` in `steps` frames, then
+ * release unless `hold`.
+ */
+async function dragFrom(target: Element, dx: number, steps = 6, hold = false) {
+    pointer("pointerdown", target, 0)
+    for (let i = 1; i <= steps; i++) {
+        pointer("pointermove", document.body, (dx * i) / steps)
+        await nextFrame()
+    }
+    /**
+     * Rest a while before releasing, so the throw has no velocity.
+     */
+    await sleep(120)
+    pointer("pointermove", document.body, dx)
+    await nextFrame()
+    hold || pointer("pointerup", target, dx)
+}
+
+function viewport() {
+    const element = document.createElement("div")
+    document.body.appendChild(element)
+    return element
+}
+
+describe("snap()", () => {
+    test("resolveSnap is pure", () => {
+        expect(resolveSnap(1, 7.4)).toBe(7)
+        expect(resolveSnap(100, 260)).toBe(300)
+        expect(resolveSnap([0, 80, 300], 200)).toBe(300)
+        expect(resolveSnap((v) => Math.floor(v), 7.9)).toBe(7)
+    })
+
+    test("animate() lands on the nearest resting point", async () => {
+        const position = snap(0, 1)
+        await animateSingleValue(position, 7.4, { duration: 0.05 })
+        expect(position.get()).toBe(7)
+    })
+
+    test("resting points stay within constrain() limits", () => {
+        const position = snap(constrain(0, { min: 0, max: 10 }), 1)
+        expect(position.destination!(14)).toBe(10)
+        expect(position.destination!(-3)).toBe(0)
+    })
+
+    test("set() still places the value anywhere", () => {
+        const position = snap(0, 1)
+        position.set(3.4)
+        expect(position.get()).toBe(3.4)
+    })
+})
+
+describe("paginate()", () => {
+    test("paginate(number) is constrain + snap + paginate", () => {
+        const pages = paginate(0, { count: 11 })
+        expect(pages.count).toBe(11)
+        expect(pages.limits).toMatchObject({ min: 0, max: 10 })
+        expect(pages.target).toBe(0)
+        expect(pages.held).toBe(false)
+    })
+
+    test("the long form builds the same pages", async () => {
+        const range = constrain(0, { min: 0, max: 10, elastic: true })
+        const position = snap(range, 1)
+        const pages = paginate(position, { count: 11 })
+        expect(pages).toBe(range)
+        expect(pages.count).toBe(11)
+        expect(pages.resolve(12)).toBe(10)
+    })
+
+    test("count can come from constrain()", () => {
+        expect(paginate(constrain(0, { min: 0, max: 4 })).count).toBe(5)
+    })
+
+    test("a count that disagrees with constrain() throws", () => {
+        expect(() =>
+            paginate(constrain(0, { min: 0, max: 10 }), { count: 12 })
+        ).toThrow(/count 12 disagrees/)
+        expect(() =>
+            paginate(constrain(0, { min: 1, max: 11 }), { count: 11 })
+        ).toThrow(/disagrees/)
+    })
+
+    test("without a count or limits, it throws", () => {
+        expect(() => paginate(motionValue(0))).toThrow(/needs/)
+        expect(() => paginate(0)).toThrow(/needs a count/)
+    })
+
+    test("animate(pages, 7.4) lands on 7 and targets it at once", async () => {
+        const pages = paginate(0, { count: 11 })
+        const animation = animateSingleValue(pages, 7.4, { duration: 0.05 })
+        expect(pages.target).toBe(7)
+        await animation
+        expect(pages.get()).toBe(7)
+    })
+
+    test("next() twice counts from target, not the position", async () => {
+        const pages = paginate(0, { count: 11 })
+        expect(pages.next()).toBe(1)
+        await nextFrame()
+        expect(pages.get()).toBeLessThan(1)
+        expect(pages.next()).toBe(2)
+        await sleep(800)
+        expect(pages.get()).toBeCloseTo(2, 2)
+    })
+
+    test("next() and prev() stop at the ends", () => {
+        const pages = paginate(10, { count: 11 })
+        expect(pages.next()).toBe(10)
+        pages.jump(0)
+        expect(pages.prev()).toBe(0)
+    })
+
+    test("goTo() clamps to the pages", () => {
+        const pages = paginate(0, { count: 11 })
+        expect(pages.goTo(40)).toBe(10)
+        expect(pages.goTo(-2)).toBe(0)
+    })
+
+    test("on('target') fires once for each new target", async () => {
+        const pages = paginate(0, { count: 11 })
+        const targets: number[] = []
+        stops.push(pages.on("target", (i) => targets.push(i)))
+        pages.next()
+        pages.next()
+        pages.goTo(2)
+        await animateSingleValue(pages, 5, { duration: 0.05 })
+        expect(targets).toEqual([1, 2, 5])
+    })
+
+    test("resolve() moves nothing", () => {
+        const pages = paginate(0, { count: 11 })
+        expect(pages.resolve(6.6)).toBe(7)
+        expect(pages.target).toBe(0)
+        expect(pages.get()).toBe(0)
+    })
+
+    test("jump() moves the target with it", () => {
+        const pages = paginate(0, { count: 11 })
+        pages.jump(4)
+        expect(pages.target).toBe(4)
+    })
+
+    test("prev() doesn't break the value's velocity", async () => {
+        const pages = paginate(0, { count: 11 })
+        pages.set(1)
+        await nextFrame()
+        pages.set(2)
+        expect(typeof pages.getVelocity()).toBe("number")
+        expect(pages.getPrevious()).toBe(1)
+    })
+})
+
+describe("paginate() with gestures", () => {
+    const width = 300
+
+    test("drag moves pages by distance, and lands on the nearest", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+
+        const held: boolean[] = []
+        stops.push(pages.on("held", (h) => held.push(h)))
+
+        await dragFrom(element, -width * 1.6, 6, true)
+        expect(pages.get()).toBeCloseTo(1.6, 1)
+        expect(pages.held).toBe(true)
+        expect(pages.target).toBe(0)
+
+        pointer("pointerup", element, -width * 1.6)
+        await nextFrame()
+        expect(pages.target).toBe(2)
+        expect(pages.held).toBe(false)
+        expect(held).toEqual([true, false])
+
+        await sleep(3500)
+        expect(pages.get()).toBeCloseTo(2, 1)
+    })
+
+    test("drag past the first page stretches with elastic", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+
+        await dragFrom(element, width, 6, true)
+        // A page's pull past the start, at 0.35 resistance
+        expect(pages.get()).toBeCloseTo(-0.35, 1)
+        pointer("pointerup", element, width)
+    })
+
+    test("next() does nothing while held", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+
+        await dragFrom(element, -width * 0.4, 6, true)
+        expect(pages.next()).toBe(0)
+        pointer("pointerup", element, -width * 0.4)
+    })
+
+    test("grabbing mid-animation without moving lands on a page", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+
+        pages.goTo(3, { duration: 1, ease: "linear" })
+        await sleep(400)
+        pointer("pointerdown", element, 0)
+        await nextFrame()
+        const caught = pages.get()
+        expect(caught).toBeGreaterThan(0.5)
+        expect(caught).toBeLessThan(2.5)
+        pointer("pointerup", element, 0)
+
+        await sleep(3500)
+        expect(pages.get()).toBeCloseTo(Math.round(caught), 1)
+        expect(pages.target).toBe(Math.round(caught))
+    })
+
+    test("wheel moves pages and lands after it stops", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
+
+        for (let i = 0; i < 6; i++) {
+            const e = new Event("wheel", { cancelable: true }) as any
+            Object.assign(e, { deltaX: 70, deltaY: 0, deltaMode: 0 })
+            element.dispatchEvent(e)
+        }
+        expect(pages.get()).toBeCloseTo(1.4, 5)
+        expect(pages.held).toBe(true)
+
+        await sleep(80)
+        expect(pages.held).toBe(false)
+        expect(pages.target).toBe(1)
+        await sleep(800)
+        expect(pages.get()).toBeCloseTo(1, 2)
+    })
+
+    test("wheel leaves scrolling across its axis to the page", () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(wheel(element, { x: pages, distance: -width }))
+
+        const e = new Event("wheel", { cancelable: true }) as any
+        Object.assign(e, { deltaX: 2, deltaY: 40, deltaMode: 0 })
+        element.dispatchEvent(e)
+        expect(e.defaultPrevented).toBe(false)
+        expect(pages.get()).toBe(0)
+    })
+})

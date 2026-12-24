@@ -309,7 +309,17 @@ export class VisualElementDragControls {
 
         const resumeAnimation = () => {
             const { dragSnapToOrigin: snap } = this.getProps()
-            if (snap || this.constraints || this.point) {
+            /**
+             * A value with resting points, like paginate()'s pages,
+             * pressed mid-animation, returns to one.
+             */
+            if (
+                snap ||
+                this.constraints ||
+                this.point ||
+                this.getAxisMotionValue("x").destination ||
+                this.getAxisMotionValue("y").destination
+            ) {
                 this.startAnimation({ x: 0, y: 0 })
             }
         }
