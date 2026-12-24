@@ -51,6 +51,13 @@ export interface ValueLimits {
      * Resistance past a limit, `0` to clamp.
      */
     elastic: number
+
+    /**
+     * An animation that writes to the value as it is, without limits:
+     * a drag's release, which starts past the limit where drag already
+     * stretched it, and springs back by itself.
+     */
+    free?: unknown
 }
 
 /**
@@ -106,6 +113,9 @@ export function constrainValue(
 
     value.attach(
         (v, set) => {
+            const { animation } = value
+            if (animation && animation === value.limits!.free) return set(v)
+
             set(
                 resistance
                     ? applyConstraints(v, limits, axisElastic)

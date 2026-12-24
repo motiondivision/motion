@@ -143,6 +143,13 @@ describe("constrain(number)", () => {
         const up = new Event("pointerup", { bubbles: true })
         Object.assign(up, { isPrimary: true, button: 0, pageX: 340 })
         thumb.dispatchEvent(up)
+
+        // The release carries on from where drag left it, without
+        // stretching it again (which would jump to 252)
+        await nextFrame()
+        await nextFrame()
+        expect(x.get()).toBeGreaterThan(268)
+
         await sleep(1500)
         expect(x.get()).toBeCloseTo(240, 0)
     })
