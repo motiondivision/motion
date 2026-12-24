@@ -1,3 +1,4 @@
+import type { ValueLimits } from "./constrain-value"
 import {
     EasingFunction,
     SubscriptionManager,
@@ -178,6 +179,12 @@ export class MotionValue<V = any> {
      * instead of driving updates through JS.
      */
     accelerate?: AccelerateConfig
+
+    /**
+     * Limits from `constrain(value, options)`, read by gestures that
+     * write to the value.
+     */
+    limits?: ValueLimits
 
     /**
      * @param init - The initiating value

@@ -1,4 +1,4 @@
-import type { Axis, BoundingBox, Point } from "motion-utils"
+import type { BoundingBox, Point } from "motion-utils"
 import type { Transition } from "../../animation/types"
 import { eachAxis } from "../../projection/utils/each-axis"
 import type { VisualElement } from "../../render/VisualElement"
@@ -12,6 +12,22 @@ import {
 } from "../../utils/resolve-elements"
 import { getElementValues } from "../utils/element-values"
 import {
+    alongRegion,
+    isMeasurements,
+    regionBox,
+    solveRegion,
+    toRegion,
+    type ConstraintsAlign,
+    type ConstraintsMeasurements,
+    type ConstraintsRegion,
+    type ConstraintsTransform,
+    type ConstraintsType,
+} from "./solve"
+import {
+    constrainValue,
+    type ValueConstraintOptions,
+} from "../../value/constrain-value"
+import {
     constraintsHooks,
     elementConstraints,
     removeElementConstraints,
@@ -24,26 +40,18 @@ export {
     setElementConstraints,
 } from "./store"
 export type { ElementConstraints } from "./store"
-
-/**
- * Which box element constraints keep inside the constraining element.
- *
- * - `"layout"`: the element's box without its transform, as drag
- *   constraints have always measured it.
- * - `"visual"`: the box as drawn, scaled and rotated (around the
- *   element's centre, the default `transform-origin`).
- *
- * @public
- */
-export type ConstraintsType = "layout" | "visual"
-
-/**
- * @public
- */
-export interface ConstraintsTransform {
-    scale: number
-    rotate: number
-}
+export type {
+    ConstraintsAlign,
+    ConstraintsBox,
+    ConstraintsMeasurements,
+    ConstraintsRegion,
+    ConstraintsTransform,
+    ConstraintsType,
+} from "./solve"
+export type {
+    ValueConstraintOptions,
+    ValueLimits,
+} from "../../value/constrain-value"
 
 /**
  * Returns the `x`/`y` limits for a scale and rotation.
@@ -66,6 +74,7 @@ export type ConstraintsTarget =
     | { current: Element | null }
     | Partial<BoundingBox>
     | ConstraintsFunction
+    | ConstraintsMeasurements
 
 /**
  * @public
@@ -88,14 +97,6 @@ export interface ConstrainOptions {
 }
 
 /**
- * @public
- */
-export interface ConstraintsAlign {
-    x?: number
-    y?: number
-}
-
-/**
  * Constraints measured for an element.
  *
  * @public
@@ -104,14 +105,50 @@ export interface Constraints {
     /**
      * The `x`/`y` limits, in pixels, at a scale and rotation (by default
      * `1` and `0`). For example, where a double-tap zoom can move to.
+     * Like `resolve()`, it changes nothing, so it can check hypothetical
+     * transforms.
      */
     at(transform?: Partial<ConstraintsTransform>): Partial<BoundingBox>
 
     /**
-     * Measure the element and the constraining element again. Gestures
-     * call this as they start.
+     * The nearest `x`/`y` inside the limits at a scale and rotation (by
+     * default `1` and `0`). For example, where a double-tap zoom should
+     * move the photo so the tapped point stays as close to the pointer as
+     * it can:
+     *
+     * ```javascript
+     * animate(photo, { scale: 2, ...bounds.resolve({ x, y }, { scale: 2 }) })
+     * ```
      */
-    measure(): void
+    resolve(
+        point: Partial<Point>,
+        transform?: Partial<ConstraintsTransform>
+    ): Point
+
+    /**
+     * Measure the element and the constraining element again, and return
+     * the measurements. Gestures call this as they start. Measurements
+     * can be passed to `constrain()` to calculate the same limits without
+     * a page, for instance in Node:
+     *
+     * ```javascript
+     * const bounds = constrain(measurements, { align: 0.5 })
+     * bounds.resolve({ x: 100, y: 50 }, { scale: 2 })
+     * ```
+     */
+    measure(): ConstraintsMeasurements | undefined
+
+    /**
+     * These constraints for one element. Queries on constraints created
+     * without an element, like `constrain(viewer)`, apply to the element
+     * a gesture uses them on. If they're shared by several, or no gesture
+     * has used them yet, query one element with `for()`:
+     *
+     * ```javascript
+     * bounds.for(photo).resolve({ x: 100 }, { scale: 2 })
+     * ```
+     */
+    for(element: Element): Constraints
 }
 
 /**
@@ -127,39 +164,6 @@ export const isElement = (value: unknown): value is Element =>
     !!value && typeof value === "object" && "getBoundingClientRect" in value
 
 const toPixels = (value: unknown) => parseFloat(value as string) || 0
-
-/**
- * The limits along one axis that keep a box of half-length `half`, whose
- * layout centre is at `centre`, between `min` and `max`. If the box is
- * longer than the space, they flip, so it covers the space instead. If
- * it's shorter and `align` is set, it's held at that point between them.
- */
-const axisLimits = (
-    min: number,
-    max: number,
-    half: number,
-    centre: number,
-    align?: number
-) => {
-    const a = min + half - centre
-    const b = max - half - centre
-    if (a > b) return [b, a]
-    if (align === undefined) return [a, b]
-    const held = a + (b - a) * align
-    return [held, held]
-}
-
-/**
- * Limits along two perpendicular axes: `x` along (cos, sin) and `y`
- * along (-sin, cos). Usually these are the page's x and y axes, but a
- * rotated element covering its frame is limited along its own axes.
- */
-export interface ConstraintsRegion {
-    cos: number
-    sin: number
-    x: Partial<Axis>
-    y: Partial<Axis>
-}
 
 /**
  * The parts of a drag that constraints following the element's scale and
@@ -240,31 +244,6 @@ export interface Bounds extends Constraints {
     ): Point
 }
 
-const toRegion = ({
-    left,
-    right,
-    top,
-    bottom,
-}: Partial<BoundingBox>): ConstraintsRegion => ({
-    cos: 1,
-    sin: 0,
-    x: { min: left, max: right },
-    y: { min: top, max: bottom },
-})
-
-/**
- * Map a point onto the region's axes, apply `fn` to each, and map it back.
- */
-const alongRegion = (
-    { cos, sin, x, y }: ConstraintsRegion,
-    point: Point,
-    fn: (value: number, limits: Partial<Axis>, axis: "x" | "y") => number
-): Point => {
-    const p = fn(point.x * cos + point.y * sin, x, "x")
-    const q = fn(point.y * cos - point.x * sin, y, "y")
-    return { x: p * cos - q * sin, y: p * sin + q * cos }
-}
-
 /**
  * Create the constraints for `element`. `getXY` returns the element's
  * `x`/`y` when measuring.
@@ -281,21 +260,33 @@ export function createBounds(
     getXY: () => [unknown, unknown],
     align?: number | ConstraintsAlign
 ): Bounds {
-    const { x: alignX, y: alignY } =
-        typeof align === "number" ? { x: align, y: align } : align || {}
-    let width = 0
-    let height = 0
-    let centreX = 0
-    let centreY = 0
-    let frameBox: DOMRect | undefined
+    /**
+     * The measurements the limits are calculated from: supplied as the
+     * target, or measured from the page.
+     */
+    let measured: ConstraintsMeasurements | undefined
 
     const resolveTarget = () =>
         target && "current" in target ? target.current : target
 
     /**
-     * Without an element, the constraints a gesture last bound.
+     * Without an element, a copy for each element a gesture uses them on.
      */
-    let bound: Bounds | undefined
+    const copies = new Map<Element, Bounds>()
+
+    /**
+     * Without an element, the one copy queries apply to.
+     */
+    const only = () => {
+        if (copies.size !== 1) {
+            throw new Error(
+                copies.size
+                    ? "These constraints are shared by more than one element. Query one with bounds.for(element)."
+                    : "These constraints don't know which element they keep in yet. Pass them to drag() or pinch() first, or query with bounds.for(element)."
+            )
+        }
+        return copies.values().next().value as Bounds
+    }
 
     /**
      * The element's scale and rotation. On release, those a pinch is
@@ -385,122 +376,80 @@ export function createBounds(
             )
         },
         bind(el, xy) {
-            return element
-                ? bounds
-                : (bound = createBounds(el, target, type, xy, align))
+            if (element) return bounds
+            let copy = copies.get(el)
+            if (!copy) {
+                copy = createBounds(el, target, type, xy, align)
+                copies.set(el, copy)
+            }
+            return copy
+        },
+        for(el) {
+            if (element) return bounds
+            return bounds.bind(el, () => {
+                const [, , x, y] = getElementValues(el)
+                return [x.get(), y.get()]
+            })
         },
         measure() {
-            if (!element) return bound?.measure()
-
             const constraint = resolveTarget()
+            if (isMeasurements(constraint)) return constraint
             if (!isElement(constraint)) return
+
+            if (!element) {
+                if (copies.size === 1) return only().measure()
+                copies.forEach((copy) => copy.measure())
+                return
+            }
 
             const box = element.getBoundingClientRect()
             const [x, y] = getXY()
-
-            width = (element as HTMLElement).offsetWidth ?? box.width
-            height = (element as HTMLElement).offsetHeight ?? box.height
+            const width = (element as HTMLElement).offsetWidth ?? box.width
+            const height = (element as HTMLElement).offsetHeight ?? box.height
 
             /**
-             * Scale and rotation pivot around the centre, so the drawn
-             * box's centre is the layout centre plus x/y.
+             * Scale and rotation pivot around the centre, so the layout
+             * box is centred on the drawn box's centre, less x/y.
              */
-            centreX = box.left + box.width / 2 - toPixels(x)
-            centreY = box.top + box.height / 2 - toPixels(y)
-            frameBox = constraint.getBoundingClientRect()
+            const frameBox = constraint.getBoundingClientRect()
+            return (measured = {
+                element: {
+                    left: box.left + (box.width - width) / 2 - toPixels(x),
+                    top: box.top + (box.height - height) / 2 - toPixels(y),
+                    width,
+                    height,
+                },
+                frame: {
+                    left: frameBox.left,
+                    top: frameBox.top,
+                    width: frameBox.width,
+                    height: frameBox.height,
+                },
+            })
         },
-        region({ scale = 1, rotate = 0 }) {
+        region(transform) {
             const constraint = resolveTarget()
 
             if (typeof constraint === "function") {
+                const { scale = 1, rotate = 0 } = transform
                 return toRegion(constraint({ scale, rotate }))
             }
 
-            if (!isElement(constraint)) return toRegion(constraint || {})
-            if (!element)
-                return bound ? bound.region({ scale, rotate }) : toRegion({})
-
-            frameBox || bounds.measure()
-            if (!frameBox) return toRegion({})
-
-            const visual = type === "visual"
-            const s = visual ? scale : 1
-            const angle = visual ? (rotate * Math.PI) / 180 : 0
-            const cos = Math.cos(angle)
-            const sin = Math.sin(angle)
-            const absCos = Math.abs(cos)
-            const absSin = Math.abs(sin)
-
-            /**
-             * Half the size of the box around the scaled, rotated element.
-             */
-            const halfX = ((width * absCos + height * absSin) * s) / 2
-            const halfY = ((width * absSin + height * absCos) * s) / 2
-            const { left, right, top, bottom } = frameBox
-
-            /**
-             * A rotated element larger than its frame covers it when all
-             * four of the frame's corners are inside it: limits along
-             * the element's own axes. If it's too small to cover the frame
-             * at this angle, it's centred along that axis.
-             */
-            if (
-                absSin > 1e-6 &&
-                absCos > 1e-6 &&
-                2 * halfX >= right - left &&
-                2 * halfY >= bottom - top
-            ) {
-                const along = (u: number, v: number, half: number) => {
-                    const projections = [
-                        [left, top],
-                        [right, top],
-                        [left, bottom],
-                        [right, bottom],
-                    ].map(([px, py]) => (px - centreX) * u + (py - centreY) * v)
-                    let min = Math.max(...projections) - half
-                    let max = Math.min(...projections) + half
-                    if (min > max) min = max = (min + max) / 2
-                    return { min, max }
-                }
-
-                return {
-                    cos,
-                    sin,
-                    x: along(cos, sin, (width * s) / 2),
-                    y: along(-sin, cos, (height * s) / 2),
-                }
+            if (isMeasurements(constraint)) {
+                return solveRegion(constraint, transform, type, align)
             }
 
-            const [l, r] = axisLimits(left, right, halfX, centreX, alignX)
-            const [t, b] = axisLimits(top, bottom, halfY, centreY, alignY)
+            if (!isElement(constraint)) return toRegion(constraint || {})
+            if (!element) return only().region(transform)
 
-            return toRegion({ left: l, right: r, top: t, bottom: b })
+            const m = measured || bounds.measure()
+            return m ? solveRegion(m, transform, type, align) : toRegion({})
         },
         at(transform = {}) {
-            const region = bounds.region(transform)
-            const { cos, sin, x, y } = region
-            if (!sin) {
-                return { left: x.min, right: x.max, top: y.min, bottom: y.max }
-            }
-
-            /**
-             * The box around a rotated region.
-             */
-            const corners = [x.min!, x.max!].flatMap((p) =>
-                [y.min!, y.max!].map((q) => ({
-                    x: p * cos - q * sin,
-                    y: p * sin + q * cos,
-                }))
-            )
-            const xs = corners.map((c) => c.x)
-            const ys = corners.map((c) => c.y)
-
-            return {
-                left: Math.min(...xs),
-                right: Math.max(...xs),
-                top: Math.min(...ys),
-                bottom: Math.max(...ys),
-            }
+            return regionBox(bounds.region(transform))
+        },
+        resolve({ x = 0, y = 0 }, transform = {}) {
+            return bounds.constrain({ x, y }, transform)
         },
         constrain(point, transform, elastic) {
             return alongRegion(
@@ -539,8 +488,22 @@ const isOptions = (value: unknown) =>
         ("type" in value || "align" in value))
 
 /**
- * Set the constraints of an element's `drag()` and `pinch()` gestures in
- * one call. It's a shortcut for setting `constraints` on both, and like
+ * Create constraints to pass to gestures. Each gesture names the
+ * constraints it uses, and gestures given the same constraints share
+ * them:
+ *
+ * ```javascript
+ * const bounds = constrain(viewer, { align: 0.5 })
+ *
+ * drag(photo, { constraints: bounds, surface: viewer })
+ * pinch(photo, { constraints: bounds, surface: viewer })
+ *
+ * // Where a double-tap zoom to 2x should move the photo
+ * bounds.resolve({ x: 100, y: 50 }, { scale: 2 })
+ * ```
+ *
+ * With an element first, it's a shorthand that sets the constraints of
+ * that element's `drag()` and `pinch()` gestures in one call. It's a shortcut for setting `constraints` on both, and like
  * those, replaces constraints set before. Returns the constraints:
  *
  * ```javascript
@@ -563,11 +526,26 @@ const isOptions = (value: unknown) =>
  * <motion.img drag pinch dragConstraints={bounds} />
  * ```
  *
- * Constraints only apply to gestures: `animate()` can still move the
- * element outside them.
+ * Constraints on an element only apply to gestures: `animate()` can still
+ * move the element outside them.
+ *
+ * With a number, it creates a `MotionValue` that rests between `min` and
+ * `max`. Every write to it, from `set()`, `animate()` or a gesture, is
+ * clamped, or with `elastic`, stretched past the limit and sprung back:
+ *
+ * ```javascript
+ * const x = constrain(0, { min: 0, max: 240, elastic: true })
+ *
+ * drag(thumb, { axis: "x", x })
+ * styleEffect(thumb, { x })
+ * ```
  *
  * @public
  */
+export function constrain(
+    init: number,
+    options: ValueConstraintOptions
+): MotionValue<number>
 export function constrain(
     target: ConstraintsTarget,
     options?: ConstrainOptions
@@ -578,10 +556,20 @@ export function constrain(
     options?: ConstrainOptions
 ): Constraints
 export function constrain(
-    elementOrTarget: ElementOrSelector | ConstraintsTarget,
-    targetOrOptions?: ConstraintsTarget | ConstrainOptions,
+    elementOrTarget: number | ElementOrSelector | ConstraintsTarget,
+    targetOrOptions?:
+        | ConstraintsTarget
+        | ConstrainOptions
+        | ValueConstraintOptions,
     options?: ConstrainOptions
-): Constraints {
+): Constraints | MotionValue<number> {
+    if (typeof elementOrTarget === "number") {
+        return constrainValue(
+            elementOrTarget,
+            targetOrOptions as ValueConstraintOptions
+        )
+    }
+
     if (isOptions(targetOrOptions)) {
         const { type = "visual", align } =
             (targetOrOptions as ConstrainOptions) || {}
