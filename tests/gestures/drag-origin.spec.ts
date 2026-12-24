@@ -25,6 +25,7 @@ test.describe("drag: starts from the px value of", () => {
                     `gestures/drag-origin.html?rotate=${rotate}&x=` +
                         encodeURIComponent(x)
                 )
+                await frames(page)
                 expect(await translate(page, "#box")).toEqual({ x: px, y: 0 })
 
                 const from = await center(page, "#box")
@@ -40,6 +41,7 @@ test.describe("drag: starts from the px value of", () => {
             await page.goto(
                 "gestures/drag-origin.html?external&x=" + encodeURIComponent(x)
             )
+            await frames(page)
             const from = await center(page, "#box")
             await dragFromTo(page, from, { x: from.x + 70, y: from.y })
             expect(await page.evaluate(() => (window as any).x.get())).toBe(
@@ -54,6 +56,7 @@ test("drag: animate() then scales a rotated element from 1", async ({
     page,
 }) => {
     await page.goto("gestures/drag-origin.html?rotate=90&x=20px")
+    await frames(page)
     const from = await center(page, "#box")
     await dragFromTo(page, from, { x: from.x + 70, y: from.y })
 
