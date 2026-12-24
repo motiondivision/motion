@@ -408,7 +408,15 @@ export class VisualElementDragControls {
             next = applyConstraints(next, constraints, this.elastic[axis])
         }
 
-        this.point ? (this.point[axis] = next) : axisValue.set(next)
+        /**
+         * A value from constrain(value) applies its own elastic, which
+         * drag has already applied, so write to it directly.
+         */
+        this.point
+            ? (this.point[axis] = next)
+            : axisValue.limits
+            ? axisValue.updateAndNotify(next)
+            : axisValue.set(next)
     }
 
     private resolveConstraints() {

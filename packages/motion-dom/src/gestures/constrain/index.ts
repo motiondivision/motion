@@ -12,6 +12,10 @@ import {
 } from "../../utils/resolve-elements"
 import { getElementValues } from "../utils/element-values"
 import {
+    constrainValue,
+    type ValueConstraintOptions,
+} from "../../value/constrain-value"
+import {
     constraintsHooks,
     elementConstraints,
     removeElementConstraints,
@@ -24,6 +28,10 @@ export {
     setElementConstraints,
 } from "./store"
 export type { ElementConstraints } from "./store"
+export type {
+    ValueConstraintOptions,
+    ValueLimits,
+} from "../../value/constrain-value"
 
 /**
  * Which box element constraints keep inside the constraining element.
@@ -106,6 +114,21 @@ export interface Constraints {
      * `1` and `0`). For example, where a double-tap zoom can move to.
      */
     at(transform?: Partial<ConstraintsTransform>): Partial<BoundingBox>
+
+    /**
+     * The nearest `x`/`y` inside the limits at a scale and rotation (by
+     * default `1` and `0`). For example, where a double-tap zoom should
+     * move the photo so the tapped point stays as close to the pointer as
+     * it can:
+     *
+     * ```javascript
+     * animate(photo, { scale: 2, ...bounds.resolve({ x, y }, { scale: 2 }) })
+     * ```
+     */
+    resolve(
+        point: Partial<Point>,
+        transform?: Partial<ConstraintsTransform>
+    ): Point
 
     /**
      * Measure the element and the constraining element again. Gestures
@@ -502,6 +525,9 @@ export function createBounds(
                 bottom: Math.max(...ys),
             }
         },
+        resolve({ x = 0, y = 0 }, transform = {}) {
+            return bounds.constrain({ x, y }, transform)
+        },
         constrain(point, transform, elastic) {
             return alongRegion(
                 bounds.region(transform),
@@ -563,11 +589,26 @@ const isOptions = (value: unknown) =>
  * <motion.img drag pinch dragConstraints={bounds} />
  * ```
  *
- * Constraints only apply to gestures: `animate()` can still move the
- * element outside them.
+ * Constraints on an element only apply to gestures: `animate()` can still
+ * move the element outside them.
+ *
+ * With a number, it creates a `MotionValue` that rests between `min` and
+ * `max`. Every write to it, from `set()`, `animate()` or a gesture, is
+ * clamped, or with `elastic`, stretched past the limit and sprung back:
+ *
+ * ```javascript
+ * const x = constrain(0, { min: 0, max: 240, elastic: true })
+ *
+ * drag(thumb, { axis: "x", x })
+ * styleEffect(thumb, { x })
+ * ```
  *
  * @public
  */
+export function constrain(
+    init: number,
+    options: ValueConstraintOptions
+): MotionValue<number>
 export function constrain(
     target: ConstraintsTarget,
     options?: ConstrainOptions
@@ -578,10 +619,20 @@ export function constrain(
     options?: ConstrainOptions
 ): Constraints
 export function constrain(
-    elementOrTarget: ElementOrSelector | ConstraintsTarget,
-    targetOrOptions?: ConstraintsTarget | ConstrainOptions,
+    elementOrTarget: number | ElementOrSelector | ConstraintsTarget,
+    targetOrOptions?:
+        | ConstraintsTarget
+        | ConstrainOptions
+        | ValueConstraintOptions,
     options?: ConstrainOptions
-): Constraints {
+): Constraints | MotionValue<number> {
+    if (typeof elementOrTarget === "number") {
+        return constrainValue(
+            elementOrTarget,
+            targetOrOptions as ValueConstraintOptions
+        )
+    }
+
     if (isOptions(targetOrOptions)) {
         const { type = "visual", align } =
             (targetOrOptions as ConstrainOptions) || {}

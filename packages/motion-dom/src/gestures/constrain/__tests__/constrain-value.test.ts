@@ -1,0 +1,279 @@
+import { animateSingleValue } from "../../../animation/animate/single-value"
+import { frame } from "../../../frameloop"
+import { visualElementStore } from "../../../render/store"
+import { motionValue } from "../../../value"
+import { drag } from "../../drag"
+import { pinch } from "../../pinch"
+import { constrain } from ".."
+
+const nextFrame = () =>
+    new Promise<void>((resolve) => frame.postRender(() => resolve()))
+
+const sleep = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+const rect = (left: number, top: number, width: number, height: number) =>
+    ({
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        x: left,
+        y: top,
+        toJSON() {},
+    } as DOMRect)
+
+let stops: VoidFunction[] = []
+
+afterEach(() => {
+    stops.forEach((stop) => stop())
+    stops = []
+    document.body.innerHTML = ""
+})
+
+/**
+ * Press `target`, move the pointer by `dx` and, unless `hold`, release.
+ */
+async function dragFrom(target: Element, dx: number, hold = false) {
+    const event = (type: string, on: EventTarget, pageX: number) => {
+        const e = new Event(type, { bubbles: true, cancelable: true })
+        Object.assign(e, { isPrimary: true, button: 0, pageX, pageY: 0 })
+        on.dispatchEvent(e)
+    }
+    event("pointerdown", target, 0)
+    event("pointermove", document.body, 1)
+    await nextFrame()
+    event("pointermove", document.body, dx)
+    await nextFrame()
+    hold || event("pointerup", target, dx)
+}
+
+describe("constrain(number)", () => {
+    test("returns a motion value starting inside its limits", () => {
+        expect(constrain(50, { min: 0, max: 240 }).get()).toBe(50)
+        expect(constrain(300, { min: 0, max: 240 }).get()).toBe(240)
+        expect(constrain(-10, { min: 0 }).get()).toBe(0)
+    })
+
+    test("set() clamps without elastic", () => {
+        const x = constrain(0, { min: 0, max: 240 })
+        x.set(300)
+        expect(x.get()).toBe(240)
+        x.set(-50)
+        expect(x.get()).toBe(0)
+        x.set(120)
+        expect(x.get()).toBe(120)
+    })
+
+    test("with elastic, set() stretches past a limit, then springs back", async () => {
+        const x = constrain(0, { min: 0, max: 240, elastic: true })
+        x.set(340)
+        // 100 past the limit at 0.35
+        expect(x.get()).toBeCloseTo(275, 5)
+        expect(x.isAnimating()).toBe(true)
+
+        await sleep(1000)
+        expect(x.get()).toBeCloseTo(240, 0)
+    })
+
+    test("elastic can set the resistance", () => {
+        const x = constrain(0, { max: 100, elastic: 0.5 })
+        x.set(200)
+        expect(x.get()).toBe(150)
+    })
+
+    test("an animation past a limit resists, then springs back", async () => {
+        const x = constrain(0, { min: 0, max: 240, elastic: true })
+        let peak = 0
+        x.on("change", (v) => (peak = Math.max(peak, v)))
+
+        await animateSingleValue(x, 400, { duration: 0.1, ease: "linear" })
+        // Stretched, not at its target
+        expect(peak).toBeCloseTo(240 + 160 * 0.35, 0)
+
+        await sleep(1000)
+        expect(x.get()).toBeCloseTo(240, 0)
+    })
+
+    test("an animation past a limit stops at it without elastic", async () => {
+        const x = constrain(0, { min: 0, max: 240 })
+        let peak = 0
+        x.on("change", (v) => (peak = Math.max(peak, v)))
+
+        await animateSingleValue(x, 400, { duration: 0.1, ease: "linear" })
+        expect(peak).toBe(240)
+        expect(x.get()).toBe(240)
+    })
+
+    test("a spring can overshoot inside the limits", async () => {
+        const x = constrain(0, { min: -1000, max: 1000 })
+        let peak = 0
+        x.on("change", (v) => (peak = Math.max(peak, v)))
+
+        await animateSingleValue(x, 100, {
+            type: "spring",
+            stiffness: 400,
+            damping: 5,
+        })
+        expect(peak).toBeGreaterThan(100)
+    })
+
+    test("drag uses its limits", async () => {
+        const thumb = document.createElement("div")
+        document.body.appendChild(thumb)
+        const x = constrain(0, { min: 0, max: 240 })
+        stops.push(drag(thumb, { axis: "x", x, momentum: false }))
+
+        await dragFrom(thumb, 500)
+        expect(x.get()).toBe(240)
+    })
+
+    test("drag stretches past an elastic limit, and springs back on release", async () => {
+        const thumb = document.createElement("div")
+        document.body.appendChild(thumb)
+        const x = constrain(0, { min: 0, max: 240, elastic: true })
+        stops.push(drag(thumb, { axis: "x", x, momentum: false }))
+
+        await dragFrom(thumb, 340, true)
+        // Drag applies elastic once, not again as it writes to x
+        expect(x.get()).toBeCloseTo(275, 5)
+
+        const up = new Event("pointerup", { bubbles: true })
+        Object.assign(up, { isPrimary: true, button: 0, pageX: 340 })
+        thumb.dispatchEvent(up)
+        await sleep(1500)
+        expect(x.get()).toBeCloseTo(240, 0)
+    })
+
+    test("drag's own constraints win", async () => {
+        const thumb = document.createElement("div")
+        document.body.appendChild(thumb)
+        const x = constrain(0, { min: 0, max: 240 })
+        stops.push(
+            drag(thumb, {
+                axis: "x",
+                x,
+                momentum: false,
+                elastic: false,
+                constraints: { left: 0, right: 100 },
+            })
+        )
+
+        await dragFrom(thumb, 500)
+        expect(x.get()).toBe(100)
+    })
+
+    test("a plain motion value isn't limited", () => {
+        const x = motionValue(0)
+        x.set(500)
+        expect(x.get()).toBe(500)
+        expect(x.limits).toBeUndefined()
+    })
+})
+
+function setup() {
+    const viewer = document.createElement("div")
+    const photo = document.createElement("div")
+    viewer.appendChild(photo)
+    document.body.appendChild(viewer)
+    viewer.getBoundingClientRect = () => rect(0, 0, 300, 300)
+    Object.defineProperty(photo, "offsetWidth", { value: 100 })
+    Object.defineProperty(photo, "offsetHeight", { value: 100 })
+    photo.getBoundingClientRect = () => {
+        const x =
+            (visualElementStore.get(photo)?.getValue("x")?.get() as number) || 0
+        return rect(100 + x, 100, 100, 100)
+    }
+    return { viewer, photo }
+}
+
+const xOf = (element: Element) =>
+    visualElementStore.get(element)?.getValue("x")?.get() as number
+
+describe("bounds.resolve()", () => {
+    test("returns the nearest point inside the limits at a scale", () => {
+        const { viewer, photo } = setup()
+        const bounds = constrain(photo, viewer)
+
+        // At 1x, x can go from -100 to 100
+        expect(bounds.resolve({ x: 150, y: -20 })).toEqual({ x: 100, y: -20 })
+
+        // At 2x the photo is 200 wide, so x can only go from -50 to 50
+        expect(bounds.resolve({ x: 100, y: 50 }, { scale: 2 })).toEqual({
+            x: 50,
+            y: 50,
+        })
+    })
+
+    test("follows align", () => {
+        const { viewer, photo } = setup()
+        const bounds = constrain(photo, viewer, { align: 0.5 })
+        expect(bounds.resolve({ x: 80, y: 30 })).toEqual({ x: 0, y: 0 })
+    })
+})
+
+describe("surface", () => {
+    test("drag starts from the surface and keeps the element's constraints", async () => {
+        const { viewer, photo } = setup()
+        constrain(photo, viewer)
+        stops.push(drag(photo, { surface: viewer, momentum: false }))
+
+        await dragFrom(viewer, 40)
+        expect(xOf(photo)).toBe(40)
+
+        await dragFrom(viewer, 500)
+        // Past the limit with the default elastic, then back on release
+        await sleep(1500)
+        expect(xOf(photo)).toBeCloseTo(100, 0)
+    })
+
+    test("a press on the element itself still drags it", async () => {
+        const { viewer, photo } = setup()
+        stops.push(drag(photo, { surface: viewer, momentum: false }))
+
+        await dragFrom(photo, 40)
+        expect(xOf(photo)).toBe(40)
+    })
+
+    test("drag sets up the surface for dragging, and restores it", () => {
+        const { viewer, photo } = setup()
+        const stop = drag(photo, { surface: viewer, axis: "x" })
+        expect(viewer.getAttribute("draggable")).toBe("false")
+        stop()
+        expect(viewer.hasAttribute("draggable")).toBe(false)
+    })
+
+    test("pinch listens on the surface", async () => {
+        const { viewer, photo } = setup()
+        let started = 0
+        stops.push(
+            pinch(photo, () => void started++, {
+                surface: viewer,
+                rotate: false,
+            })
+        )
+        expect(viewer.style.touchAction).toBe("none")
+
+        const touch = (id: number, x: number) => {
+            const e = new Event("pointerdown", { bubbles: true })
+            Object.assign(e, {
+                pointerId: id,
+                isPrimary: id === 1,
+                button: 0,
+                pointerType: "touch",
+                clientX: x,
+                clientY: 20,
+                pageX: x,
+                pageY: 20,
+            })
+            viewer.dispatchEvent(e)
+        }
+        // Both touches land on the viewer, outside the photo
+        touch(1, 10)
+        touch(2, 60)
+        await nextFrame()
+        expect(started).toBe(1)
+    })
+})
