@@ -139,6 +139,134 @@ describe("as input/output range", () => {
     })
 })
 
+describe("as output range with no input range", () => {
+    test("maps a 0-1 input across two output values", async () => {
+        const Component = () => {
+            const progress = useMotionValue(0.25)
+            const x = useTransform(progress, [0, 100])
+            return <motion.div style={{ x }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("transform: translateX(25px)")
+    })
+
+    test("spreads the input range evenly across more output values", async () => {
+        const progress = motionValue(0.25)
+        let opacity = motionValue(0)
+        const Component = () => {
+            opacity = useTransform(progress, [0, 1, 0])
+            return <motion.div style={{ opacity }} />
+        }
+
+        const { container } = render(<Component />)
+        // Input range is [0, 0.5, 1]
+        expect(container.firstChild).toHaveStyle("opacity: 0.5")
+
+        progress.set(0.5)
+        await nextFrame()
+        expect(opacity.get()).toBe(1)
+
+        progress.set(0.75)
+        await nextFrame()
+        expect(opacity.get()).toBe(0.5)
+    })
+
+    test("accepts transform options", async () => {
+        const Component = () => {
+            const progress = useMotionValue(1.5)
+            const x = useTransform(progress, [0, 100], { clamp: false })
+            return <motion.div style={{ x }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("transform: translateX(150px)")
+    })
+
+    test("accepts an ease array as the only option", async () => {
+        const Component = () => {
+            const progress = useMotionValue(0.5)
+            const x = useTransform(progress, [0, 100], {
+                ease: [(v: number) => v * v],
+            })
+            return <motion.div style={{ x }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("transform: translateX(25px)")
+    })
+
+    test("treats an empty ease array as options", async () => {
+        const Component = () => {
+            const progress = useMotionValue(0.5)
+            const x = useTransform(progress, [0, 100], { ease: [] })
+            return <motion.div style={{ x }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("transform: translateX(50px)")
+    })
+
+    test("works with an output map", async () => {
+        const Component = () => {
+            const progress = useMotionValue(0.5)
+            const { opacity, scale } = useTransform(progress, {
+                opacity: [0, 1],
+                scale: [0.5, 1.5, 2],
+            })
+            return <motion.div style={{ opacity, scale }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("opacity: 0.5")
+        expect(container.firstChild).toHaveStyle("transform: scale(1.5)")
+    })
+
+    test("works with an output map and options", async () => {
+        const Component = () => {
+            const progress = useMotionValue(2)
+            const { opacity } = useTransform(
+                progress,
+                { opacity: [0, 0.5] },
+                { clamp: false }
+            )
+            return <motion.div style={{ opacity }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("opacity: 1")
+    })
+
+    test("holds a single output value", async () => {
+        const Component = () => {
+            const progress = useMotionValue(0.5)
+            const opacity = useTransform(progress, [0.3])
+            return <motion.div style={{ opacity }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("opacity: 0.3")
+    })
+
+    test("is correctly typed", async () => {
+        const Component = () => {
+            const progress = useMotionValue(0)
+            const x: MotionValue<string> = useTransform(progress, [
+                "0px",
+                "100px",
+            ])
+            const y: MotionValue<number> = useTransform(progress, [0, 100], {
+                clamp: false,
+            })
+            const { opacity } = useTransform(progress, { opacity: [0, 1] })
+            const o: MotionValue<number> = opacity
+            return <motion.div style={{ x, y, opacity: o }} />
+        }
+
+        render(<Component />)
+    })
+})
+
 test("is correctly typed", async () => {
     const Component = () => {
         const x = useMotionValue(0)
