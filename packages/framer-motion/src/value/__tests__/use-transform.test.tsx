@@ -196,6 +196,17 @@ describe("as output range with no input range", () => {
         expect(container.firstChild).toHaveStyle("transform: translateX(25px)")
     })
 
+    test("treats an empty ease array as options", async () => {
+        const Component = () => {
+            const progress = useMotionValue(0.5)
+            const x = useTransform(progress, [0, 100], { ease: [] })
+            return <motion.div style={{ x }} />
+        }
+
+        const { container } = render(<Component />)
+        expect(container.firstChild).toHaveStyle("transform: translateX(50px)")
+    })
+
     test("works with an output map", async () => {
         const Component = () => {
             const progress = useMotionValue(0.5)

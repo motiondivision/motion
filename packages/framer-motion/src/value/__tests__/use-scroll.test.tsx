@@ -177,6 +177,26 @@ describe("useScroll accelerate", () => {
         expect(transformAccelerate.keyframes).toEqual([0, 0, 1, 0, 0])
     })
 
+    test("accelerates an output map with no input range", () => {
+        supportsFlags.scrollTimeline = true
+
+        let transformAccelerate: any
+
+        const Component = () => {
+            const { scrollYProgress } = useScroll()
+            const { opacity } = useTransform(scrollYProgress, {
+                opacity: [0, 1, 0],
+            })
+            transformAccelerate = opacity.accelerate
+            return null
+        }
+
+        render(<Component />)
+
+        expect(transformAccelerate.times).toEqual([0, 0, 0.5, 1, 1])
+        expect(transformAccelerate.keyframes).toEqual([0, 0, 1, 0, 0])
+    })
+
     test("doesn't accelerate useTransform with a mixer, as WAAPI can't call it", () => {
         supportsFlags.scrollTimeline = true
 

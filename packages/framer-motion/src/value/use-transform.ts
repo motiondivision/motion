@@ -2,7 +2,7 @@
 
 import {
     AnyResolvedKeyframe,
-    defaultInputRange,
+    defaultOffset,
     MotionValue,
     transform,
     TransformOptions,
@@ -33,8 +33,9 @@ interface OutputMap<O> {
  */
 const isOutputMap = (v: any) =>
     v &&
-    !Array.isArray(v) &&
-    Object.values(v).some((r) => Array.isArray(r) && typeof r[0] !== "function")
+    Object.values(v).some(
+        (r) => Array.isArray(r) && r.length && typeof r[0] !== "function"
+    )
 
 /**
  * Create a `MotionValue` that maps a `MotionValue` with an input range of
@@ -244,37 +245,37 @@ export function useTransform<I, O, K extends string>(
     }
 
     const isTransformer = typeof inputRangeOrTransformer === "function"
+    let inputRange: InputRange | undefined
 
-    /**
-     * With no input range, the second argument is the output range or map
-     * and the third is the options.
-     */
-    if (
-        !isTransformer &&
-        !(
-            Array.isArray(inputRangeOrTransformer) &&
-            (Array.isArray(outputRangeOrMap) || isOutputMap(outputRangeOrMap))
-        )
-    ) {
-        options = outputRangeOrMap as TransformOptions<O>
-        outputRangeOrMap = inputRangeOrTransformer as O[] | OutputMap<O>
-        inputRangeOrTransformer = undefined
-    }
+    if (!isTransformer) {
+        /**
+         * With no input range, the second argument is the output range or
+         * map and the third is the options.
+         */
+        if (
+            !Array.isArray(outputRangeOrMap) &&
+            !isOutputMap(outputRangeOrMap)
+        ) {
+            options = outputRangeOrMap as TransformOptions<O>
+            outputRangeOrMap = inputRangeOrTransformer as O[] | OutputMap<O>
+            inputRangeOrTransformer = undefined
+        }
 
-    if (!isTransformer && !Array.isArray(outputRangeOrMap)) {
-        return useMapTransform(
-            input as MotionValue<number>,
-            inputRangeOrTransformer as InputRange | undefined,
-            outputRangeOrMap as OutputMap<O>,
-            options
-        ) as { [key in K]: MotionValue<O> }
+        if (!Array.isArray(outputRangeOrMap)) {
+            return useMapTransform(
+                input as MotionValue<number>,
+                inputRangeOrTransformer as InputRange | undefined,
+                outputRangeOrMap as OutputMap<O>,
+                options
+            ) as { [key in K]: MotionValue<O> }
+        }
+
+        inputRange =
+            (inputRangeOrTransformer as InputRange) ||
+            defaultOffset(outputRangeOrMap)
     }
 
     const outputRange = outputRangeOrMap as O[]
-    const inputRange = isTransformer
-        ? undefined
-        : (inputRangeOrTransformer as InputRange | undefined) ||
-          defaultInputRange(outputRange.length)
     const transformer = isTransformer
         ? (inputRangeOrTransformer as Transformer<I, O>)
         : transform(inputRange!, outputRange, options)
@@ -356,7 +357,7 @@ function useMapTransform<O>(
     for (const key of keys) {
         output[key] = useTransform(
             inputValue,
-            inputRange || defaultInputRange(outputMap[key].length),
+            inputRange as InputRange,
             outputMap[key],
             options
         )

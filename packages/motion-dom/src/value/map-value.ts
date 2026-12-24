@@ -1,9 +1,6 @@
 import { MotionValue } from "."
-import {
-    defaultInputRange,
-    transform,
-    TransformOptions,
-} from "../utils/transform"
+import { defaultOffset } from "../animation/keyframes/offsets/default"
+import { transform, TransformOptions } from "../utils/transform"
 import { transformValue } from "./transform-value"
 
 export type MapInputRange = number[]
@@ -73,7 +70,7 @@ export function mapValue<O>(
     if (!Array.isArray(outputRange)) {
         options = outputRange
         outputRange = inputRange as O[]
-        inputRange = defaultInputRange(outputRange.length)
+        inputRange = defaultOffset(outputRange)
     }
     const map = transform(inputRange as MapInputRange, outputRange, options)
     return transformValue(() => map(inputValue.get()))

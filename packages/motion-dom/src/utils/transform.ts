@@ -31,13 +31,6 @@ export interface TransformOptions<T> {
 }
 
 /**
- * Create an evenly spaced input range from `0` to `1` with one entry
- * for each value in an output range of the given length.
- */
-export const defaultInputRange = (length: number) =>
-    Array.from({ length }, (_, i) => i / (length - 1 || 1))
-
-/**
  * Transforms numbers into other values by mapping them from an input range to an output range.
  * Returns the type of the input provided.
  *

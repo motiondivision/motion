@@ -130,6 +130,13 @@ describe("mapValue", () => {
             expect(x.get()).toBe(150)
         })
 
+        test("accepts an ease array as the only option", () => {
+            const x = mapValue(motionValue(0.5), [0, 100], {
+                ease: [(v: number) => v * v],
+            })
+            expect(x.get()).toBe(25)
+        })
+
         test("maps colours", () => {
             const color = mapValue(motionValue(0.5), ["#ff0000", "#0000ff"])
             expect(color.get()).toBe("rgba(180, 0, 180, 1)")
