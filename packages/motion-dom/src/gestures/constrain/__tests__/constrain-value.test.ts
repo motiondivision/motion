@@ -244,6 +244,50 @@ describe("explicit constraints", () => {
     })
 })
 
+describe("bounds.for(element)", () => {
+    test("queries before any gesture need the element", () => {
+        const { viewer, photo } = setup()
+        const bounds = constrain(viewer)
+        expect(() => bounds.resolve({ x: 150 })).toThrow(/bounds.for/)
+        expect(bounds.for(photo).resolve({ x: 150 })).toEqual({ x: 100, y: 0 })
+    })
+
+    test("shared bounds are queried per element", () => {
+        const { viewer, photo } = setup()
+        const other = document.createElement("div")
+        viewer.appendChild(other)
+        Object.defineProperty(other, "offsetWidth", { value: 100 })
+        Object.defineProperty(other, "offsetHeight", { value: 100 })
+        other.getBoundingClientRect = () => rect(0, 100, 100, 100)
+
+        const bounds = constrain(viewer)
+        stops.push(
+            drag(photo, { constraints: bounds }),
+            drag(other, { constraints: bounds })
+        )
+
+        expect(() => bounds.at()).toThrow(/more than one element/)
+        expect(bounds.for(photo).at().right).toBe(100)
+        expect(bounds.for(other).at().right).toBe(200)
+
+        // The gesture and the query use the same copy
+        expect(bounds.for(photo)).toBe(bounds.for(photo))
+    })
+
+    test("measure() returns measurements that give the same limits", () => {
+        const { viewer, photo } = setup()
+        const bounds = constrain(photo, viewer)
+        const measurements = bounds.measure()!
+        expect(measurements).toEqual({
+            element: { left: 100, top: 100, width: 100, height: 100 },
+            frame: { left: 0, top: 0, width: 300, height: 300 },
+        })
+        expect(constrain(measurements).at({ scale: 2 })).toEqual(
+            bounds.at({ scale: 2 })
+        )
+    })
+})
+
 describe("surface", () => {
     test("drag starts from the surface and keeps the element's constraints", async () => {
         const { viewer, photo } = setup()
