@@ -290,6 +290,24 @@ describe("paginate() with gestures", () => {
         expect(pages.get()).toBeCloseTo(1, 2)
     })
 
+    test("wheel interrupts an animation", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
+
+        pages.goTo(5, { duration: 2, ease: "linear" })
+        await sleep(200)
+        const e = new Event("wheel", { cancelable: true }) as any
+        Object.assign(e, { deltaX: 30, deltaY: 0, deltaMode: 0 })
+        element.dispatchEvent(e)
+
+        expect(pages.isAnimating()).toBe(false)
+        expect(pages.held).toBe(true)
+        const caught = pages.get()
+        await sleep(30)
+        expect(pages.get()).toBe(caught)
+    })
+
     test("wheel leaves scrolling across its axis to the page", () => {
         const element = viewport()
         const pages = paginate(0, { count: 11 })
