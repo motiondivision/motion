@@ -1,3 +1,4 @@
+import { holdValue } from "../../value/hold"
 import { Axis, BoundingBox, invariant, noop, Point } from "motion-utils"
 import { animateMotionValue } from "../../animation/interfaces/motion-value"
 import type { Transition } from "../../animation/types"
@@ -166,6 +167,7 @@ export class VisualElementDragControls {
         const onSessionStart = (event: PointerEvent) => {
             if (options.snapToCursor) this.snapToCursor(event)
             this.stopAnimation()
+            this.hold(true)
         }
 
         const onStart = (event: PointerEvent, info: PanInfo) => {
@@ -303,15 +305,27 @@ export class VisualElementDragControls {
 
         const onSessionEnd = (event: PointerEvent, info: PanInfo) => {
             this.stop(event, info)
+            this.hold(false)
 
             this.latestPointerEvent = this.latestPanInfo = null
         }
 
         const resumeAnimation = () => {
             const { dragSnapToOrigin: snap } = this.getProps()
-            if (snap || this.constraints || this.point) {
+            /**
+             * A value with resting points, like paginate()'s pages,
+             * pressed mid-animation, returns to one.
+             */
+            if (
+                snap ||
+                this.constraints ||
+                this.point ||
+                this.getAxisMotionValue("x").destination ||
+                this.getAxisMotionValue("y").destination
+            ) {
                 this.startAnimation({ x: 0, y: 0 })
             }
+            this.hold(false)
         }
 
         const { dragSnapToOrigin } = this.getProps()
@@ -360,6 +374,15 @@ export class VisualElementDragControls {
         }
     }
 
+    /**
+     * Hold the x/y values from pressing to letting go, so a value like
+     * paginate()'s pages doesn't settle under the pointer, and other
+     * gestures leave it alone.
+     */
+    private hold(held: boolean) {
+        eachAxis((axis) => holdValue(this.getAxisMotionValue(axis), this, held))
+    }
+
     cancel() {
         this.isDragging = false
 
@@ -385,6 +408,7 @@ export class VisualElementDragControls {
      * without affecting projection animations or drag locks.
      */
     endPanSession() {
+        this.panSession && this.hold(false)
         this.panSession?.end()
         this.panSession = undefined
     }

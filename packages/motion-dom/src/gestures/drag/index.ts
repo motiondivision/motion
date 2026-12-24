@@ -5,6 +5,7 @@ import { visualElementStore } from "../../render/store"
 import type { VisualElement } from "../../render/VisualElement"
 import { activeScope, addToScope } from "../../scope/active"
 import { motionValue, type MotionValue } from "../../value"
+import { scaleValue, type GestureDistance } from "../../value/scale-value"
 import {
     resolveElements,
     type ElementOrSelector,
@@ -103,6 +104,22 @@ export interface DragOptions {
      */
     surface?: ElementOrSelector
 
+    /**
+     * How far, in pixels, the pointer moves to change `x` or `y` by `1`,
+     * for values in units other than pixels, like `paginate()`'s pages.
+     * Negative moves the value against the pointer, as content that
+     * follows the pointer does. A function measures it as each drag
+     * starts.
+     *
+     * ```javascript
+     * const pages = paginate(0, { count: 11 })
+     * drag(viewport, { axis: "x", x: pages, distance: () => -viewport.offsetWidth })
+     * ```
+     *
+     * Drag's thresholds, elastic and throw stay in pixels.
+     */
+    distance?: GestureDistance
+
     onStart?: DragHandler
     onMove?: DragHandler
     onEnd?: DragHandler
@@ -128,12 +145,24 @@ const valueConstraints = (
     const ly = y?.limits
     if (!lx && !ly) return
 
+    /**
+     * Read as each drag starts, as limits in pixels can change with the
+     * distance a value's units are measured in.
+     */
     return {
         constraints: {
-            left: lx?.min,
-            right: lx?.max,
-            top: ly?.min,
-            bottom: ly?.max,
+            get left() {
+                return lx?.min
+            },
+            get right() {
+                return lx?.max
+            },
+            get top() {
+                return ly?.min
+            },
+            get bottom() {
+                return ly?.max
+            },
         },
         elastic: {
             left: lx?.elastic,
@@ -145,6 +174,15 @@ const valueConstraints = (
 }
 
 const toProps = (options: DragOptions): MotionNodeOptions => {
+    const { distance, x, y } = options
+    if (distance !== undefined) {
+        options = {
+            ...options,
+            x: x && scaleValue(x, distance),
+            y: y && scaleValue(y, distance),
+        }
+    }
+
     const fromValues =
         !options.constraints && valueConstraints(options.x, options.y)
 
