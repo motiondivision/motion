@@ -1,7 +1,8 @@
 import { clamp } from "motion-utils"
-import { animateMotionValue } from "../animation/interfaces/motion-value"
+import { spring } from "../animation/generators/spring"
 import type { SpringOptions } from "../animation/types"
-import { frame } from "../frameloop"
+import { cancelFrame, frame } from "../frameloop"
+import { time } from "../frameloop/sync-time"
 import {
     applyConstraints,
     defaultElastic,
@@ -66,23 +67,39 @@ export function constrainValue(
     const axisElastic = { min: resistance, max: resistance }
 
     /**
-     * Spring back to the limit when the value rests past it.
+     * Spring back to the limit when the value rests past it. A spring
+     * generator on the frame loop, rather than animateMotionValue, keeps
+     * the animation engine out of apps that only constrain values. It's
+     * set as the value's animation, so stop(), a new animation or a drag
+     * stops it.
      */
     const settle = () => {
         const latest = value.get()
         const target = limitOf(latest)
         if (target === latest || value.isAnimating()) return
 
-        value.start(
-            animateMotionValue("", value, target, {
-                type: "spring",
-                stiffness: 400,
-                damping: 40,
-                restDelta: 0.5,
-                ...transition,
-                velocity: value.getVelocity(),
-            })
-        )
+        const generator = spring({
+            keyframes: [latest, target],
+            stiffness: 400,
+            damping: 40,
+            restDelta: 0.5,
+            ...transition,
+            velocity: value.getVelocity(),
+        })
+        const startTime = time.now()
+        const stop = () => {
+            cancelFrame(tick)
+            if (value.animation === animation) value.animation = undefined
+        }
+        const animation = { stop } as any
+        const tick = () => {
+            const { value: v, done } = generator.next(time.now() - startTime)
+            value.updateAndNotify(v)
+            done && stop()
+        }
+
+        value.animation = animation
+        frame.update(tick, true)
     }
 
     value.limits = { min, max, elastic: resistance }
