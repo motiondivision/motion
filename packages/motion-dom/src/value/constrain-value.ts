@@ -82,7 +82,7 @@ export function constrainValue(
      * stops it.
      */
     const settle = () => {
-        if (value.isAnimating()) return
+        if (value.isAnimating() || value.holder) return
         const latest = value.get()
         /**
          * With resting points from snap(), it settles on one.

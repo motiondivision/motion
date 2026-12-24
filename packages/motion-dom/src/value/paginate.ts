@@ -174,9 +174,7 @@ export function paginate(
         return index
     }
 
-    const holdValue = value.hold
     pages.hold = (held) => {
-        holdValue?.(held)
         if (held === pages.held) return
         pages.held = held
         heldEvents.notify(held)

@@ -183,28 +183,6 @@ const toProps = (options: DragOptions): MotionNodeOptions => {
         }
     }
 
-    /**
-     * Tell values, like paginate()'s pages, that the drag holds them.
-     */
-    const hold = (held: boolean) => {
-        options.x?.hold?.(held)
-        options.y?.hold?.(held)
-    }
-    if (options.x?.hold || options.y?.hold) {
-        const { onStart, onEnd } = options
-        options = {
-            ...options,
-            onStart: (event, info) => {
-                hold(true)
-                onStart?.(event, info)
-            },
-            onEnd: (event, info) => {
-                hold(false)
-                onEnd?.(event, info)
-            },
-        }
-    }
-
     const fromValues =
         !options.constraints && valueConstraints(options.x, options.y)
 

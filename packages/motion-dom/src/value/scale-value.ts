@@ -1,4 +1,5 @@
 import { motionValue, MotionValue } from "."
+import { sources } from "./hold"
 
 /**
  * How far, in pixels, a gesture moves to change a value by `1`. A number,
@@ -52,7 +53,7 @@ export function scaleValue(
         value.animation = animation
     }
 
-    view.hold = (held) => value.hold?.(held)
+    sources.set(view, value)
 
     if (value.destination) {
         view.destination = (v) => value.destination!(v / d) * d

@@ -194,9 +194,15 @@ export class MotionValue<V = any> {
     destination?: (v: number) => number
 
     /**
-     * Called by gestures as they grab and release the value.
+     * Called as a gesture grabs the value, and as the last lets go.
      */
     hold?: (held: boolean) => void
+
+    /**
+     * The gesture holding the value, from `holdValue()`. While it's
+     * held, other gestures leave it alone and it doesn't settle.
+     */
+    holder?: unknown
 
     /**
      * @param init - The initiating value

@@ -63,10 +63,7 @@ export function snap(
      * a set() while nothing animates or holds it.
      */
     if (!snapped.limits) {
-        let held = false
         let placing = false
-
-        snapped.hold = (isHeld) => (held = isHeld)
 
         const jump = snapped.jump.bind(snapped)
         snapped.jump = (v, endAnimation) => {
@@ -76,7 +73,7 @@ export function snap(
         }
 
         snapped.on("change", (v) => {
-            if (held || placing || snapped.isAnimating()) return
+            if (snapped.holder || placing || snapped.isAnimating()) return
             if (snapped.destination!(v) !== v) {
                 animateSingleValue(snapped, v, {
                     type: "spring",

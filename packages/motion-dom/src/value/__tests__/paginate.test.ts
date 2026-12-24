@@ -332,6 +332,54 @@ describe("paginate() with gestures", () => {
         expect(pages.get()).toBe(caught)
     })
 
+    test("pressing holds the value: it doesn't settle until let go", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+
+        pages.goTo(3, { duration: 1, ease: "linear" })
+        await sleep(400)
+        pointer("pointerdown", element, 0)
+        expect(pages.held).toBe(true)
+        const caught = pages.get()
+        await sleep(600)
+        expect(pages.get()).toBe(caught)
+
+        pointer("pointerup", element, 0)
+        expect(pages.held).toBe(false)
+        await sleep(3500)
+        expect(pages.get()).toBeCloseTo(Math.round(caught), 1)
+    })
+
+    test("a drag takes over from wheel, and wheel waits for it", async () => {
+        const element = viewport()
+        const pages = paginate(2, { count: 11 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
+
+        const scroll = () => {
+            const e = new Event("wheel", { cancelable: true }) as any
+            Object.assign(e, { deltaX: 30, deltaY: 0, deltaMode: 0 })
+            element.dispatchEvent(e)
+        }
+        scroll()
+        expect(pages.held).toBe(true)
+
+        await dragFrom(element, 60, 3, true)
+        // Wheel's release would start an animation here
+        await sleep(100)
+        expect(pages.isAnimating()).toBe(false)
+        expect(pages.held).toBe(true)
+
+        // Wheel leaves the dragged value alone
+        const before = pages.get()
+        scroll()
+        expect(pages.get()).toBe(before)
+
+        pointer("pointerup", element, 60)
+        expect(pages.held).toBe(false)
+    })
+
     test("wheel leaves scrolling across its axis to the page", () => {
         const element = viewport()
         const pages = paginate(0, { count: 11 })

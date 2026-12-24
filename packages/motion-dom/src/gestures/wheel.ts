@@ -1,6 +1,7 @@
 import { animateSingleValue } from "../animation/animate/single-value"
 import type { ValueAnimationTransition } from "../animation/types"
 import type { MotionValue } from "../value"
+import { holdValue } from "../value/hold"
 import { scaleValue, type GestureDistance } from "../value/scale-value"
 import { resolveElements, type ElementOrSelector } from "../utils/resolve-elements"
 import { applyConstraints } from "./drag/utils/constraints"
@@ -78,10 +79,15 @@ export function wheel(
     let held = false
     let timer: ReturnType<typeof setTimeout> | undefined
 
+    const owner = {}
+
     const release = () => {
         held = false
         axes.forEach(([value]) => {
-            value.hold?.(false)
+            /**
+             * Another gesture, like a drag, took it over.
+             */
+            if (!holdValue(value, owner, false) && value.holder) return
             animateSingleValue(value, value.get(), {
                 ...transition,
                 velocity: value.getVelocity(),
@@ -109,12 +115,21 @@ export function wheel(
         if (!isAlong) return
         event.preventDefault()
 
+        /**
+         * Leave a value another gesture holds, like one being dragged.
+         */
+        if (axes.some(([value]) => value.holder && value.holder !== owner)) {
+            held = false
+            clearTimeout(timer)
+            return
+        }
+
         if (!held) {
             held = true
             views.forEach((view, i) => {
                 view.stop()
                 origins[i] = view.get()
-                axes[i][0].hold?.(true)
+                holdValue(axes[i][0], owner, true)
             })
         }
 
