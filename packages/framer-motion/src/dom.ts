@@ -9,7 +9,9 @@ export type {
     TimelineOptions,
 } from "./animation/timeline"
 export { animateMini } from "./animation/animators/waapi/animate-style"
+export { drive } from "./animation/drive"
 export { scroll } from "./render/dom/scroll"
+export type { ScrollValues } from "./render/dom/scroll/values"
 export { scrollInfo } from "./render/dom/scroll/track"
 export { inView } from "./render/dom/viewport"
 export type { HTMLElements } from "./render/html/supported-elements"
