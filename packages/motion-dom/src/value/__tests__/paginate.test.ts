@@ -308,6 +308,30 @@ describe("paginate() with gestures", () => {
         expect(pages.get()).toBe(caught)
     })
 
+    test("wheel interrupts a drag's throw", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
+
+        pointer("pointerdown", element, 0)
+        for (let i = 1; i <= 4; i++) {
+            pointer("pointermove", document.body, -i * 60)
+            await nextFrame()
+        }
+        pointer("pointerup", element, -240)
+        await sleep(50)
+        expect(pages.isAnimating()).toBe(true)
+
+        const e = new Event("wheel", { cancelable: true }) as any
+        Object.assign(e, { deltaX: 10, deltaY: 0, deltaMode: 0 })
+        element.dispatchEvent(e)
+        expect(pages.isAnimating()).toBe(false)
+        const caught = pages.get()
+        await sleep(30)
+        expect(pages.get()).toBe(caught)
+    })
+
     test("wheel leaves scrolling across its axis to the page", () => {
         const element = viewport()
         const pages = paginate(0, { count: 11 })

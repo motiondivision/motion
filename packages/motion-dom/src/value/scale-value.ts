@@ -36,6 +36,22 @@ export function scaleValue(
         value.stop()
     }
 
+    /**
+     * The view's animations, like a drag's throw, are also the value's,
+     * so anything that stops the value (another gesture, an animation)
+     * stops them, and the value reads as animating meanwhile.
+     */
+    const run = view.run.bind(view)
+    view.run = (startAnimation, onComplete) => {
+        value.stop()
+        run(startAnimation, () => {
+            if (value.animation === animation) value.animation = undefined
+            onComplete?.()
+        })
+        const animation = view.animation
+        value.animation = animation
+    }
+
     view.hold = (held) => value.hold?.(held)
 
     if (value.destination) {
