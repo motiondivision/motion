@@ -270,24 +270,88 @@ describe("paginate() with gestures", () => {
         expect(pages.target).toBe(Math.round(caught))
     })
 
-    test("wheel moves pages and lands after it stops", async () => {
+    const scroll = (element: Element, deltaX: number, deltaY = 0) => {
+        const e = new Event("wheel", { cancelable: true }) as any
+        Object.assign(e, { deltaX, deltaY, deltaMode: 0, shiftKey: false })
+        element.dispatchEvent(e)
+        return e
+    }
+
+    test("wheel moves pages directly under the swipe threshold", async () => {
         const element = viewport()
         const pages = paginate(0, { count: 11 })
         stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
 
-        for (let i = 0; i < 6; i++) {
-            const e = new Event("wheel", { cancelable: true }) as any
-            Object.assign(e, { deltaX: 70, deltaY: 0, deltaMode: 0 })
-            element.dispatchEvent(e)
-        }
-        expect(pages.get()).toBeCloseTo(1.4, 5)
+        scroll(element, 30)
+        scroll(element, 30)
+        expect(pages.get()).toBeCloseTo(0.2, 5)
         expect(pages.held).toBe(true)
 
         await sleep(80)
         expect(pages.held).toBe(false)
-        expect(pages.target).toBe(1)
         await sleep(800)
+        expect(pages.get()).toBeCloseTo(0, 2)
+    })
+
+    test("a swipe past the threshold moves one page, and momentum nothing", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
+
+        // A fast swipe, then decaying momentum
+        for (const d of [40, 50, 60, 50, 40, 30, 20, 10, 5, 2]) {
+            scroll(element, d)
+            await sleep(16)
+        }
+        expect(pages.target).toBe(1)
+        expect(pages.held).toBe(false)
+        await sleep(900)
         expect(pages.get()).toBeCloseTo(1, 2)
+    })
+
+    test("a swipe the other way is a new gesture", async () => {
+        const element = viewport()
+        const pages = paginate(3, { count: 11 })
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
+
+        for (const d of [60, 60]) scroll(element, d)
+        expect(pages.target).toBe(4)
+        for (const d of [-60, -60]) scroll(element, d)
+        expect(pages.target).toBe(3)
+    })
+
+    test("a swipe that speeds up again is a new gesture", async () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 200 }))
+
+        for (const d of [60, 60, 40, 20, 10]) scroll(element, d)
+        expect(pages.target).toBe(1)
+        for (const d of [20, 40, 60, 80, 100]) scroll(element, d)
+        expect(pages.target).toBe(2)
+    })
+
+    test("shift+wheel scrolls a horizontal value", () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(wheel(element, { x: pages, distance: -width }))
+
+        const e = new Event("wheel", { cancelable: true }) as any
+        Object.assign(e, { deltaX: 0, deltaY: 30, deltaMode: 0, shiftKey: true })
+        element.dispatchEvent(e)
+        expect(e.defaultPrevented).toBe(true)
+        expect(pages.get()).toBeCloseTo(0.1, 5)
+    })
+
+    test("wheel on a plain value moves it and settles on a resting point", async () => {
+        const element = viewport()
+        const position = snap(0, 100)
+        stops.push(wheel(element, { x: position, idle: 50 }))
+
+        for (let i = 0; i < 6; i++) scroll(element, -25)
+        expect(position.get()).toBe(150)
+        await sleep(800)
+        expect(position.get()).toBeCloseTo(200, 0)
     })
 
     test("wheel interrupts an animation", async () => {

@@ -2,8 +2,12 @@ import { animateSingleValue } from "../animation/animate/single-value"
 import type { ValueAnimationTransition } from "../animation/types"
 import type { MotionValue } from "../value"
 import { holdValue } from "../value/hold"
+import type { Pages } from "../value/paginate"
 import { scaleValue, type GestureDistance } from "../value/scale-value"
-import { resolveElements, type ElementOrSelector } from "../utils/resolve-elements"
+import {
+    resolveElements,
+    type ElementOrSelector,
+} from "../utils/resolve-elements"
 import { applyConstraints } from "./drag/utils/constraints"
 
 /**
@@ -11,28 +15,42 @@ import { applyConstraints } from "./drag/utils/constraints"
  */
 export interface WheelOptions {
     /**
-     * The value horizontal scrolling moves.
+     * The value horizontal scrolling moves. A mouse wheel scrolls
+     * horizontally with shift held.
      */
     x?: MotionValue<number>
 
     /**
-     * The value vertical scrolling moves.
+     * The value vertical scrolling moves, if there's no `x`.
      */
     y?: MotionValue<number>
 
     /**
-     * How far, in pixels, scrolling moves to change the value by `1`.
-     * Negative moves it against the scroll, as content that scrolls with
-     * the wheel does. Defaults to `-1`, which moves pixel values as a
-     * scrolled page moves.
+     * How far, in pixels, scrolled content moves to change the value by
+     * `1`, as drag's `distance` is for the pointer. Defaults to `1`,
+     * which moves a pixel value, like `x`, with the content. Pages that
+     * follow the content are `-viewport.offsetWidth`.
      */
     distance?: GestureDistance
 
     /**
-     * How long, in milliseconds, scrolling stops before the value is
-     * released to come to rest. Defaults to `120`.
+     * For `paginate()`'s pages, how far, in pixels, a gesture scrolls
+     * before it swipes to the next or previous page. Defaults to `100`.
+     */
+    swipeThreshold?: number
+
+    /**
+     * How long, in milliseconds, after the last wheel event a gesture
+     * ends. A value it moved is then released to come to rest. Defaults
+     * to `150`.
      */
     idle?: number
+
+    /**
+     * How much a decelerating trackpad's scroll must speed up again to
+     * count towards a new gesture. Defaults to `2`.
+     */
+    jitterThreshold?: number
 
     /**
      * The transition the value comes to rest with.
@@ -42,18 +60,24 @@ export interface WheelOptions {
 
 const lineHeight = 16
 
+type Direction = 1 | -1
+
 /**
  * Move a value with the mouse wheel or trackpad, as content scrolled by
- * it. The wheel holds the value while scrolling and releases it after
- * `idle`, when it comes to rest on its resting points from `snap()` or
- * `paginate()`. A trackpad's own momentum keeps scrolling until then.
+ * it. Only scrolling along the value's axis moves it, so a horizontal
+ * carousel leaves vertical scrolling to the page.
  *
  * ```javascript
  * wheel(viewport, { x: pages, distance: () => -viewport.offsetWidth })
  * ```
  *
- * Only scrolling along a value's axis moves it, so a horizontal carousel
- * leaves vertical scrolling to the page.
+ * The wheel holds the value as it moves it, and releases it once
+ * scrolling stops, to come to rest on its resting points from `snap()`.
+ *
+ * For `paginate()`'s pages, a gesture that scrolls past `swipeThreshold`
+ * swipes one page with `next()` or `prev()`. A trackpad's momentum after
+ * a swipe is the same gesture, so it moves nothing. A change of
+ * direction, or a scroll that speeds up again, starts a new gesture.
  *
  * @public
  */
@@ -62,92 +86,181 @@ export function wheel(
     {
         x,
         y,
-        distance = -1,
-        idle = 120,
+        distance = 1,
+        swipeThreshold = 100,
+        idle = 150,
+        jitterThreshold = 2,
         transition = { type: "spring", visualDuration: 0.35, bounce: 0 },
     }: WheelOptions
 ): VoidFunction {
-    const axes = (
-        [
-            [x, "deltaX"],
-            [y, "deltaY"],
-        ] as const
-    ).filter(([value]) => value) as [MotionValue<number>, "deltaX" | "deltaY"][]
-
-    const views = axes.map(([value]) => scaleValue(value, distance))
-    const origins: number[] = []
-    let held = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-
+    const axis = x ? "x" : "y"
+    const value = (x || y)!
+    const view = scaleValue(value, distance)
+    const pages = (value as Pages).next ? (value as Pages) : undefined
     const owner = {}
 
-    const release = () => {
-        held = false
-        axes.forEach(([value]) => {
-            /**
-             * Another gesture, like a drag, took it over.
-             */
-            if (!holdValue(value, owner, false) && value.holder) return
-            animateSingleValue(value, value.get(), {
-                ...transition,
-                velocity: value.getVelocity(),
-            })
+    let state: "idle" | "wheeling" | "swiping" = "idle"
 
-            /**
-             * It starts where the wheel stretched it, so it isn't
-             * stretched again on its way back.
-             */
-            if (value.limits) value.limits.free = value.animation
+    /**
+     * The pixels scrolled in this gesture. Past swipeThreshold, it swipes.
+     */
+    let accumulator = 0
+    let swipeDirection: Direction = 1
+    let hasSwiped = false
+
+    /**
+     * To tell a trackpad's momentum from a new gesture: the last delta,
+     * whether deltas are slowing, and how many in a row sped up.
+     */
+    let lastDelta = 0
+    let isDecelerating = false
+    let accelerationCount = 0
+
+    let origin = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const isHeld = () => value.holder === owner
+
+    /**
+     * Let go of the value, and animate it to rest unless it's swiping
+     * or another gesture took it over.
+     */
+    const release = (settle: boolean) => {
+        if (!holdValue(value, owner, false) && value.holder) return
+        if (!settle) return
+
+        animateSingleValue(value, value.get(), {
+            ...transition,
+            velocity: value.getVelocity(),
         })
+
+        /**
+         * It starts where the wheel stretched it, so it isn't stretched
+         * again on its way back.
+         */
+        if (value.limits) value.limits.free = value.animation
+    }
+
+    /**
+     * Move the value by `delta` pixels.
+     */
+    const move = (delta: number) => {
+        if (!isHeld()) {
+            view.stop()
+            origin = view.get()
+            holdValue(value, owner, true)
+        }
+
+        origin += delta
+        const limits = view.limits
+        view.updateAndNotify(
+            limits
+                ? applyConstraints(origin, limits, {
+                      min: limits.elastic,
+                      max: limits.elastic,
+                  })
+                : origin
+        )
+    }
+
+    /**
+     * Swipe a page, in the direction scrolled.
+     */
+    const swipe = (delta: number, total: number) => {
+        state = "swiping"
+        hasSwiped = true
+        swipeDirection = Math.sign(total) as Direction
+
+        isDecelerating = false
+        accelerationCount = 0
+        lastDelta = Math.abs(delta)
+        accumulator = (Math.abs(total) % swipeThreshold) * swipeDirection
+
+        isHeld() && release(false)
+
+        /**
+         * The value moves by pixels / distance, so it's forward when
+         * they share a sign.
+         */
+        const d = typeof distance === "function" ? distance() : distance
+        Math.sign(total) === Math.sign(d) ? pages!.next() : pages!.prev()
+    }
+
+    const startGesture = (delta: number) => {
+        if (pages && !hasSwiped && Math.abs(delta) >= swipeThreshold) {
+            swipe(delta, delta)
+        } else {
+            state = "wheeling"
+            accumulator = delta
+            move(delta)
+        }
     }
 
     const onWheel = (event: WheelEvent) => {
-        const scale = event.deltaMode === 1 ? lineHeight : 1
-        const moves = axes.map(([, key]) => event[key] * scale)
-        const across = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        const isX = axis === "x" && !event.shiftKey
+        const primary = isX ? event.deltaX : event.deltaY
+        const across = isX ? event.deltaY : event.deltaX
+        if (axis === "y" && event.shiftKey) return
 
         /**
          * Leave scrolling across the value's axis to the page.
          */
-        const isAlong = axes.some(
-            ([, key], i) => moves[i] && across === (key === "deltaX")
-        )
-        if (!isAlong) return
+        if (Math.abs(primary) < Math.abs(across)) return
         event.preventDefault()
 
         /**
          * Leave a value another gesture holds, like one being dragged.
          */
-        if (axes.some(([value]) => value.holder && value.holder !== owner)) {
-            held = false
-            clearTimeout(timer)
-            return
-        }
+        if (value.holder && !isHeld()) return
 
-        if (!held) {
-            held = true
-            views.forEach((view, i) => {
-                view.stop()
-                origins[i] = view.get()
-                holdValue(axes[i][0], owner, true)
-            })
-        }
-
-        views.forEach((view, i) => {
-            origins[i] -= moves[i]
-            const limits = view.limits
-            view.updateAndNotify(
-                limits
-                    ? applyConstraints(origins[i], limits, {
-                          min: limits.elastic,
-                          max: limits.elastic,
-                      })
-                    : origins[i]
-            )
-        })
+        const delta =
+            -(event.deltaMode === 1 ? primary * lineHeight : primary)
+        if (!delta) return
 
         clearTimeout(timer)
-        timer = setTimeout(release, idle)
+        timer = setTimeout(() => {
+            const wasWheeling = state === "wheeling"
+            state = "idle"
+            hasSwiped = false
+            accumulator = 0
+            wasWheeling && release(true)
+        }, idle)
+
+        const direction = Math.sign(delta) as Direction
+
+        if (state === "idle") {
+            startGesture(delta)
+        } else if (state === "wheeling") {
+            const total = accumulator + delta
+            if (pages && !hasSwiped && Math.abs(total) >= swipeThreshold) {
+                swipe(delta, total)
+            } else {
+                accumulator = total
+                move(delta)
+            }
+        } else {
+            const deltaAbs = Math.abs(delta)
+            let isMomentumChange = false
+
+            if (lastDelta > 0) {
+                const deltaDiff = deltaAbs - lastDelta
+                if (deltaDiff < 0) isDecelerating = true
+
+                if (isDecelerating && deltaDiff > jitterThreshold) {
+                    accelerationCount++
+                    if (accelerationCount > 2) isMomentumChange = true
+                } else {
+                    accelerationCount = 0
+                }
+            }
+
+            if (direction !== swipeDirection || isMomentumChange) {
+                hasSwiped = false
+                startGesture(delta)
+            } else {
+                lastDelta = deltaAbs
+            }
+        }
     }
 
     const elements = resolveElements(elementOrSelector)
@@ -159,6 +272,7 @@ export function wheel(
 
     return () => {
         clearTimeout(timer)
+        isHeld() && release(false)
         elements.forEach((element) =>
             element.removeEventListener("wheel", onWheel as EventListener)
         )
