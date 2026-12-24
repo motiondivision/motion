@@ -1,5 +1,9 @@
 import { MotionValue } from "."
-import { transform, TransformOptions } from "../utils/transform"
+import {
+    defaultInputRange,
+    transform,
+    TransformOptions,
+} from "../utils/transform"
 import { transformValue } from "./transform-value"
 
 export type MapInputRange = number[]
@@ -29,8 +33,16 @@ export type MapInputRange = number[]
  * const opacity = mapValue(x, xRange, opacityRange)
  * ```
  *
+ * If `inputRange` is omitted, it defaults to an evenly spaced range from
+ * `0` to `1`, with one entry for each value in `outputRange`:
+ *
+ * ```jsx
+ * // Same as mapValue(progress, [0, 0.5, 1], [0, 1, 0])
+ * const opacity = mapValue(progress, [0, 1, 0])
+ * ```
+ *
  * @param inputValue - `MotionValue`
- * @param inputRange - A linear series of numbers (either all increasing or decreasing)
+ * @param inputRange - A linear series of numbers (either all increasing or decreasing). Optional, defaults to an evenly spaced range from `0` to `1`.
  * @param outputRange - A series of numbers, colors or strings. Must be the same length as `inputRange`.
  * @param options -
  *
@@ -46,7 +58,23 @@ export function mapValue<O>(
     inputRange: MapInputRange,
     outputRange: O[],
     options?: TransformOptions<O>
+): MotionValue<O>
+export function mapValue<O>(
+    inputValue: MotionValue<number>,
+    outputRange: O[],
+    options?: TransformOptions<O>
+): MotionValue<O>
+export function mapValue<O>(
+    inputValue: MotionValue<number>,
+    inputRange: MapInputRange | O[],
+    outputRange?: O[] | TransformOptions<O>,
+    options?: TransformOptions<O>
 ): MotionValue<O> {
-    const map = transform(inputRange, outputRange, options)
+    if (!Array.isArray(outputRange)) {
+        options = outputRange
+        outputRange = inputRange as O[]
+        inputRange = defaultInputRange(outputRange.length)
+    }
+    const map = transform(inputRange as MapInputRange, outputRange, options)
     return transformValue(() => map(inputValue.get()))
 }
