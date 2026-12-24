@@ -565,8 +565,22 @@ const isOptions = (value: unknown) =>
         ("type" in value || "align" in value))
 
 /**
- * Set the constraints of an element's `drag()` and `pinch()` gestures in
- * one call. It's a shortcut for setting `constraints` on both, and like
+ * Create constraints to pass to gestures. Each gesture names the
+ * constraints it uses, and gestures given the same constraints share
+ * them:
+ *
+ * ```javascript
+ * const bounds = constrain(viewer, { align: 0.5 })
+ *
+ * drag(photo, { constraints: bounds, surface: viewer })
+ * pinch(photo, { constraints: bounds, surface: viewer })
+ *
+ * // Where a double-tap zoom to 2x should move the photo
+ * bounds.resolve({ x: 100, y: 50 }, { scale: 2 })
+ * ```
+ *
+ * With an element first, it's a shorthand that sets the constraints of
+ * that element's `drag()` and `pinch()` gestures in one call. It's a shortcut for setting `constraints` on both, and like
  * those, replaces constraints set before. Returns the constraints:
  *
  * ```javascript

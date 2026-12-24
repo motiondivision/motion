@@ -221,6 +221,29 @@ describe("bounds.resolve()", () => {
     })
 })
 
+describe("explicit constraints", () => {
+    test("drag and pinch share one constrain(viewer), with surface and resolve()", async () => {
+        const { viewer, photo } = setup()
+        const bounds = constrain(viewer)
+        stops.push(
+            drag(photo, {
+                constraints: bounds,
+                surface: viewer,
+                momentum: false,
+                elastic: false,
+            }),
+            pinch(photo, { constraints: bounds, surface: viewer })
+        )
+
+        // Bound to the photo by the gestures, so it measures it
+        expect(bounds.resolve({ x: 150, y: 0 })).toEqual({ x: 100, y: 0 })
+        expect(bounds.resolve({ x: 100, y: 0 }, { scale: 2 }).x).toBe(50)
+
+        await dragFrom(viewer, 500)
+        expect(xOf(photo)).toBe(100)
+    })
+})
+
 describe("surface", () => {
     test("drag starts from the surface and keeps the element's constraints", async () => {
         const { viewer, photo } = setup()
