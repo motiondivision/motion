@@ -1,0 +1,66 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+                height: 400vh;
+            }
+
+            .box {
+                position: fixed;
+                width: 100px;
+                height: 100px;
+                background-color: #0077ff;
+            }
+
+            #transform {
+                top: 120px;
+            }
+
+            #plain {
+                top: 240px;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="box" id="opacity"></div>
+        <div class="box" id="transform"></div>
+        <div class="box" id="plain"></div>
+        <script>
+            /**
+             * Count scroll listeners on the window, to check that a
+             * progress linked to a native timeline measures nothing.
+             */
+            window.scrollListeners = 0
+            const add = window.addEventListener
+            window.addEventListener = function (name, ...args) {
+                if (name === "scroll") window.scrollListeners++
+                return add.call(this, name, ...args)
+            }
+        </script>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { animate, drive, scroll, motionValue } = window.Motion
+
+            const { scrollYProgress } = scroll()
+            const linear = { duration: 1, ease: "linear" }
+
+            window.stops = [
+                drive(
+                    animate("#opacity", { opacity: [0, 1] }, linear),
+                    scrollYProgress
+                ),
+                drive(animate("#transform", { x: [0, 100] }, linear), scrollYProgress),
+            ]
+
+            window.plainProgress = motionValue(0)
+            drive(
+                animate("#plain", { opacity: [0, 1] }, linear),
+                window.plainProgress
+            )
+
+            window.scrollListenersAfterDrive = window.scrollListeners
+            window.ready = true
+        </script>
+    </body>
+</html>
