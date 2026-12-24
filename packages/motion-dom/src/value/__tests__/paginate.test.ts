@@ -72,9 +72,25 @@ describe("snap()", () => {
         expect(position.destination!(-3)).toBe(0)
     })
 
-    test("set() still places the value anywhere", () => {
+    test("set() settles on the nearest resting point", async () => {
         const position = snap(0, 1)
         position.set(3.4)
+        expect(position.get()).toBe(3.4)
+        await sleep(800)
+        expect(position.get()).toBeCloseTo(3, 2)
+    })
+
+    test("set() on a constrained value settles on a resting point", async () => {
+        const position = snap(constrain(0, { min: 0, max: 10 }), 1)
+        position.set(3.4)
+        await sleep(1000)
+        expect(position.get()).toBeCloseTo(3, 1)
+    })
+
+    test("jump() places the value exactly", async () => {
+        const position = snap(0, 1)
+        position.jump(3.4)
+        await sleep(400)
         expect(position.get()).toBe(3.4)
     })
 })
@@ -162,6 +178,14 @@ describe("paginate()", () => {
         expect(pages.resolve(6.6)).toBe(7)
         expect(pages.target).toBe(0)
         expect(pages.get()).toBe(0)
+    })
+
+    test("set(3.4) settles on page 3 and targets it", async () => {
+        const pages = paginate(0, { count: 11 })
+        pages.set(3.4)
+        expect(pages.target).toBe(3)
+        await sleep(1000)
+        expect(pages.get()).toBeCloseTo(3, 1)
     })
 
     test("jump() moves the target with it", () => {

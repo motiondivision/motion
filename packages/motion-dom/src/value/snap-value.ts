@@ -1,4 +1,5 @@
 import { clamp } from "motion-utils"
+import { animateSingleValue } from "../animation/animate/single-value"
 import { motionValue, type MotionValue } from "."
 
 /**
@@ -36,7 +37,10 @@ export function resolveSnap(points: SnapPoints, v: number): number {
  * position.destination(7.4) // 7, without moving
  * ```
  *
- * `set()` and `jump()` still place the value anywhere.
+ * `set()` moves the value, then it settles on the nearest resting point,
+ * as a value from `constrain()` settles back inside its limits.
+ * `jump()` places it exactly, without settling. A gesture holds it where
+ * the gesture puts it, and its release lands on a resting point.
  *
  * Returns the value it was given, or a new one for a number.
  *
@@ -51,6 +55,36 @@ export function snap(
     snapped.destination = (v: number) => {
         const { min = -Infinity, max = Infinity } = snapped.limits || {}
         return clamp(min, max, resolveSnap(points, clamp(min, max, v)))
+    }
+
+    /**
+     * A value from constrain() settles on a resting point itself, as
+     * it settles inside its limits. Any other value settles here, after
+     * a set() while nothing animates or holds it.
+     */
+    if (!snapped.limits) {
+        let held = false
+        let placing = false
+
+        snapped.hold = (isHeld) => (held = isHeld)
+
+        const jump = snapped.jump.bind(snapped)
+        snapped.jump = (v, endAnimation) => {
+            placing = true
+            jump(v, endAnimation)
+            placing = false
+        }
+
+        snapped.on("change", (v) => {
+            if (held || placing || snapped.isAnimating()) return
+            if (snapped.destination!(v) !== v) {
+                animateSingleValue(snapped, v, {
+                    type: "spring",
+                    visualDuration: 0.3,
+                    bounce: 0,
+                })
+            }
+        })
     }
 
     return snapped

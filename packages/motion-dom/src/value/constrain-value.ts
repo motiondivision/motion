@@ -30,7 +30,8 @@ export interface ValueConstraintOptions {
      *
      * Every write is stretched: `set()`, `animate()` and gestures. Past a
      * limit, the value springs back to it once nothing holds it there
-     * (an animation, or a drag). Defaults to `false`, which clamps.
+     * (an animation, or a drag), or to a resting point from `snap()`.
+     * Defaults to `false`, which clamps.
      */
     elastic?: boolean | number
 
@@ -81,9 +82,15 @@ export function constrainValue(
      * stops it.
      */
     const settle = () => {
+        if (value.isAnimating()) return
         const latest = value.get()
-        const target = limitOf(latest)
-        if (target === latest || value.isAnimating()) return
+        /**
+         * With resting points from snap(), it settles on one.
+         */
+        const target = value.destination
+            ? value.destination(latest)
+            : limitOf(latest)
+        if (target === latest) return
 
         const generator = spring({
             keyframes: [latest, target],
