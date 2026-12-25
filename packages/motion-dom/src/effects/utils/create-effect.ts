@@ -120,13 +120,7 @@ export function createEffect<Subject extends object>(
 ): Effect<Subject>
 export function createEffect<Subject extends object>(
     addValue: AddEffectValue<Subject>,
-    {
-        step,
-        sync,
-        nodes = new WeakMap(),
-        extend,
-        ...options
-    }: EffectOptions<Subject> = {}
+    { step, sync, nodes, extend, ...options }: EffectOptions<Subject> = {}
 ): Effect<Subject> {
     const own = new WeakMap<Subject, MotionNode<Subject>>()
 
@@ -135,13 +129,17 @@ export function createEffect<Subject extends object>(
      * node, which writes its keys differently. This effect then keeps
      * its own. A node it made itself stays its own, though animate() can
      * change how that node writes.
+     *
+     * Each node is in one map, as garbage collection visits every entry.
      */
     const state = (subject: Subject) => {
-        const node = nodes.get(subject) as any
+        const node = nodes?.get(subject) as any
         if (extend && node?.bind === extend && !node.scheduleRender) {
             node.bind = addValue
         }
-        return node?.bind === addValue ? node : own.get(subject)
+        return node?.bind === addValue || node?.maker === addValue
+            ? node
+            : own.get(subject)
     }
 
     const getNode = (subject: Subject) => {
@@ -152,8 +150,8 @@ export function createEffect<Subject extends object>(
             node.current = subject
             node.bind = addValue as MotionNode<Subject>["bind"]
             node.read = options.read
-            own.set(subject, node)
-            nodes.has(subject) || nodes.set(subject, node)
+            node.maker = addValue
+            ;(nodes && !nodes.has(subject) ? nodes : own).set(subject, node)
         }
 
         return node
