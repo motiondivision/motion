@@ -122,14 +122,19 @@ export function createEffect<Subject extends object>(
     /**
      * A subject in a shared store can be owned by another effect's
      * node, which writes its keys differently. This effect then keeps
-     * its own.
+     * its own. A node it made itself stays its own, though animate() can
+     * change how that node writes.
+     *
+     * Each node is in one map, as garbage collection visits every entry.
      */
     const state = (subject: Subject) => {
         const node = nodes?.get(subject) as any
         if (extend && node?.bind === extend && !node.scheduleRender) {
             node.bind = addValue
         }
-        return node?.bind === addValue ? node : own.get(subject)
+        return node?.bind === addValue || node?.maker === addValue
+            ? node
+            : own.get(subject)
     }
 
     const getNode = (subject: Subject) => {
@@ -140,6 +145,7 @@ export function createEffect<Subject extends object>(
             node.current = subject
             node.bind = addValue as MotionNode<Subject>["bind"]
             node.read = options.read
+            node.maker = addValue
             ;(nodes && !nodes.has(subject) ? nodes : own).set(subject, node)
         }
 
