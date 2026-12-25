@@ -258,10 +258,10 @@ export function createAnimationsFromSequence(
                         repeatDelay
                     )
 
-                    const originalKeyframes = [...valueKeyframesAsList]
-                    const originalTimes = [...times]
-                    ease = Array.isArray(ease) ? [...ease] : [ease]
-                    const originalEase = [...ease]
+                    const iteration = [...valueKeyframesAsList]
+                    const iterationTimes = [...times]
+                    const iterationEase = Array.isArray(ease) ? ease : [ease]
+                    ease = [...iterationEase]
 
                     /**
                      * For reverse/mirror, alternate iterations play the segment
@@ -272,35 +272,19 @@ export function createAnimationsFromSequence(
                      * mapped through reverseEasing (string easings unchanged —
                      * they're resolved later by the keyframes engine).
                      */
-                    const isFlipping =
-                        repeatType === "reverse" || repeatType === "mirror"
-                    let flippedKeyframes = originalKeyframes
-                    let flippedEases = originalEase
-                    if (isFlipping) {
-                        flippedKeyframes = [...originalKeyframes].reverse()
-                        if (repeatType === "reverse") {
-                            flippedEases = [...originalEase]
-                                .reverse()
-                                .map((e) =>
-                                    typeof e === "function"
-                                        ? reverseEasing(e)
-                                        : e
-                                )
-                        }
-                    }
+                    const isReverse = repeatType === "reverse"
+                    const flippedEase = isReverse
+                        ? [...iterationEase]
+                              .reverse()
+                              .map((e) =>
+                                  typeof e === "function" ? reverseEasing(e) : e
+                              )
+                        : iterationEase
 
-                    for (
-                        let repeatIndex = 0;
-                        repeatIndex < repeat;
-                        repeatIndex++
-                    ) {
-                        const isFlipped = isFlipping && repeatIndex % 2 === 0
-                        const iterKeyframes = isFlipped
-                            ? flippedKeyframes
-                            : originalKeyframes
-                        const iterEase = isFlipped ? flippedEases : originalEase
-                        const iterStartOffset =
-                            (repeatIndex + 1) * (1 + repeatDelayUnits)
+                    for (let i = 1; i < repeat + 1; i++) {
+                        const isFlipped =
+                            i % 2 && (isReverse || repeatType === "mirror")
+                        const start = i * (1 + repeatDelayUnits)
 
                         /**
                          * If repeatDelay is set, hold the previous iteration's
@@ -313,29 +297,28 @@ export function createAnimationsFromSequence(
                                     valueKeyframesAsList.length - 1
                                 ]
                             )
-                            times.push(iterStartOffset)
+                            times.push(start)
                             ease.push("linear")
                         }
 
-                        valueKeyframesAsList.push(...iterKeyframes)
-
-                        for (
-                            let keyframeIndex = 0;
-                            keyframeIndex < iterKeyframes.length;
-                            keyframeIndex++
-                        ) {
-                            times.push(
-                                originalTimes[keyframeIndex] + iterStartOffset
+                        iteration.forEach((keyframe, j) => {
+                            valueKeyframesAsList.push(
+                                isFlipped
+                                    ? iteration[iteration.length - 1 - j]
+                                    : keyframe
                             )
-                            ease.push(
-                                keyframeIndex === 0
-                                    ? "linear"
-                                    : getEasingForSegment(
-                                          iterEase,
-                                          keyframeIndex - 1
+                            times.push(iterationTimes[j] + start)
+                            ;(ease as Easing[]).push(
+                                j
+                                    ? getEasingForSegment(
+                                          isFlipped
+                                              ? flippedEase
+                                              : iterationEase,
+                                          j - 1
                                       )
+                                    : "linear"
                             )
-                        }
+                        })
                     }
 
                     normalizeTimes(times, repeat, repeatDelayUnits)
@@ -515,8 +498,7 @@ function getSubjectSequence<O extends {}>(
 }
 
 function getValueSequence(name: string, sequences: SequenceMap): ValueSequence {
-    if (!sequences[name]) sequences[name] = []
-    return sequences[name]
+    return (sequences[name] ||= [])
 }
 
 function keyframesAsList(

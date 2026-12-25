@@ -87,13 +87,11 @@ class PopChildMeasure extends React.Component<MeasureProps> {
     getSnapshotBeforeUpdate(prevProps: MeasureProps) {
         const element = this.props.getElement()
         if (isHTMLElement(element) && prevProps.isPresent && !this.props.isPresent && this.props.pop !== false) {
-            const parent = element.offsetParent
-            const parentWidth = isHTMLElement(parent)
-                ? parent.offsetWidth || 0
-                : 0
-            const parentHeight = isHTMLElement(parent)
-                ? parent.offsetHeight || 0
-                : 0
+            // There may be no offsetParent, and an SVG one has no size
+            const {
+                offsetWidth: parentWidth = 0,
+                offsetHeight: parentHeight = 0,
+            } = (element.offsetParent as HTMLElement | null) || {}
 
             const computedStyle = getComputedStyle(element)
             const size = this.props.sizeRef.current!
@@ -123,15 +121,7 @@ class PopChildMeasure extends React.Component<MeasureProps> {
 export function PopChild({ children, isPresent, anchorX, anchorY, root, pop, popNode }: Props) {
     const id = useId()
     const ref = useRef<HTMLElement>(null)
-    const size = useRef<Size>({
-        width: 0,
-        height: 0,
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        direction: "ltr",
-    })
+    const size = useRef({} as Size)
     const { nonce } = useContext(MotionConfigContext)
     /**
      * In React 19, refs are passed via props.ref instead of element.ref.
@@ -158,10 +148,11 @@ export function PopChild({ children, isPresent, anchorX, anchorY, root, pop, pop
 
     const insertPopRule = (sheet: CSSStyleSheet | null) => {
         const { width, height, top, left, right, bottom, direction } = size.current
-        const isRTL = direction === "rtl"
-        const x = anchorX === "left"
-            ? (isRTL ? `right:${right}` : `left:${left}`)
-            : (isRTL ? `left:${left}` : `right:${right}`)
+        // The anchor is flipped in a right-to-left layout
+        const x =
+            (anchorX === "left") === (direction !== "rtl")
+                ? `left:${left}`
+                : `right:${right}`
         const y = anchorY === "bottom" ? `bottom:${bottom}` : `top:${top}`
 
         sheet?.insertRule(
@@ -251,9 +242,7 @@ export function PopChild({ children, isPresent, anchorX, anchorY, root, pop, pop
         return () => {
             restoreInert()
             element.removeAttribute("data-motion-pop-id")
-            if (parent.contains(style)) {
-                parent.removeChild(style)
-            }
+            style.remove()
         }
     }, [isPresent])
 

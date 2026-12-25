@@ -105,8 +105,25 @@ export interface TransformGroup extends TransformGroupHooks {
      * A track's time, from the WAAPI animation's progress while the group
      * runs on a scroll timeline.
      */
-    scrollTime(track: TransformMember): number | undefined
+    scrollTime?(track: TransformMember): number | null | undefined
 }
+
+/**
+ * Makes a group's WAAPI animation.
+ */
+export type CreateAnimation = (
+    keyframes: PropertyIndexedKeyframes | null,
+    options: KeyframeAnimationOptions
+) => Animation
+
+/**
+ * Spreads an animation's keyframes over a scroll timeline. Returns whether
+ * it can.
+ */
+export type FitTimeline = (
+    track: TransformMember,
+    native: NativeKeyframes
+) => boolean
 
 /**
  * Where each animation was when the WAAPI animation was built: its time,
@@ -132,13 +149,23 @@ export const groupSupport: {
         now: number,
         isSeek: boolean
     ) => boolean
+    /**
+     * Plays a group on the native scroll timeline its animations follow.
+     * Set by `supportTimelines()`.
+     */
+    scroll?: (
+        group: TransformGroup,
+        timeline: TimelineWithFallback,
+        compose: (fit: FitTimeline) => Composed | null | undefined,
+        create: CreateAnimation
+    ) => void
 } = {}
 
 /**
  * How an animation runs as WAAPI keyframes: [start, duration, iterations,
  * direction, speed, offsets, values, easings].
  */
-type NativeKeyframes = [
+export type NativeKeyframes = [
     start: number,
     duration: number,
     iterations: number,
@@ -149,7 +176,7 @@ type NativeKeyframes = [
     easings: string[]
 ]
 
-type Composed = [
+export type Composed = [
     start: number,
     duration: number,
     iterations: number,
@@ -334,14 +361,10 @@ function canAccelerateTransform(options: ValueAnimationOptions<any>) {
 
 /**
  * This animation as WAAPI keyframes, if WAAPI can run it: keyframes
- * with easings it has or can trace, that repeat as it does. Over a
- * scroll timeline, the keyframes span the timeline, delay included.
- * Undefined if it can't, so the group runs on the main thread.
+ * with easings it has or can trace, that repeat as it does. Undefined if
+ * it can't, so the group runs on the main thread.
  */
-function nativeOf(
-    track: TransformMember,
-    isScroll?: boolean
-): NativeKeyframes | undefined {
+function nativeOf(track: TransformMember): NativeKeyframes | undefined {
     const {
         startTime,
         calculatedDuration,
@@ -349,7 +372,7 @@ function nativeOf(
         totalDuration,
         options,
     } = track
-    let { speed } = track
+    const { speed } = track
     const { keyframes, repeat, repeatType, repeatDelay, type, delay } = options
     const samples = clamp(
         2,
@@ -364,7 +387,6 @@ function nativeOf(
         !(resolvedDuration < Infinity) ||
         !speed ||
         repeatType === "mirror" ||
-        (isScroll && repeat) ||
         offsets.length !== keyframes.length ||
         offsets[0] ||
         offsets[offsets.length - 1] !== 1 ||
@@ -422,35 +444,20 @@ function nativeOf(
      */
     let values = keyframes as AnyResolvedKeyframe[]
     let start = startTime! + delay! / speed
-    let duration = repeat ? resolvedDuration : totalDuration
+    const duration = repeat ? resolvedDuration : totalDuration
     let iterations = repeat! + 1
     const isReversed = repeatType === "reverse"
-    const prepend = () => {
-        offsets.unshift(0)
-        values = [values[0], ...values]
-        easings.unshift("linear")
-    }
 
-    if (isScroll) {
-        /**
-         * Over a scroll timeline, the delay holds the first keyframe for its
-         * share of the timeline.
-         */
-        if (delay) {
-            const share = totalDuration / (delay + totalDuration)
-            offsets = offsets.map((o) => 1 - share + o * share)
-            prepend()
-        }
-        start = duration = 0
-        iterations = speed = 1
-    } else if (repeat && repeatDelay) {
+    if (repeat && repeatDelay) {
         const share = calculatedDuration / resolvedDuration
         const lead = isReversed ? (1 - share) / 2 : 0
         offsets = [...offsets.map((o) => lead + o * share), 1]
         values = [...values, values[values.length - 1]]
         easings.push("linear")
         if (isReversed) {
-            prepend()
+            offsets.unshift(0)
+            values.unshift(values[0])
+            easings.unshift("linear")
             start -= (lead * resolvedDuration) / speed
         }
         iterations -= 1 - share - lead
@@ -460,9 +467,6 @@ function nativeOf(
         start,
         duration,
         iterations,
-        /**
-         * Over a scroll timeline nothing repeats, as checked above.
-         */
         repeat && isReversed ? "alternate" : "normal",
         speed,
         offsets,
@@ -557,7 +561,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * built and how long it runs.
      */
     let native: Animation | undefined
-    let scrollAnimation: Animation | undefined
     let nativeStart = 0
     let nativeLength = 0
     let needsBuild = false
@@ -578,10 +581,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
     let isEnded = false
     let hasChurned = false
     let lastChurn = -Infinity
-
-    const has = (key: string) => {
-        for (const track of tracks) if (track.name === key) return true
-    }
 
     /**
      * Write the transform as an inline style, from the motion values, as
@@ -620,7 +619,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         if (native) {
             native.onfinish = native.oncancel = null
             native.cancel()
-            native = scrollAnimation = undefined
+            native = group.scrollTime = undefined
             group.isScrolling = false
             setCompositorLayer(group, false)
         }
@@ -669,10 +668,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
     /**
      * A WAAPI animation that starts by setting its startTime.
      */
-    const create = (
-        keyframes: PropertyIndexedKeyframes | null,
-        options: KeyframeAnimationOptions
-    ) => {
+    const create: CreateAnimation = (keyframes, options) => {
         const animation = createStyleAnimation(element, keyframes, options)
         /**
          * Something else cancelled it, so carry on on the main thread.
@@ -688,11 +684,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
      * Each keyframe is at an offset one of them has, where the others
      * either have one too, or hold, and each span between keyframes has
      * the easing of the animations that move over it. Returns undefined
-     * if they can't be composed.
+     * if they can't be composed. On a scroll timeline, each is first made
+     * to fit it.
      */
     const compose = (
         byKey: Record<string, TransformMember>,
-        isScroll?: boolean
+        fit?: FitTimeline
     ): Composed | null | undefined => {
         const natives: Record<string, NativeKeyframes> = {}
         let shared: NativeKeyframes | undefined
@@ -711,8 +708,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
             const track = byKey[key]
             if (!track || isHeld(track)) continue
 
-            const keyframes = nativeOf(track, isScroll)
-            if (!keyframes) return
+            const keyframes = nativeOf(track)
+            if (!keyframes || fit?.(track, keyframes) === false) return
             natives[key] = keyframes
 
             const { curve } = track.options
@@ -836,7 +833,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             }
         }
 
-        const canSample = iterations === 1 && !isScroll
+        const canSample = iterations === 1 && !fit
         const timeAt = (offset: number) => start + (offset * length) / speed
 
         /**
@@ -877,7 +874,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 if (
                     ((kfOffsets[index] !== offsets[i] ||
                         kfOffsets[index + 1] !== end) &&
-                        (isScroll || own !== "linear")) ||
+                        (fit || own !== "linear")) ||
                     (found && found !== own)
                 ) {
                     isExact = false
@@ -1212,33 +1209,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
     }
 
     /**
-     * Build one WAAPI animation on a native scroll timeline every
-     * animation follows. Each animation runs from its start to its end
-     * over the timeline, as one followed from JS does.
-     */
-    const buildScroll = (timeline: TimelineWithFallback) => {
-        built.clear()
-        const composed = compose(readStatics(time.now()), true)
-        stop(false)
-        if (!composed) return composed === null ? commit() : demote(true)
-
-        const props = composed[6] as PropertyIndexedKeyframes
-        props.offset = composed[5]
-        props.easing = composed[7]
-        const animation = create(props, { duration: 1000, fill: "both" })
-        animation.timeline = timeline.timeline as AnimationTimeline
-        timeline.onAttach ? timeline.onAttach(animation) : animation.play()
-        scrollAnimation = animation
-        group.isScrolling = true
-
-        /**
-         * If it was held before it joined its timeline, the end of that
-         * hold has nothing to return.
-         */
-        forgetLayer(group)
-    }
-
-    /**
      * If no animations are left, write where they got to and cancel the
      * WAAPI animation. Returns whether the group ended.
      */
@@ -1334,7 +1304,25 @@ function createGroup(owner: TransformOwner): TransformGroup {
         const endOnly = isEndOnly && native
         needsBuild = hasChurned = isEndOnly = false
 
-        if (timeline) return buildScroll(timeline)
+        /**
+         * Build one WAAPI animation on a native scroll timeline every
+         * animation follows. If they can't be composed, or none of them
+         * moves, there isn't one.
+         */
+        if (timeline) {
+            built.clear()
+            return groupSupport.scroll!(
+                group,
+                timeline,
+                (fit) => {
+                    const composed = compose(readStatics(now), fit)
+                    stop(false)
+                    composed || (composed === null ? commit() : demote(true))
+                    return composed
+                },
+                create
+            )
+        }
 
         /**
          * If only an animation reached its end, which the WAAPI animation
@@ -1465,16 +1453,6 @@ function createGroup(owner: TransformOwner): TransformGroup {
         schedule,
         demote,
 
-        scrollTime(track) {
-            const progress =
-                !group.isJS &&
-                scrollAnimation?.effect?.getComputedTiming().progress
-
-            return typeof progress === "number"
-                ? progress * track.iterationDuration * 1000
-                : undefined
-        },
-
         /**
          * End the group now, rather than when it next builds, so the
          * element's transform is the caller's again as soon as its last
@@ -1497,7 +1475,10 @@ function createGroup(owner: TransformOwner): TransformGroup {
             if (group.isJS) return
 
             for (const key in statics) {
-                if (read(owner, key) !== statics[key] && !has(key)) {
+                if (
+                    read(owner, key) !== statics[key] &&
+                    ![...tracks].some(({ name }) => name === key)
+                ) {
                     return schedule(true, true)
                 }
             }

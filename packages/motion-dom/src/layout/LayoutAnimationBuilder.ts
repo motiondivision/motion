@@ -13,7 +13,7 @@ import {
     resolveElements,
     type ElementOrSelector,
 } from "../utils/resolve-elements"
-import { layoutProjection } from "../gestures/drag/projection"
+import { layoutProjection, projectDragged } from "../gestures/drag/projection"
 
 type LayoutAnimationScope = Element | Document
 type LayoutBuilderResolve = (animation: GroupAnimation) => void
@@ -131,17 +131,19 @@ function createLayoutNode(
  * Let drag() create its nodes in the shared imperative tree, so drag
  * gestures and layout animations work together. Called when a layout
  * animation starts rather than at import, so this module has no side
- * effects. Nodes drag() made before then are upgraded, parents first, so
- * each finds its projection parent.
+ * effects. Elements that are already draggable are given their nodes now,
+ * parents first, so each finds its projection parent.
  */
 export function registerLayoutProjection() {
     if (layoutProjection.create) return
     layoutProjection.create = createLayoutNode
-    ;[...layoutProjection.pending]
+    const { pending } = layoutProjection
+    ;[...pending]
         .sort((a, b) =>
-            a.instance.compareDocumentPosition(b.instance) & 2 ? 1 : -1
+            a.element.compareDocumentPosition(b.element) & 2 ? 1 : -1
         )
-        .forEach((node) => node.upgrade(createLayoutNode(node.instance)))
+        .forEach(projectDragged)
+    pending.clear()
 }
 
 /**

@@ -72,6 +72,12 @@ export function getElementNode(element: StyleSubject): MotionNode {
         node.KeyframeResolver = DOMKeyframesResolver
         node.measureViewportBox = measureNode
         node.read ||= effect.read
+
+        /**
+         * styleEffect() and pinch() only write styles, so a node they made
+         * for an SVG element has no way to write its attributes.
+         */
+        node.bind = effect.bind
     }
 
     return node
@@ -102,7 +108,7 @@ export function animateElement(
  * Detach the values bound to `element` by animate(), styleEffect() or
  * svgEffect(), so the next animation reads its starting values from the
  * DOM again. A motion component keeps its values, as does an element
- * that has a projection node.
+ * that animateLayout() or drag() was given.
  */
 export const releaseElement = (element: Element) => {
     const node = nodeStore.get(element)

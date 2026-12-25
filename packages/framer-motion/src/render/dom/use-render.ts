@@ -6,12 +6,10 @@ import type { IsValidProp } from "../../context/MotionConfigContext"
 import { MotionProps } from "../../motion/types"
 import { VisualState } from "../../motion/utils/use-visual-state"
 import { HTMLRenderState } from "../html/types"
-import { useHTMLProps } from "../html/use-props"
 import { SVGRenderState } from "../svg/types"
-import { useSVGProps } from "../svg/use-props"
 import { DOMMotionComponents } from "./types"
+import { useVisualProps } from "./use-visual-props"
 import { filterProps } from "./utils/filter-props"
-import { isSVGComponent } from "./utils/is-svg-component"
 
 export function useRender<
     Props = {},
@@ -23,19 +21,15 @@ export function useRender<
     {
         latestValues,
     }: VisualState<HTMLElement | SVGElement, HTMLRenderState | SVGRenderState>,
-    isStatic: boolean,
     forwardMotionProps: boolean = false,
     isSVG?: boolean,
     isValidProp?: IsValidProp
 ) {
-    const useVisualProps =
-        (isSVG ?? isSVGComponent(Component)) ? useSVGProps : useHTMLProps
-
     const visualProps = useVisualProps(
         props as any,
         latestValues,
-        isStatic,
-        Component as any
+        Component,
+        isSVG
     )
     const filteredProps = filterProps(
         props,

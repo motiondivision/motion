@@ -84,7 +84,6 @@ describe("domLayout and domMax feature bundles", () => {
         const visualElement = visualElementStore.get(element)!
 
         expect(visualElement.projection).toBeInstanceOf(HTMLProjectionNode)
-        expect(visualElement.projection.isMeasureOnly).toBeUndefined()
         expect(visualElement.projection.options.alwaysMeasureLayout).toBe(true)
 
         const pointer = await drag(element).to(100, 0)

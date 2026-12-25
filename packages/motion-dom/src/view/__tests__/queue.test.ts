@@ -96,4 +96,23 @@ describe("animateView with a skipped/interrupted transition", () => {
             })
         ).rejects.toThrow("boom")
     })
+
+    test("rejects, releases its styles and advances the queue when the transition can't start", async () => {
+        ;(document as any).startViewTransition = () => {
+            throw new Error("bad state")
+        }
+
+        const el = document.createElement("div")
+        document.body.appendChild(el)
+        const removeProperty = jest.spyOn(el.style, "removeProperty")
+
+        await expect(animateView(() => {}).add(el)).rejects.toThrow("bad state")
+        expect(removeProperty).toHaveBeenCalledWith("view-transition-name")
+        expect(document.getElementById("motion-view")).toBeNull()
+
+        delete (document as any).startViewTransition
+        const ran = jest.fn()
+        await animateView(ran)
+        expect(ran).toHaveBeenCalledTimes(1)
+    })
 })

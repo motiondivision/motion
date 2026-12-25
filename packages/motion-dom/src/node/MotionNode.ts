@@ -135,6 +135,12 @@ export class MotionNode<Subject = any> {
     bind?: BindValue<Subject>
 
     /**
+     * How the effect that made this node binds a key. `bind` can change
+     * once `animate()` or a fuller effect uses the node.
+     */
+    maker?: Function
+
+    /**
      * Reads a key from the subject.
      */
     read?: ReadValue<Subject>

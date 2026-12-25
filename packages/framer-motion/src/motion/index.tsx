@@ -236,7 +236,6 @@ export function createMotionComponent<
                         HTMLRenderState | SVGRenderState
                     >(visualState, context.visualElement, externalRef),
                     visualState,
-                    isStatic,
                     forwardMotionProps,
                     isSVG,
                     isValidProp
@@ -345,7 +344,6 @@ function getProjectionFunctionality(props: MotionProps) {
     const { drag, layout } = getInitializedFeatureDefinitions()
 
     return {
-        ...drag,
         ...layout,
         isEnabled: drag?.isEnabled(props) || layout?.isEnabled(props),
     }

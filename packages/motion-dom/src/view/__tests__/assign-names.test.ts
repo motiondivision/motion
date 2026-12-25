@@ -1,7 +1,8 @@
 import { animateView } from "../index"
 import {
     assignViewTransitionNames,
-    releaseViewTransitionNames,
+    releaseViewTransitionStyles,
+    WrittenStyles,
 } from "../utils/assign-names"
 
 describe("assignViewTransitionNames", () => {
@@ -16,7 +17,7 @@ describe("assignViewTransitionNames", () => {
         document.body.appendChild(container)
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
         const names = assignViewTransitionNames(".item", registry, assigned)
 
         expect(names).toHaveLength(3)
@@ -34,7 +35,7 @@ describe("assignViewTransitionNames", () => {
         const setProperty = jest.spyOn(el.style, "setProperty")
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
         const [name] = assignViewTransitionNames(el, registry, assigned)
 
         expect(setProperty).toHaveBeenCalledWith("view-transition-name", name)
@@ -45,7 +46,7 @@ describe("assignViewTransitionNames", () => {
         document.body.appendChild(el)
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
 
         const [first] = assignViewTransitionNames(el, registry, assigned)
         const [second] = assignViewTransitionNames(el, registry, assigned)
@@ -62,7 +63,7 @@ describe("assignViewTransitionNames", () => {
         const setB = jest.spyOn(b.style, "setProperty")
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
 
         // Old end generates a name; the new end (a different element) is forced
         // onto it so the two share a layer and morph.
@@ -72,21 +73,19 @@ describe("assignViewTransitionNames", () => {
         expect(forced).toEqual([name])
         expect(setB).toHaveBeenCalledWith("view-transition-name", name)
         expect(registry.get(b)).toBe(name)
-        expect(assigned).toEqual([a, b])
+        expect(assigned.map(([el]) => el)).toEqual([a, b])
     })
 
     test("respects an author-defined view-transition-name", () => {
         const el = document.createElement("div")
         document.body.appendChild(el)
 
-        const spy = jest
-            .spyOn(window, "getComputedStyle")
-            .mockReturnValue({
-                getPropertyValue: () => "card",
-            } as unknown as CSSStyleDeclaration)
+        const spy = jest.spyOn(window, "getComputedStyle").mockReturnValue({
+            getPropertyValue: () => "card",
+        } as unknown as CSSStyleDeclaration)
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
         const [name] = assignViewTransitionNames(el, registry, assigned)
 
         expect(name).toBe("card")
@@ -104,14 +103,12 @@ describe("assignViewTransitionNames", () => {
             const el = document.createElement("div")
             document.body.appendChild(el)
 
-            const spy = jest
-                .spyOn(window, "getComputedStyle")
-                .mockReturnValue({
-                    getPropertyValue: () => keyword,
-                } as unknown as CSSStyleDeclaration)
+            const spy = jest.spyOn(window, "getComputedStyle").mockReturnValue({
+                getPropertyValue: () => keyword,
+            } as unknown as CSSStyleDeclaration)
 
             const registry = new Map<Element, string>()
-            const assigned: Element[] = []
+            const assigned: WrittenStyles = []
             const [name] = assignViewTransitionNames(el, registry, assigned)
 
             expect(name).toMatch(/^motion-view-\d+$/u)
@@ -127,11 +124,11 @@ describe("assignViewTransitionNames", () => {
         const removeProperty = jest.spyOn(el.style, "removeProperty")
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
         assignViewTransitionNames(el, registry, assigned)
-        expect(assigned).toContain(el)
+        expect(assigned[0][0]).toBe(el)
 
-        releaseViewTransitionNames(assigned)
+        releaseViewTransitionStyles(assigned)
 
         expect(removeProperty).toHaveBeenCalledWith("view-transition-name")
     })
@@ -145,7 +142,7 @@ describe("assignViewTransitionNames", () => {
         )
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
 
         // Old end produced a single name; the new end resolves to two elements.
         const names = assignViewTransitionNames(".to", registry, assigned, [
@@ -167,7 +164,7 @@ describe("assignViewTransitionNames", () => {
         document.body.appendChild(container)
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
 
         // Old end produced two names; the new end resolves to one element.
         const names = assignViewTransitionNames(".to", registry, assigned, [
@@ -182,31 +179,26 @@ describe("assignViewTransitionNames", () => {
     test("tracks a .class()'d element for class cleanup only, preserving an author name", () => {
         const el = document.createElement("div")
         document.body.appendChild(el)
-        const spy = jest
-            .spyOn(window, "getComputedStyle")
-            .mockReturnValue({
-                getPropertyValue: () => "card",
-            } as unknown as CSSStyleDeclaration)
+        const spy = jest.spyOn(window, "getComputedStyle").mockReturnValue({
+            getPropertyValue: () => "card",
+        } as unknown as CSSStyleDeclaration)
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
-        const classed: Element[] = []
+        const assigned: WrittenStyles = []
         const [name] = assignViewTransitionNames(
             el,
             registry,
             assigned,
             undefined,
-            "hero",
-            classed
+            "hero"
         )
 
         expect(name).toBe("card")
         // Author-named: tracked for class removal only, never name removal.
-        expect(assigned).toHaveLength(0)
-        expect(classed).toEqual([el])
+        expect(assigned).toEqual([[el, "view-transition-class"]])
 
         const removeProperty = jest.spyOn(el.style, "removeProperty")
-        releaseViewTransitionNames(assigned, classed)
+        releaseViewTransitionStyles(assigned)
 
         expect(removeProperty).toHaveBeenCalledWith("view-transition-class")
         expect(removeProperty).not.toHaveBeenCalledWith("view-transition-name")
@@ -218,21 +210,19 @@ describe("assignViewTransitionNames", () => {
         const el = document.createElement("div")
         document.body.appendChild(el)
         // A motion-view-* left inline by a prior, interrupted transition.
-        const spy = jest
-            .spyOn(window, "getComputedStyle")
-            .mockReturnValue({
-                getPropertyValue: () => "motion-view-999",
-            } as unknown as CSSStyleDeclaration)
+        const spy = jest.spyOn(window, "getComputedStyle").mockReturnValue({
+            getPropertyValue: () => "motion-view-999",
+        } as unknown as CSSStyleDeclaration)
 
         const registry = new Map<Element, string>()
-        const assigned: Element[] = []
+        const assigned: WrittenStyles = []
         const [name] = assignViewTransitionNames(el, registry, assigned)
 
         // It's our namespace, so generate a fresh name and track it for cleanup
         // rather than leaking the leftover by treating it as author-owned.
         expect(name).toMatch(/^motion-view-\d+$/u)
         expect(name).not.toBe("motion-view-999")
-        expect(assigned).toEqual([el])
+        expect(assigned.map(([el]) => el)).toEqual([el])
 
         spy.mockRestore()
     })

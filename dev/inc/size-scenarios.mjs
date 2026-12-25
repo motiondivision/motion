@@ -196,6 +196,16 @@ export const canaries = [
         why: "The frameloop batcher is bundled into motion/mini",
     },
     {
+        scenarios: ["drag", "animateLayout"],
+        forbid: "resolveNoneKeyframes",
+        why: "The DOM keyframe resolver is bundled without animate()",
+    },
+    {
+        scenarios: ["pinch"],
+        forbid: "stroke-dashoffset",
+        why: "Pinch only writes transforms, so it doesn't need the SVG effect",
+    },
+    {
         scenarios: ["useSpring"],
         forbid: "hsla(",
         why: "useSpring pulls in useTransform's range mapping and the colour mixer",
@@ -333,7 +343,7 @@ async function bundleEsbuild(code, withMeta = false) {
         define: { "process.env.NODE_ENV": '"production"' },
         metafile: withMeta,
         logLevel: "silent",
-        target: "es2020",
+        target: "es2022",
     })
     const buf = Buffer.from(res.outputFiles[0].contents)
     const result = {

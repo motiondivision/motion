@@ -44,6 +44,13 @@ export interface EffectOptions<Subject extends object> {
     nodes?: WeakMap<object, MotionNode>
 
     /**
+     * How the nodes of a simpler effect in the same store bind a key. This
+     * effect writes all that one does, so it takes over a node it made. A
+     * component keeps its own.
+     */
+    extend?: Function
+
+    /**
      * During a frame, write each change as it's made rather than in
      * `step`. For subjects a write can't make the browser lay out.
      * The write is given the value that changed and uses it or the
@@ -77,6 +84,11 @@ export interface Effect<Subject extends object = object>
      * The node for `subject`, made if it has none.
      */
     node(subject: Subject): MotionNode<Subject>
+
+    /**
+     * How the effect's nodes bind a key.
+     */
+    bind: MotionNode<Subject>["bind"]
 }
 
 /**
@@ -108,18 +120,26 @@ export function createEffect<Subject extends object>(
 ): Effect<Subject>
 export function createEffect<Subject extends object>(
     addValue: AddEffectValue<Subject>,
-    { step, sync, nodes, ...options }: EffectOptions<Subject> = {}
+    { step, sync, nodes, extend, ...options }: EffectOptions<Subject> = {}
 ): Effect<Subject> {
     const own = new WeakMap<Subject, MotionNode<Subject>>()
 
     /**
      * A subject in a shared store can be owned by another effect's
      * node, which writes its keys differently. This effect then keeps
-     * its own.
+     * its own. A node it made itself stays its own, though animate() can
+     * change how that node writes.
+     *
+     * Each node is in one map, as garbage collection visits every entry.
      */
     const state = (subject: Subject) => {
-        const node = nodes?.get(subject)
-        return node?.bind === addValue ? node : own.get(subject)
+        const node = nodes?.get(subject) as any
+        if (extend && node?.bind === extend && !node.scheduleRender) {
+            node.bind = addValue
+        }
+        return node?.bind === addValue || node?.maker === addValue
+            ? node
+            : own.get(subject)
     }
 
     const getNode = (subject: Subject) => {
@@ -130,6 +150,7 @@ export function createEffect<Subject extends object>(
             node.current = subject
             node.bind = addValue as MotionNode<Subject>["bind"]
             node.read = options.read
+            node.maker = addValue
             ;(nodes && !nodes.has(subject) ? nodes : own).set(subject, node)
         }
 
@@ -157,5 +178,6 @@ export function createEffect<Subject extends object>(
         flush: (subject: Subject) => state(subject)?.flush(),
         state,
         node: getNode,
+        bind: addValue as MotionNode<Subject>["bind"],
     })
 }

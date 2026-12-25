@@ -88,6 +88,7 @@ export function useVisualElement<
      * components so each feature can optionally make use of React lifecycle methods.
      */
     const initialLayoutGroupConfig = useContext(SwitchLayoutGroupContext)
+    if (visualElement) visualElement.promotion = initialLayoutGroupConfig
 
     if (
         visualElement &&

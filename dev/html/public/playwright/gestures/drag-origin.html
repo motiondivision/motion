@@ -1,0 +1,46 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            #box {
+                --offset: 30px;
+                width: 100px;
+                height: 50px;
+                font-size: 20px;
+                background-color: red;
+            }
+        </style>
+    </head>
+    <body>
+        <!--
+            A drag that starts from an x that isn't in px.
+
+            Params: x (the CSS length), rotate, external (drag writes to a
+            motion value that isn't the element's own x).
+        -->
+        <div id="box"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { drag, motionValue } = window.MotionDOM
+            const { animate } = window.Motion
+
+            const params = new URLSearchParams(window.location.search)
+            const box = document.getElementById("box")
+            const x = params.get("x")
+            const rotate = Number(params.get("rotate") || 0)
+
+            const options = { axis: "x", elastic: 0, momentum: false }
+
+            if (params.has("external")) {
+                window.x = options.x = motionValue(x)
+            } else {
+                animate(box, { x, rotate }, { duration: 0 })
+            }
+
+            drag(box, options)
+        </script>
+    </body>
+</html>

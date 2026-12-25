@@ -24,8 +24,6 @@ export const featureLoaders: FeatureLoaders = {
          */
         whileLoading: watchEarlyPresses,
         load: () =>
-            import("../../../motion/features/drag-measure").then(
-                (m) => m.dragMeasure
-            ),
+            import("../../../motion/features/drag").then((m) => m.drag),
     },
 }

@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+            #box {
+                width: 100px;
+                height: 100px;
+                background: red;
+            }
+            #box.moved {
+                transform: translateX(300px);
+            }
+        </style>
+    </head>
+    <body>
+        <div id="box"></div>
+        <div id="other"></div>
+
+        <script type="module" src="/src/imports/view.js"></script>
+        <script type="module">
+            const { animateView } = window.MotionDOM
+
+            window.__view = {
+                ready: false,
+                supported: !!document.startViewTransition,
+                pseudos: [],
+                css: "",
+                cls: "",
+                otherName: "",
+                afterName: "",
+                hasStyleAfter: true,
+                error: null,
+            }
+
+            const box = document.getElementById("box")
+            const other = document.getElementById("other")
+            const params = new URLSearchParams(location.search)
+            const isImmediate = !params.has("wait")
+            const isPending = params.has("pending")
+
+            const nameOf = (element) =>
+                getComputedStyle(element)
+                    .getPropertyValue("view-transition-name")
+                    .trim()
+
+            const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+
+            /**
+             * The first transition also names #other, which the second doesn't
+             * target. By default it's still running when the second starts.
+             * With `?pending`, its update hasn't finished. With `?wait`, the
+             * second is queued behind it.
+             */
+            const first = animateView(
+                async () => {
+                    if (isPending) await wait(200)
+                    box.classList.add("moved")
+                },
+                { duration: isImmediate ? 3 : 0.1 }
+            )
+                .add(box)
+                .class("tag")
+                .add(other)
+
+            isPending ? await wait(100) : await first
+            if (isImmediate) await wait(100)
+
+            const second = animateView(() => box.classList.toggle("moved"), {
+                duration: 0.5,
+                interrupt: isImmediate ? "immediate" : "wait",
+            })
+                .add(box)
+                .class("tag")
+
+            try {
+                const animation = await second
+                const result = window.__view
+                result.name = nameOf(box)
+                result.otherName = nameOf(other)
+                result.cls = getComputedStyle(box)
+                    .getPropertyValue("view-transition-class")
+                    .trim()
+                result.pseudos = document
+                    .getAnimations()
+                    .map((a) => a.effect && a.effect.pseudoElement)
+                    .filter(Boolean)
+                result.css =
+                    document.getElementById("motion-view")?.textContent ?? ""
+                await animation.finished
+                await wait(100)
+                result.afterName = nameOf(box)
+                result.hasStyleAfter = !!document.getElementById("motion-view")
+            } catch (e) {
+                window.__view.error = String(e)
+            }
+            window.__view.ready = true
+        </script>
+    </body>
+</html>
