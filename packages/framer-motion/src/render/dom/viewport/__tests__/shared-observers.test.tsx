@@ -1,4 +1,5 @@
 import { act, createRef } from "react"
+import { observeIntersection } from "../../../../motion/features/viewport/observers"
 import { useInView } from "../../../../utils/use-in-view"
 import { render } from "../../../../jest.setup"
 import { motion } from "../../../components/motion"
@@ -90,6 +91,41 @@ describe("useInView", () => {
         const [onceObserver] = observing(onceRef.current!)
         await act(async () => onceObserver.trigger(onceRef.current!, true))
         expect(observing(onceRef.current!).length).toBe(0)
+    })
+})
+
+describe("observeIntersection", () => {
+    test("keeps observing an element until its last handler stops", () => {
+        const element = document.createElement("div")
+        const a = jest.fn()
+        const b = jest.fn()
+        const stopA = observeIntersection(element, {}, a)
+        const stopB = observeIntersection(element, {}, b)
+        const [observer] = observing(element)
+
+        observer.trigger(element, true)
+        expect(a).toHaveBeenCalledTimes(1)
+        expect(b).toHaveBeenCalledTimes(1)
+
+        stopA()
+        stopA()
+        observer.trigger(element, false)
+        expect(a).toHaveBeenCalledTimes(1)
+        expect(b).toHaveBeenCalledTimes(2)
+
+        stopB()
+        expect(observing(element).length).toBe(0)
+    })
+
+    test("a stopped handler doesn't stop the one that replaced it", () => {
+        const element = document.createElement("div")
+        const stopA = observeIntersection(element, {}, () => {})
+        stopA()
+        const stopB = observeIntersection(element, {}, () => {})
+        stopA()
+        expect(observing(element).length).toBe(1)
+        stopB()
+        expect(observing(element).length).toBe(0)
     })
 })
 
