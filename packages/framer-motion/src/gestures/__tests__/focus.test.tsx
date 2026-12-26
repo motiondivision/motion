@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react"
 import { createRef } from "react"
 import { frame, motion, motionValue } from "../../"
 import { blur, focus, render } from "../../jest.setup"
@@ -211,5 +212,38 @@ describe("focus", () => {
         blur(container, "focused")
         await nextFrame()
         expect(opacity.get()).toBe(1)
+    })
+
+    test("blur doesn't end whileFocus that a parent started", async () => {
+        const ref = createRef<HTMLAnchorElement>()
+        const y = motionValue(0)
+
+        const { container } = render(
+            <motion.a
+                ref={ref}
+                href="#"
+                data-testid="parent"
+                whileFocus="focused"
+                transition={{ type: false }}
+            >
+                <motion.span
+                    data-testid="child"
+                    variants={{ focused: {} }}
+                    whileFocus={{ y: 5 }}
+                    transition={{ type: false }}
+                    style={{ y }}
+                />
+            </motion.a>
+        )
+
+        ref.current!.matches = () => true
+
+        focus(container, "parent")
+        await nextFrame()
+        expect(y.get()).toBe(5)
+
+        fireEvent.blur(container.querySelector("[data-testid=child]")!)
+        await nextFrame()
+        expect(y.get()).toBe(5)
     })
 })

@@ -6,8 +6,13 @@ export class FocusGesture extends Feature<Element> {
         const { node } = this
         const element = node.current!
 
-        const setActive = (isActive: boolean) =>
-            node.animationState?.setActive("whileFocus", isActive)
+        /**
+         * A parent's whileFocus also activates its variant children's. Only
+         * end one that this element started.
+         */
+        let isActive = false
+        const setActive = (active: boolean) =>
+            node.animationState?.setActive("whileFocus", (isActive = active))
 
         this.unmount = pipe(
             addDomEvent(element, "focus", () => {
@@ -24,7 +29,9 @@ export class FocusGesture extends Feature<Element> {
 
                 isFocusVisible && setActive(true)
             }),
-            addDomEvent(element, "blur", () => setActive(false))
+            addDomEvent(element, "blur", () => {
+                isActive && setActive(false)
+            })
         ) as VoidFunction
     }
 
