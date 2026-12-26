@@ -32,7 +32,7 @@ export function useVisualElement<
     ProjectionNodeConstructor?: any,
     isSVG?: boolean
 ): VisualElement<HTMLElement | SVGElement> | undefined {
-    const { visualElement: parent } = useContext(MotionContext)
+    const { visualElement: parent, project } = useContext(MotionContext)
     const lazyContext = useContext(LazyContext)
     const presenceContext = useContext(PresenceContext)
     const motionConfig = useContext(MotionConfigContext)
@@ -91,15 +91,16 @@ export function useVisualElement<
 
     if (
         visualElement &&
-        !visualElement.projection &&
         ProjectionNodeConstructor &&
         (visualElement.type === "html" || visualElement.type === "svg")
     ) {
         /**
          * Classes built by createProjectionNode set up their node from the
          * component's props, so components only bundle the setup with the
-         * layout and drag features.
+         * layout and drag features. `create` returns early if the
+         * VisualElement already has a node it can't replace.
          */
+        project?.()
         ProjectionNodeConstructor.create(
             visualElement,
             props,

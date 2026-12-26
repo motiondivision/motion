@@ -21,7 +21,7 @@ import {
 } from "../constrain"
 import { setDragLock } from "../drag/state/set-active"
 import { applyConstraints, defaultElastic } from "../drag/utils/constraints"
-import { elementDragControls } from "../drag/VisualElementDragControls"
+import { elementDragControls } from "../drag/state/controls"
 import { getElementValues } from "../utils/element-values"
 
 /**

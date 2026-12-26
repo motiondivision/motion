@@ -42,6 +42,12 @@ function baseRecord<K extends MotionInspectRecord["kind"]>(
 }
 
 /**
+ * Whether an inspector is listening.
+ */
+export const isInspected = () =>
+    Boolean((globalThis as InspectGlobal).__MOTION_INSPECT__)
+
+/**
  * Notify an optional inspector without adding a public Motion API.
  *
  * The record is a raw firehose: the live animation handle, the concrete

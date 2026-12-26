@@ -25,7 +25,9 @@
             absolute-scrolled dev/react/src/tests/drag-ref-constraints-absolute-scrolled.tsx
             return            dev/react/src/tests/drag-constraints-return.tsx
 
-            Shared params: elastic, momentum.
+            Shared params: elastic, momentum, and bounceStiffness, which
+            slows the return to the constraints so a test can catch it
+            midway on a busy machine.
         -->
         <div id="root"></div>
         <script type="module" src="/src/inc.js"></script>
@@ -53,6 +55,12 @@
                     ? parseFloat(params.get("elastic"))
                     : 0,
                 momentum: params.get("momentum") === "true",
+                ...(params.has("bounceStiffness") && {
+                    transition: {
+                        bounceStiffness: Number(params.get("bounceStiffness")),
+                        bounceDamping: 10,
+                    },
+                }),
                 onStart: () => window.events.push("start"),
                 onEnd: () => window.events.push("end"),
                 onTransitionEnd: () => window.events.push("settled"),

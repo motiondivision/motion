@@ -1,12 +1,18 @@
 import { MotionValue, motionValue } from "."
-import { keyframes } from "../animation/generators/keyframes"
+import { createKeyframes } from "../animation/generators/keyframes"
 import {
     AnyResolvedKeyframe,
+    ValueAnimationOptions,
     ValueAnimationTransition,
 } from "../animation/types"
 import { replaceTransitionType } from "../animation/utils/replace-transition-type"
+import { createNumberMixer } from "../utils/mix/number"
 import { follow, FollowOptions } from "./utils/follow"
 import { isMotionValue } from "./utils/is-motion-value"
+
+// follow() strips the unit and gives every generator [current, target].
+const tween = (options: ValueAnimationOptions<number>) =>
+    createKeyframes(options, createNumberMixer)
 
 /**
  * Options for useFollowValue hook, extending ValueAnimationTransition
@@ -82,8 +88,8 @@ export function attachFollow<T extends AnyResolvedKeyframe>(
 ): VoidFunction {
     // Default to spring if no type specified (matches useSpring behavior)
     const transition: FollowValueOptions = { type: "spring", ...options }
-    replaceTransitionType(transition)
-    transition.type = transition.type || keyframes
+    replaceTransitionType(transition, tween)
+    transition.type ||= tween
 
     return follow(value, source, transition as FollowOptions)
 }

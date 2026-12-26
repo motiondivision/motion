@@ -12,7 +12,8 @@ import {
 import type { Constraints } from "../constrain"
 import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
-import { VisualElementDragControls } from "./VisualElementDragControls"
+import { releaseAxis } from "./release"
+import { BaseDragControls } from "./VisualElementDragControls"
 
 /**
  * @public
@@ -214,8 +215,9 @@ export function drag(
          */
         node.setOptions({ alwaysMeasureLayout: true })
 
-        const controls = new VisualElementDragControls(
+        const controls = new BaseDragControls(
             visualElementStore.get(element) as VisualElement<HTMLElement>,
+            releaseAxis,
             () => props
         )
         const removeListeners = controls.addListeners()

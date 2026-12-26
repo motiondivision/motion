@@ -721,7 +721,13 @@ test.describe("animate() independent transforms", () => {
             ])
             await window.nextFrames(2)
             const early = window.transformAnimations(b).length
-            await window.waitFrame(440)
+            /**
+             * Step frame by frame to 440ms on the timeline. A 440ms timer
+             * can fire late on a busy machine, after b has started.
+             */
+            while ((document.timeline.currentTime as number) - start < 440) {
+                await window.nextFrames(1)
+            }
             const before = {
                 count: window.transformAnimations(b).length,
                 ...window.readTransform(b),

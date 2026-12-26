@@ -1,5 +1,9 @@
 import { warnOnce } from "motion-utils"
-import { createMotionComponent, MotionComponentOptions } from "../../motion"
+import {
+    createMotionComponent,
+    MotionComponentOptions,
+    UseFeatures,
+} from "../../motion"
 import { FeaturePackages } from "../../motion/features/types"
 import { MotionProps } from "../../motion/types"
 import { DOMMotionComponents } from "../dom/types"
@@ -21,7 +25,8 @@ export type MotionProxy = typeof createMotionComponent &
 
 export function createMotionProxy(
     preloadedFeatures?: FeaturePackages,
-    createVisualElement?: CreateVisualElement<any, any>
+    createVisualElement?: CreateVisualElement<any, any>,
+    useFeatures?: UseFeatures
 ): MotionProxy {
     if (typeof Proxy === "undefined") {
         return createMotionComponent as MotionProxy
@@ -38,7 +43,8 @@ export function createMotionProxy(
             Component,
             options,
             preloadedFeatures,
-            createVisualElement
+            createVisualElement,
+            useFeatures
         )
     }
 

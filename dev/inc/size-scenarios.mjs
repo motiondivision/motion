@@ -13,6 +13,11 @@
  *   yarn size --attr motion-div [--top 60]
  *   yarn size --dump m-div [--out /tmp/m-div.js]
  *
+ * A scenario that reaches an `import()` is split: its size is the first
+ * load (the entry and the chunks it imports statically), "all gz" adds the
+ * on-demand chunks, and both have a budget. esbuild runs without splitting,
+ * so its figure is always the whole graph.
+ *
  * Gzip is zlib's default level, as in dev/inc/bundlesize.mjs. Budgets are
  * gzip bytes in size-budgets.json. Rollup + terser mirrors
  * packages/framer-motion/rollup.size.config.mjs. esbuild is a second,
@@ -38,6 +43,12 @@ const external = ["react", "react-dom", "react/jsx-runtime", "react-dom/client"]
 const combo = (exports) =>
     `import { motion, ${exports} } from "motion/react"; export const D = motion.div; export { ${exports} }`
 
+// Let the bundler assign shared modules to chunks just as it would in an
+// app. Measuring the initial imports alone misses code the feature shares.
+const lazy = (feature, extra = "") =>
+    `export { m, LazyMotion${extra} } from "motion/react"
+     export const load = () => import("./dev/inc/size-fixtures/${feature}.mjs").then(m => m.default)`
+
 export const scenarios = {
     // Vanilla
     animate: `export { animate } from "motion"`,
@@ -49,6 +60,7 @@ export const scenarios = {
     resize: `export { resize } from "motion"`,
     "hover+press": `export { hover, press } from "motion"`,
     drag: `export { drag } from "motion"`,
+    "drag+animate": `export { drag, animate } from "motion"`,
     pinch: `export { pinch } from "motion"`,
     constrain: `export { constrain } from "motion"`,
     "drag-pinch": `export { drag, pinch } from "motion"`,
@@ -56,6 +68,11 @@ export const scenarios = {
     motionValue: `export { motionValue } from "motion"`,
     styleEffect: `export { styleEffect } from "motion"`,
     animateView: `export { animateView } from "motion"`,
+    animateLayout: `export { animateLayout } from "motion"`,
+    "animateLayout+animate": `export { animateLayout, animate } from "motion"`,
+    animateValue: `export { animateValue } from "motion"`,
+    animateSingleValue: `export { animateSingleValue } from "motion"`,
+    followValue: `export { followValue } from "motion"`,
     stagger: `export { stagger } from "motion"`,
     frame: `export { frame, cancelFrame } from "motion"`,
     mix: `export { mix } from "motion"`,
@@ -64,10 +81,22 @@ export const scenarios = {
     // React components
     "motion-div": `import { motion } from "motion/react"; export const D = motion.div`,
     "motion-create": `import { motion } from "motion/react"; export const D = motion.create("div")`,
+    // For builds that write one file: compare the esbuild column with motion-div's
+    "motion-div(sync)": `import { motion } from "motion/react-sync"; export const D = motion.div`,
     "m-div": `export { div } from "motion/react-m"`,
     "m-div(via motion/react)": `import { m } from "motion/react"; export const D = m.div`,
     "m+LazyMotion+domAnimation": `export { m, LazyMotion, domAnimation } from "motion/react"`,
     "m+LazyMotion+domMax": `export { m, LazyMotion, domMax } from "motion/react"`,
+    "m+LazyMotion+domDrag": `export { m, LazyMotion, domDrag } from "motion/react"`,
+    "m+LazyMotion+domLayout": `export { m, LazyMotion, domLayout } from "motion/react"`,
+    "m+LazyMotion+async-domAnimation": lazy("domAnimation"),
+    "m+LazyMotion+async-domMax": lazy("domMax"),
+    "m+LazyMotion+async-controls": lazy(
+        "domAnimation",
+        ", useAnimationControls"
+    ),
+    "m+LazyMotion+async-controls(m)": `${lazy("domAnimation")}
+        export { useAnimationControls } from "motion/react-m"`,
     "LazyMotion-only": `export { LazyMotion } from "motion/react"`,
     "domAnimation-only": `export { domAnimation } from "motion/react"`,
     "domMax-only": `export { domMax } from "motion/react"`,
@@ -82,6 +111,8 @@ export const scenarios = {
     useTransform: `export { useTransform } from "motion/react"`,
     useMotionTemplate: `export { useMotionTemplate } from "motion/react"`,
     useSpring: `export { useSpring } from "motion/react"`,
+    useFollowValue: `export { useFollowValue } from "motion/react"`,
+    "useFollowValue+useScroll": `export { useFollowValue, useScroll } from "motion/react"`,
     useScroll: `export { useScroll } from "motion/react"`,
     useInView: `export { useInView } from "motion/react"`,
     useAnimate: `export { useAnimate } from "motion/react"`,
@@ -91,11 +122,16 @@ export const scenarios = {
     useAnimationFrame: `export { useAnimationFrame } from "motion/react"`,
     useVelocity: `export { useVelocity } from "motion/react"`,
     useAnimationControls: `export { useAnimationControls } from "motion/react"`,
-    "react-all": `export * from "motion/react"`,
+    "useAnimationControls(m)": `export { useAnimationControls } from "motion/react-m"`,
+    // Not `export *`: with a fetched chunk that imports from the first load,
+    // Rollup would emit the entry as a second file that repeats every export.
+    "react-all": `import * as all from "motion/react"; export { all }`,
 
     // Combinations (marginal cost of mixing APIs in one app)
     "motion-div+AnimatePresence": combo("AnimatePresence"),
     "motion-div+useAnimate": combo("useAnimate"),
+    "motion-div+useFollowValue": combo("useFollowValue"),
+    "motion-div+useAnimationControls": combo("useAnimationControls"),
     "motion-div+animate": combo("animate"),
     "motion-div+useInView": combo("useInView"),
     "motion-div+useScroll": combo("useScroll"),
@@ -123,6 +159,25 @@ export const scenarios = {
  * calls to the no-op production `invariant` and `warning`.
  */
 export const canaries = [
+    {
+        scenarios: [
+            "m+LazyMotion+async-domAnimation",
+            "m+LazyMotion+async-domMax",
+            "m+LazyMotion+async-controls(m)",
+        ],
+        forbid: "requestAnimationFrame",
+        why: "The animation scheduler arrived before the lazy features",
+    },
+    {
+        scenarios: [
+            "Reorder(m)+LazyMotion",
+            "useAnimationControls(m)",
+            "followValue",
+            "useFollowValue",
+        ],
+        forbid: "hsla(",
+        why: "A numeric calculation or deferred animation pulled in the colour mixer",
+    },
     {
         scenarios: ["m-div"],
         forbid: "hsla(",
@@ -220,6 +275,7 @@ async function warmCache() {
                 "motion/mini",
                 "motion/react",
                 "motion/react-m",
+                "motion/react-sync",
                 "motion/react-mini",
             ]
                 .map((entry) => `import "${entry}"`)
@@ -230,19 +286,41 @@ async function warmCache() {
     await bundle.close()
 }
 
+/**
+ * A scenario with an `import()` in its graph gives more than one chunk.
+ * Its size is what the entry loads at the start: the entry chunk and every
+ * chunk it reaches through static imports. `allGz` counts the on-demand
+ * chunks too.
+ */
 async function bundleRollup(code, withModules = false) {
     const bundle = await rollup(rollupOptions(code))
-    const { output } = await bundle.generate({ format: "es" })
+    const { output } = await bundle.generate({ format: "es", dir: "out" })
     await bundle.close()
-    const chunk = output[0]
-    const buf = Buffer.from(chunk.code)
-    const [gz, br] = await Promise.all([gzip(buf), brotli(buf)])
-    const result = { min: buf.length, gz, br, code: chunk.code }
-    if (withModules) {
-        result.modules = Object.entries(chunk.modules).map(([id, m]) => [
-            id,
-            m.renderedLength,
-        ])
+    const chunks = Object.fromEntries(output.map((c) => [c.fileName, c]))
+    const first = new Set()
+    const walk = (fileName) => {
+        if (first.has(fileName)) return
+        first.add(fileName)
+        chunks[fileName].imports.filter((name) => chunks[name]).forEach(walk)
+    }
+    walk(output.find((chunk) => chunk.isEntry).fileName)
+
+    const result = { min: 0, gz: 0, br: 0, allGz: 0, code: "" }
+    if (withModules) result.modules = []
+    for (const chunk of output) {
+        const buf = Buffer.from(chunk.code)
+        const [gz, br] = await Promise.all([gzip(buf), brotli(buf)])
+        result.allGz += gz
+        if (!first.has(chunk.fileName)) continue
+        result.min += buf.length
+        result.gz += gz
+        result.br += br
+        result.code += chunk.code
+        if (withModules) {
+            for (const [id, m] of Object.entries(chunk.modules)) {
+                result.modules.push([id, m.renderedLength])
+            }
+        }
     }
     return result
 }
@@ -356,6 +434,11 @@ function printTable(rows) {
     }
 }
 
+/**
+ * Budget key for a scenario's on-demand chunks plus its first load.
+ */
+const allSuffix = " (all chunks)"
+
 const toBudget = (gz) => Math.ceil((gz * 1.01) / 50) * 50
 
 /**
@@ -364,12 +447,22 @@ const toBudget = (gz) => Math.ceil((gz * 1.01) / 50) * 50
 function check(results, codes, budgets) {
     const failures = []
 
-    for (const [name, { gz }] of Object.entries(results)) {
+    for (const [name, { gz, allGz }] of Object.entries(results)) {
         const budget = budgets[name]
+        const allBudget = budgets[name + allSuffix]
         if (budget === undefined) {
             failures.push(`${name} has no budget in size-budgets.json`)
         } else if (gz > budget) {
             failures.push(`${name} is ${gz} B gz (${budget} B allowed)`)
+        }
+        if (allGz !== gz && allBudget === undefined) {
+            failures.push(
+                `${name} has on-demand chunks but no "${name + allSuffix}" budget`
+            )
+        } else if (allGz > allBudget) {
+            failures.push(
+                `${name + allSuffix} is ${allGz} B gz (${allBudget} B allowed)`
+            )
         }
     }
 
@@ -452,6 +545,7 @@ async function main() {
             min: r.min,
             gz: r.gz,
             br: r.br,
+            allGz: r.allGz,
             esbuildMin: e.min,
             esbuildGz: e.gz,
         }
@@ -465,6 +559,7 @@ async function main() {
             "min kB",
             "gz kB",
             "br kB",
+            "all gz kB",
             "esb gz kB",
             "budget kB",
             ...(base ? ["Δgz B", "Δmin B"] : []),
@@ -477,6 +572,7 @@ async function main() {
             kb(r.min),
             kb(r.gz),
             kb(r.br),
+            r.allGz === r.gz ? "-" : kb(r.allGz),
             kb(r.esbuildGz),
             budgets[name] ? kb(budgets[name]) : "-",
             ...(base
@@ -496,12 +592,15 @@ async function main() {
     }
 
     if (flag("--update-budgets")) {
-        for (const [name, { gz }] of Object.entries(results)) {
+        for (const [name, { gz, allGz }] of Object.entries(results)) {
             budgets[name] = toBudget(gz)
+            if (allGz !== gz) budgets[name + allSuffix] = toBudget(allGz)
         }
         const ordered = {}
         for (const name of Object.keys(scenarios)) {
-            if (budgets[name] !== undefined) ordered[name] = budgets[name]
+            for (const key of [name, name + allSuffix]) {
+                if (budgets[key] !== undefined) ordered[key] = budgets[key]
+            }
         }
         fs.writeFileSync(budgetsPath, JSON.stringify(ordered, null, 4) + "\n")
         console.log(`\nWrote ${budgetsPath}`)

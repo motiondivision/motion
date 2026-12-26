@@ -16,8 +16,8 @@ import type { MotionProxy } from "../../render/components/create-proxy"
 import { HTMLMotionProps } from "../../render/html/types"
 import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
+import { useCombineMotionValues } from "../../value/use-combine-values"
 import { useMotionValue } from "../../value/use-motion-value"
-import { useTransform } from "../../value/use-transform"
 
 import { DefaultItemElement, Grab, ReorderElementTag } from "./types"
 import { autoScrollIfNeeded, resetAutoScrollState } from "./utils/auto-scroll"
@@ -113,8 +113,9 @@ export function ReorderItemComponent<
         y: useDefaultMotionValue(style.y),
     }
 
-    const zIndex = useTransform([point.x, point.y], ([latestX, latestY]) =>
-        latestX || latestY ? 1 : "unset"
+    // Keep useTransform's range and colour mixers out of lazy Reorder.
+    const zIndex = useCombineMotionValues([point.x, point.y], () =>
+        point.x.get() || point.y.get() ? 1 : "unset"
     )
 
     const {

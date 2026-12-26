@@ -1,5 +1,5 @@
 import type { Axis, BoundingBox, Point } from "motion-utils"
-import type { Transition } from "../../animation/types"
+import type { ValueAnimationTransition } from "../../animation/types"
 import { eachAxis } from "../../projection/utils/each-axis"
 import type { VisualElement } from "../../render/VisualElement"
 import type { MotionValue } from "../../value"
@@ -177,8 +177,7 @@ export interface DragHost {
     getAxisMotionValue(axis: "x" | "y"): MotionValue<number>
     startAxisValueAnimation(
         axis: "x" | "y",
-        transition: Transition,
-        target?: number
+        transition: ValueAnimationTransition<number>
     ): Promise<void>
 }
 
@@ -367,20 +366,21 @@ export function createBounds(
             })
             const target = bounds.constrain(point, transform)
 
+            /**
+             * Drag releases with inertia: with both limits at the target,
+             * it springs straight there.
+             */
             return Promise.all(
                 eachAxis((axis) =>
-                    drag.startAxisValueAnimation(
-                        axis,
-                        {
-                            type: "spring",
-                            stiffness: 200,
-                            damping: 40,
-                            restDelta: 1,
-                            restSpeed: 10,
-                            velocity: velocity(axis),
-                        },
-                        target[axis]
-                    )
+                    drag.startAxisValueAnimation(axis, {
+                        type: "inertia",
+                        min: target[axis],
+                        max: target[axis],
+                        power: 0,
+                        bounceStiffness: 200,
+                        bounceDamping: 40,
+                        velocity: velocity(axis),
+                    })
                 )
             )
         },

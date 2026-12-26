@@ -7,6 +7,7 @@ import {
     GroupAnimationWithThen,
     MotionValue,
     motionValue,
+    supportPlayback,
     supportTimelines,
     TimelineWithFallback,
 } from "motion-dom"
@@ -211,6 +212,7 @@ export class Timeline implements AnimationPlaybackControlsWithThen {
         private options: TimelineOptions = {},
         animations?: AnimationPlaybackControlsWithThen[]
     ) {
+        supportPlayback()
         this.isPaused = options.autoplay === false
         this.newFinished()
         items.forEach((item) => this.add(item))
@@ -708,6 +710,11 @@ export class Timeline implements AnimationPlaybackControlsWithThen {
         const isForward = to > from
         const crossed = (t: number) =>
             isForward ? t > from && t <= to : t < from && t >= to
+
+        // A frame can pass the playTo target and later markers together.
+        if (this.stopAt !== undefined && crossed(this.stopAt)) {
+            to = this.stopAt
+        }
 
         const markers = isForward ? this.markers : [...this.markers].reverse()
         for (const marker of markers) {

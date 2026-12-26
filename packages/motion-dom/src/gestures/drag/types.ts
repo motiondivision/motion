@@ -1,6 +1,6 @@
 import { Axis, BoundingBox, Point } from "motion-utils"
 import type { InertiaOptions } from "../../animation/types"
-import type { VisualElementDragControls } from "./VisualElementDragControls"
+import type { VisualElementDragControls } from "./component"
 import type { PanInfo } from "../pan/types"
 
 export type DragHandler = (

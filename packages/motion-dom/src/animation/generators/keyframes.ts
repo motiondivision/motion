@@ -7,6 +7,7 @@ import {
 } from "motion-utils"
 import { interpolate } from "../../utils/interpolate"
 import { mix } from "../../utils/mix"
+import type { MixerFactory } from "../../utils/mix/types"
 import { defaultOffset } from "../keyframes/offsets/default"
 import { convertOffsetToTimes } from "../keyframes/offsets/time"
 import {
@@ -23,13 +24,27 @@ export function defaultEasing(
     return values.map(() => easing || easeInOut).splice(0, values.length - 1)
 }
 
-export function keyframes<T extends AnyResolvedKeyframe>({
-    duration = 300,
-    keyframes: keyframeValues,
-    times,
-    ease = "easeInOut",
-    mixer: transitionMixer,
-}: ValueAnimationOptions<T>): KeyframeGenerator<T> {
+export function keyframes<T extends AnyResolvedKeyframe>(
+    options: ValueAnimationOptions<T>
+): KeyframeGenerator<T> {
+    return createKeyframes<T>(options, mix, interpolate)
+}
+
+/**
+ * Followers give us exactly two numbers. Supplying just a numeric mixer
+ * keeps the CSS mixers and multi-segment interpolation out of their bundle.
+ */
+export function createKeyframes<T extends AnyResolvedKeyframe>(
+    {
+        duration = 300,
+        keyframes: keyframeValues,
+        times,
+        ease = "easeInOut",
+        mixer: transitionMixer,
+    }: ValueAnimationOptions<T>,
+    createMixer: MixerFactory<T>,
+    interpolateValues?: typeof interpolate
+): KeyframeGenerator<T> {
     /**
      * A mixer only blends values that aren't numbers. Numbers blend as
      * usual, as they do in springs, and so do the progress animations
@@ -59,8 +74,8 @@ export function keyframes<T extends AnyResolvedKeyframe>({
      * Two keyframes, or keyframes that hold, move once, then hold, as each
      * value of a sequence does, ease and mix only the pair that moves.
      */
-    let span = -1
-    if (!customMixer) {
+    let span = interpolateValues ? -1 : 0
+    if (interpolateValues && !customMixer) {
         for (let i = 1; i < keyframeValues.length; i++) {
             if (keyframeValues[i] !== keyframeValues[i - 1]) {
                 if (span >= 0) {
@@ -81,7 +96,7 @@ export function keyframes<T extends AnyResolvedKeyframe>({
             ? times
             : defaultOffset(keyframeValues)
 
-    if (span >= 0) {
+    if (span >= 0 || !interpolateValues) {
         const from = offsets[span] * duration
         const to = offsets[span + 1] * duration
         const origin = keyframeValues[span]
@@ -89,7 +104,7 @@ export function keyframes<T extends AnyResolvedKeyframe>({
         const ease = Array.isArray(easingFunctions)
             ? easingFunctions[span]
             : easingFunctions
-        const mixer = (MotionGlobalConfig.mix || mix)(origin, target)
+        const mixer = (MotionGlobalConfig.mix || createMixer)(origin, target)
         const last = keyframeValues.length - 2
 
         return {
@@ -126,12 +141,16 @@ export function keyframes<T extends AnyResolvedKeyframe>({
      */
     const absoluteTimes = convertOffsetToTimes(offsets, duration)
 
-    const mapTimeToKeyframe = interpolate<T>(absoluteTimes, keyframeValues, {
-        ease: Array.isArray(easingFunctions)
-            ? easingFunctions
-            : defaultEasing(keyframeValues, easingFunctions),
-        mixer: customMixer,
-    })
+    const mapTimeToKeyframe = interpolateValues<T>(
+        absoluteTimes,
+        keyframeValues,
+        {
+            ease: Array.isArray(easingFunctions)
+                ? easingFunctions
+                : defaultEasing(keyframeValues, easingFunctions),
+            mixer: customMixer,
+        }
+    )
 
     return {
         calculatedDuration: duration,

@@ -670,4 +670,29 @@ describe("styleEffect as an animate() effect", () => {
 
         expect(styleEffect.get(element, "width")).toBe(replacement)
     })
+    it("writes none once an animation that ended at its defaults stops", async () => {
+        const element = document.createElement("div")
+        const x = motionValue(100)
+        styleEffect(element, { x })
+        await nextFrame()
+        expect(element.style.transform).toBe("translateX(100px)")
+
+        /**
+         * An animation, like a WAAPI one, that writes its final value
+         * and only then completes, with no write after it.
+         */
+        let complete: VoidFunction = () => {}
+        x.start((onComplete) => {
+            complete = onComplete
+            return { stop: () => {} } as any
+        })
+        x.set(0)
+        await nextFrame()
+        expect(element.style.transform).not.toBe("none")
+
+        complete()
+        await nextFrame()
+        await nextFrame()
+        expect(element.style.transform).toBe("none")
+    })
 })
