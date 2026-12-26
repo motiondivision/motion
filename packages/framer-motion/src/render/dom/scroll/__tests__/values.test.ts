@@ -1,4 +1,4 @@
-import { frame, motionValue } from "motion-dom"
+import { frame, motionValue, stagger } from "motion-dom"
 import { animate } from "../../../../animation/animate"
 import { drive } from "../../../../animation/drive"
 import { scroll } from "../"
@@ -222,5 +222,45 @@ describe("drive", () => {
         await scrollTo(500)
         await nextFrame()
         expect(parseFloat(element.style.opacity)).toBeCloseTo(0.5)
+    })
+
+    test("A stagger follows the group's clock", async () => {
+        const boxes = [0, 1, 2].map(() => document.createElement("div"))
+        const progress = motionValue(0.5)
+
+        drive(
+            animate(
+                boxes,
+                { opacity: [0, 1] },
+                { duration: 1, delay: stagger(1), ease: "linear" }
+            ),
+            progress
+        )
+
+        await nextFrame()
+        expect(boxes.map((box) => parseFloat(box.style.opacity))).toEqual([
+            1, 0.5, 0,
+        ])
+    })
+
+    test("A stagger follows the group's clock with scroll progress", async () => {
+        const { container, scrollTo } = createContainer(0)
+        const boxes = [0, 1, 2].map(() => document.createElement("div"))
+        const { scrollYProgress } = scroll({ container })
+
+        drive(
+            animate(
+                boxes,
+                { opacity: [0, 1] },
+                { duration: 1, delay: stagger(1), ease: "linear" }
+            ),
+            scrollYProgress
+        )
+
+        await scrollTo(500)
+        await nextFrame()
+        expect(boxes.map((box) => parseFloat(box.style.opacity))).toEqual([
+            1, 0.5, 0,
+        ])
     })
 })

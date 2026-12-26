@@ -316,13 +316,16 @@ test.describe("scroll() with an animation of several values", () => {
         }
     })
 
-    test("values with different durations each span the scroll", async ({
+    test("values with different durations keep their timing", async ({
         page,
     }) => {
         for (const progress of [0.25, 0.5, 1]) {
             await scrollTo(page, progress)
             const { width, height } = await read(page, "durations")
-            expect(width).toBeCloseTo(100 + 100 * progress, 0)
+            /**
+             * The 1s width finishes halfway through the 2s animation.
+             */
+            expect(width).toBeCloseTo(100 + 100 * Math.min(1, progress * 2), 0)
             expect(height).toBeCloseTo(100 + 100 * progress, 0)
         }
     })

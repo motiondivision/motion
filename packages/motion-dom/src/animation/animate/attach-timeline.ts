@@ -1,3 +1,4 @@
+import { secondsToMilliseconds } from "motion-utils"
 import { supportsScrollTimeline } from "../../utils/supports/scroll-timeline"
 import { flushKeyframeResolvers } from "../keyframes/KeyframesResolver"
 import {
@@ -52,6 +53,17 @@ function attachTimeline(
                   track.isReady && initTrack(track))
         }
         if (native && isNative) {
+            /**
+             * The timeline spans the whole animation, so each value is held
+             * at its end for the rest of it, and a stagger keeps its timing.
+             */
+            const effect = native.effect!
+            const timing = effect.getComputedTiming()
+            const endDelay =
+                secondsToMilliseconds(animation.iterationDuration) -
+                Number(timing.endTime) +
+                (timing.endDelay || 0)
+            endDelay > 0 && effect.updateTiming({ endDelay })
             watch(native)
             track.isScrolling = true
             native.timeline = timeline.timeline as any
