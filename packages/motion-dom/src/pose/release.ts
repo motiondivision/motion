@@ -42,13 +42,18 @@ export function releaseValue(
     velocity: number,
     { momentum = true, power = 0.35, transition }: ReleaseOptions = {}
 ) {
-    if (!momentum || !isFinite(velocity)) velocity = 0
+    /**
+     * With reduced motion, a release lands on the nearest resting point
+     * at once, without a throw.
+     */
+    const reduced = prefersReducedMotion()
+    if (!momentum || reduced || !isFinite(velocity)) velocity = 0
     const target = value.get() + velocity * power
 
     return animateSingleValue(
         value,
         target,
-        prefersReducedMotion()
+        reduced
             ? { duration: 0 }
             : {
                   type: "spring",

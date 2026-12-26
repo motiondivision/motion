@@ -60,6 +60,14 @@ export interface PoseTransition {
     owned?: MotionValue[]
 }
 
+/**
+ * The centre and size of an item's CSS slot, in the parent's pixels.
+ */
+export interface Slot extends Point2 {
+    width: number
+    height: number
+}
+
 export interface PoseEvents {
     set: (
         next?: Arrangement,
@@ -121,7 +129,7 @@ export interface PoseLayout {
      * the parent's pixels. Measured when an arrangement is set and the
      * parent resizes.
      */
-    slot(index: number): Point2
+    slot(index: number): Slot
     camera(): Camera | undefined
 
     on<K extends keyof PoseEvents>(name: K, callback: PoseEvents[K]): VoidFunction
@@ -172,7 +180,7 @@ export function pose(
 
     let arrangement: Arrangement | undefined
     let values: MotionValue<number>[] = []
-    let slots: Point2[] = []
+    let slots: Slot[] = []
     let camera: Camera | undefined
     let measured = false
     let resize: ResizeObserver | undefined
@@ -198,6 +206,8 @@ export function pose(
         slots = items.map((el) => ({
             x: el.offsetLeft + el.offsetWidth / 2,
             y: el.offsetTop + el.offsetHeight / 2,
+            width: el.offsetWidth,
+            height: el.offsetHeight,
         }))
         camera = undefined
         if (typeof getComputedStyle === "undefined" || !parent) return
@@ -300,7 +310,7 @@ export function pose(
         shown,
         slot: (i) => {
             if (!measured) measure()
-            return slots[i] || { x: 0, y: 0 }
+            return slots[i] || { x: 0, y: 0, width: 0, height: 0 }
         },
         camera: () => {
             if (!measured) measure()
@@ -349,8 +359,8 @@ export function pose(
 
     if (typeof ResizeObserver !== "undefined" && parent) {
         resize = new ResizeObserver(() => {
-            if (!arrangement) return
             measure()
+            if (!arrangement) return
             frame.render(render)
             geometry.notify()
         })
@@ -364,6 +374,7 @@ export function pose(
 
     addToScope(layout.stop)
     if (initial) layout.set(initial)
+    else if (parent) measure()
 
     return layout
 }

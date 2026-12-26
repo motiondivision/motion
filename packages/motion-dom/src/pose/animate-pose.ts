@@ -58,22 +58,36 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
  */
 export function animatePose(
     layout: PoseLayout,
-    arrangement: Arrangement,
+    arrangement: Arrangement | null,
     { travel = "visible", ...transition }: PoseAnimationOptions = {}
 ) {
     const { elements } = layout
     const before = layout.read()
+
+    /**
+     * Where items were shown, and their slots then. Placed by CSS, an
+     * item is shown at its slot.
+     */
+    const slots = elements.map((_, i) => layout.slot(i))
+    const fromCSS = !layout.arrangement
     const from = elements.map((_, i) =>
-        layout.arrangement ? layout.shown(i, before) : null
+        fromCSS ? ({} as Pose) : layout.shown(i, before)
     )
     const seenBefore =
         travel === "visible" &&
+        !fromCSS &&
         elements.map((_, i) => !!from[i] && isVisible(layout, i, before))
 
-    layout.set(arrangement)
+    /**
+     * To CSS: hold each item where it was while it travels to its slot,
+     * with an arrangement that places nothing, then hand back to CSS.
+     */
+    const toCSS = !arrangement
+    layout.set(arrangement || { at: () => ({}) })
 
     const progress = motionValue(0)
-    if (prefersReducedMotion() || !from.some(Boolean)) {
+    if (prefersReducedMotion()) {
+        toCSS && layout.remove()
         return animateSingleValue(progress, 1, { duration: 0 })
     }
 
@@ -88,7 +102,19 @@ export function animatePose(
      */
     const offsets = from.map((a, i) =>
         channels.map((key) => {
-            const d = read(a, key) - read(to[i], key)
+            let d = read(a, key) - read(to[i], key)
+            /**
+             * A slot that moved (CSS changed with the arrangement) moves
+             * the item by as much the other way.
+             */
+            const slot = layout.slot(i)
+            if (key === "x" || key === "y") d += slots[i][key] - slot[key]
+            /**
+             * A slot that changed size starts at its old width.
+             */
+            if (key === "scale" && slot.width && slots[i].width) {
+                d += read(a, key) * (slots[i].width / slot.width - 1)
+            }
             return key.startsWith("rotate") ? turn(d) : d
         })
     )
@@ -130,10 +156,10 @@ export function animatePose(
         stop: () => controls.stop(),
     }
 
-    const finish = () => {
+    const finish = (complete: boolean) => {
         if (layout.transition === transitionState) {
             layout.transition = undefined
-            ;(layout as any).render()
+            complete && toCSS ? layout.remove() : (layout as any).render()
         }
     }
 
@@ -143,11 +169,11 @@ export function animatePose(
         ease: [0.25, 0.1, 0.25, 1],
         ...transition,
         onComplete: () => {
-            finish()
+            finish(true)
             transition.onComplete?.()
         },
         onStop: () => {
-            finish()
+            finish(false)
             transition.onStop?.()
         },
     } as ValueAnimationTransition)
