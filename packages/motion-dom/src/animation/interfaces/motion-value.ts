@@ -10,12 +10,20 @@ import { MultiValueRef, startValueAnimation } from "../animate/multi-value"
  * drag's release, keeps its own physics and lands on one.
  */
 function aimFor(
+    value: MotionValue<any>,
     destination: (v: number) => number,
     target: any,
     transition: any
 ): [any, any] {
     const { type, modifyTarget } = transition
     if (type === "inertia" || type === "decay") {
+        /**
+         * Inertia from rest, where the value already is, doesn't run,
+         * so modifyTarget wouldn't aim it. Aim for where it rests.
+         */
+        if (!(transition.velocity ?? value.getVelocity())) {
+            destination(value.get())
+        }
         return [
             target,
             {
@@ -52,7 +60,7 @@ export const animateMotionValue =
     (onComplete) => {
         const { destination } = value
         if (destination) {
-            ;[target, transition] = aimFor(destination, target, transition)
+            ;[target, transition] = aimFor(value, destination, target, transition)
         }
 
         const ref: MultiValueRef = {}

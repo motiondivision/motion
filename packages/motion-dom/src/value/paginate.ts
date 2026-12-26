@@ -148,7 +148,8 @@ export function paginate(
     }
     const last = count! - 1
     const rest = value.destination || Math.round
-    const resolve = (v: number) => clamp(0, last, rest(clamp(0, last, v)))
+    const resolve = (v: number) =>
+        clamp(0, last, rest(clamp(0, last, v))) || 0
 
     const targetEvents = new SubscriptionManager<(index: number) => void>()
     const heldEvents = new SubscriptionManager<(held: boolean) => void>()

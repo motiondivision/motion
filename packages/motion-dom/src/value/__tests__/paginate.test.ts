@@ -4,6 +4,7 @@ import { constrain } from "../../gestures/constrain"
 import { drag } from "../../gestures/drag"
 import { wheel } from "../../gestures/wheel"
 import { motionValue } from ".."
+import { scopeMotion } from "../../scope"
 import { paginate } from "../paginate"
 import { resolveSnap, snap } from "../snap-value"
 
@@ -442,6 +443,77 @@ describe("paginate() with gestures", () => {
 
         pointer("pointerup", element, 60)
         expect(pages.held).toBe(false)
+    })
+
+    test("a release with nothing to animate still targets where it rests", async () => {
+        const element = viewport()
+        const pages = paginate(2, { count: 5 })
+        stops.push(drag(element, { axis: "x", x: pages, distance: -width }))
+
+        // 600px towards the start is exactly page 0, released at rest
+        await dragFrom(element, 600, 6)
+        await sleep(100)
+        expect(pages.get()).toBeCloseTo(0, 5)
+        expect(pages.target).toBe(0)
+        expect(pages.next()).toBe(1)
+    })
+
+    test("a wheel gesture's timer doesn't interrupt a later drag", async () => {
+        const element = viewport()
+        const pages = paginate(7, { count: 11 })
+        stops.push(
+            drag(element, {
+                axis: "x",
+                x: pages,
+                distance: -width,
+                transition: { timeConstant: 3000 },
+            })
+        )
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 150 }))
+
+        scroll(element, 30)
+
+        // A quick fling towards the start, released before the timer
+        pointer("pointerdown", element, 0)
+        for (let i = 1; i <= 3; i++) {
+            pointer("pointermove", document.body, i * 200)
+            await nextFrame()
+        }
+        pointer("pointerup", element, 600)
+        await nextFrame()
+        const throwing = pages.animation
+        const target = pages.target
+        expect(throwing).toBeTruthy()
+
+        await sleep(200)
+        expect(pages.animation).toBe(throwing)
+        expect(pages.target).toBe(target)
+    })
+
+    test("stopping a scope removes wheel", () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        const scope = scopeMotion(() => {
+            wheel(element, { x: pages, distance: -width })
+        })
+        scope.stop()
+
+        const e = scroll(element, 30)
+        expect(e.defaultPrevented).toBe(false)
+        expect(pages.get()).toBe(0)
+    })
+
+    test("wheel leaves Ctrl+wheel to browser zoom", () => {
+        const element = viewport()
+        const pages = paginate(0, { count: 11 })
+        stops.push(wheel(element, { y: pages, distance: -width }))
+
+        const e = new Event("wheel", { cancelable: true }) as any
+        Object.assign(e, { deltaX: 0, deltaY: 120, deltaMode: 0, ctrlKey: true })
+        element.dispatchEvent(e)
+        expect(e.defaultPrevented).toBe(false)
+        expect(pages.get()).toBe(0)
+        expect(pages.target).toBe(0)
     })
 
     test("wheel leaves scrolling across its axis to the page", () => {

@@ -1,5 +1,6 @@
 import { animateSingleValue } from "../animation/animate/single-value"
 import type { ValueAnimationTransition } from "../animation/types"
+import { addToScope } from "../scope/active"
 import type { MotionValue } from "../value"
 import { holdValue } from "../value/hold"
 import type { Pages } from "../value/paginate"
@@ -126,7 +127,12 @@ export function wheel(
      * or another gesture took it over.
      */
     const release = (settle: boolean) => {
-        if (!holdValue(value, owner, false) && value.holder) return
+        /**
+         * Another gesture, like a drag, took it over, and may have
+         * released it since.
+         */
+        if (!isHeld()) return
+        holdValue(value, owner, false)
         if (!settle) return
 
         animateSingleValue(value, value.get(), {
@@ -203,9 +209,10 @@ export function wheel(
         if (axis === "y" && event.shiftKey) return
 
         /**
-         * Leave scrolling across the value's axis to the page.
+         * Leave Ctrl+wheel, and a trackpad's pinch, to browser zoom, and
+         * scrolling across the value's axis to the page.
          */
-        if (Math.abs(primary) < Math.abs(across)) return
+        if (event.ctrlKey || Math.abs(primary) < Math.abs(across)) return
         event.preventDefault()
 
         /**
@@ -270,11 +277,11 @@ export function wheel(
         })
     )
 
-    return () => {
+    return addToScope(() => {
         clearTimeout(timer)
-        isHeld() && release(false)
+        release(false)
         elements.forEach((element) =>
             element.removeEventListener("wheel", onWheel as EventListener)
         )
-    }
+    })
 }
