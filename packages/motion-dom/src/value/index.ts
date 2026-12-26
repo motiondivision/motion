@@ -27,6 +27,10 @@ export type StartAnimation = (
     complete: () => void
 ) => AnimationPlaybackControlsWithThen | undefined
 
+type StartValueAnimation = (
+    complete: () => void
+) => MotionValueAnimation | undefined
+
 export interface MotionValueEventCallbacks<V> {
     animationStart: () => void
     animationComplete: () => void
@@ -520,10 +524,14 @@ export class MotionValue<V = any> {
             MAX_VELOCITY_DELTA
         )
 
+        const { current, prevFrameValue } = this
+
         // Casts because of parseFloat's poor typing
         return velocityPerSecond(
-            parseFloat(this.current as any) -
-                parseFloat(this.prevFrameValue as any),
+            typeof current === "number" && typeof prevFrameValue === "number"
+                ? current - prevFrameValue
+                : parseFloat(current as any) -
+                      parseFloat(prevFrameValue as any),
             delta
         )
     }
@@ -540,7 +548,7 @@ export class MotionValue<V = any> {
      *
      * @param animation - A function that starts the provided animation
      */
-    start(startAnimation: StartAnimation) {
+    start(startAnimation: StartValueAnimation) {
         return new Promise<void>((resolve) => this.run(startAnimation, resolve))
     }
 
@@ -548,7 +556,7 @@ export class MotionValue<V = any> {
      * As start(), without making a promise, for animations started
      * internally, which complete through their own controls.
      */
-    run(startAnimation: StartAnimation, onComplete?: VoidFunction) {
+    run(startAnimation: StartValueAnimation, onComplete?: VoidFunction) {
         this.stop()
         this.hasAnimated = true
 

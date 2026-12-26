@@ -47,6 +47,16 @@ export type LayoutEvents =
     | "animationComplete"
 
 export interface IProjectionNode<I = unknown> {
+    /**
+     * Set on drag's measure-only nodes (domDrag and vanilla `drag()`),
+     * which measure layout but don't project or join the tree.
+     */
+    isMeasureOnly?: boolean
+    /**
+     * Measure-only nodes: hand active listeners to the full node that
+     * replaces this one.
+     */
+    upgrade?: (node: [IProjectionNode, VoidFunction?]) => void
     id: number
     animationId: number
     animationCommitId: number
@@ -90,6 +100,7 @@ export interface IProjectionNode<I = unknown> {
     blockUpdate(): void
     unblockUpdate(): void
     isUpdating: boolean
+    pageBoxes?: Map<IProjectionNode, Box>
     needsReset: boolean
     written: ResolvedValues
     prepareFlush(node: any): void
@@ -138,8 +149,8 @@ export interface IProjectionNode<I = unknown> {
 
     isProjecting(): boolean
     /**
-     * Whether this node is within this frame's layer budget, so moves as
-     * a compositor layer.
+     * Whether this node moves as a compositor layer, decided when it
+     * starts to move in a layout animation. Undefined when it isn't moving.
      */
     hasLayer?: boolean
     animationValues?: ResolvedValues

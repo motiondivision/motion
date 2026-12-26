@@ -28,9 +28,18 @@ function attachTimeline(
      * and the rest, follow it on the shared clock. An easing that was
      * only a default is made linear, as a JSAnimation's is.
      */
+    let needsFollow = false
+
     for (const track of animation.tracks) {
-        const { native, options } = track
+        const { options } = track
         if (track.isStopped) continue
+
+        /**
+         * A `transform` held on the main thread while too many elements
+         * repaint joins a native timeline on the compositor.
+         */
+        isNative && track.schedule()
+        const { native } = track
         if (track.plan.base.allowFlatten) {
             native
                 ? native.effect?.updateTiming({ easing: "linear" })
@@ -44,30 +53,28 @@ function attachTimeline(
         }
         if (native && isNative) {
             watch(native)
-            native.timeline = timeline.timeline as any
             track.isScrolling = true
+            native.timeline = timeline.timeline as any
             timeline.onAttach?.(native)
         }
 
         /**
          * Transforms follow a native timeline on the compositor too.
          */
-        if (track.isTransform) {
+        if (track.composition) {
             isNative && track.canAccelerate
                 ? (track.scrollTimeline = timeline)
                 : track.observe()
             track.group?.schedule(true)
         }
+
+        if (!track.isScrolling && !track.scrollTimeline) needsFollow = true
     }
+
     /**
      * Only values off the native timeline follow it from JS.
      */
-    for (const track of animation.tracks) {
-        track.isStopped ||
-            track.isScrolling ||
-            track.scrollTimeline ||
-            animation.follow(timeline)
-    }
+    needsFollow && animation.follow(timeline)
     return () => animation.unfollow?.()
 }
 

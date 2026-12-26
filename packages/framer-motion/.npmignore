@@ -9,3 +9,5 @@
 !client/package.json
 !animate-view/package.json
 !remix/package.json
+!async/package.json
+!async-client/package.json

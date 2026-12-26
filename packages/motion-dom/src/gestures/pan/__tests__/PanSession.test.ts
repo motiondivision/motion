@@ -233,3 +233,122 @@ describe("PanSession immediate", () => {
         )
     })
 })
+
+/**
+ * #4156: Touch and mouse can each be primary at once. A release by
+ * another pointer mustn't end the session, or move its point.
+ */
+describe("PanSession with a second pointer", () => {
+    const send = (
+        type: string,
+        pointerType: string,
+        pointerId: number,
+        pageX: number
+    ) => {
+        const event = new Event(type, {
+            bubbles: true,
+            cancelable: true,
+        }) as PointerEvent
+        Object.assign(event, {
+            isPrimary: true,
+            button: 0,
+            pointerType,
+            pointerId,
+            pageX,
+            pageY: 100,
+        })
+        window.dispatchEvent(event)
+        return event
+    }
+
+    test("only prevents selection for mouse drags inside a scroller", () => {
+        const scroller = document.createElement("div")
+        scroller.style.overflowY = "auto"
+        const element = scroller.appendChild(document.createElement("div"))
+        const down = send("pointerdown", "mouse", 1, 100)
+        const drag = new PanSession(down, {}, { element, immediate: true })
+        expect(down.defaultPrevented).toBe(false)
+        expect(send("pointermove", "mouse", 2, 105).defaultPrevented).toBe(
+            false
+        )
+        expect(send("pointermove", "mouse", 1, 105).defaultPrevented).toBe(true)
+        drag.end()
+
+        const touch = new PanSession(
+            send("pointerdown", "touch", 2, 100),
+            {},
+            { element }
+        )
+        expect(send("pointermove", "touch", 2, 105).defaultPrevented).toBe(
+            false
+        )
+        touch.end()
+
+        const outside = new PanSession(down, {}, { element: scroller })
+        expect(send("pointermove", "mouse", 1, 105).defaultPrevented).toBe(
+            false
+        )
+        outside.end()
+
+        const pan = new PanSession(down, {})
+        expect(send("pointermove", "mouse", 1, 105).defaultPrevented).toBe(
+            false
+        )
+        pan.end()
+    })
+
+    test("only ends on the release of the pointer that started it", async () => {
+        const down = new Event("pointerdown") as PointerEvent
+        Object.assign(down, {
+            isPrimary: true,
+            button: 0,
+            pointerType: "touch",
+            pointerId: 2,
+            pageX: 100,
+            pageY: 100,
+        })
+
+        const ends: Array<[number, number]> = []
+        const moves: number[] = []
+        const session = new PanSession(down, {
+            onMove: (_, { offset }) => moves.push(offset.x),
+            onEnd: (event, { offset }) =>
+                ends.push([(event as PointerEvent).pointerId, offset.x]),
+        })
+
+        send("pointermove", "touch", 2, 135)
+        await nextFrame()
+
+        send("pointerdown", "mouse", 1, 320)
+        send("pointermove", "mouse", 1, 330)
+        send("pointerup", "mouse", 1, 320)
+        await nextFrame()
+
+        expect(ends).toEqual([])
+        expect(moves[moves.length - 1]).toBe(35)
+
+        send("pointerup", "touch", 2, 135)
+        expect(ends).toEqual([[2, 35]])
+
+        session.end()
+    })
+
+    test("ends on any release when the starting event has no pointerId", () => {
+        const down = new Event("pointerdown") as PointerEvent
+        Object.assign(down, {
+            isPrimary: true,
+            button: 0,
+            pageX: 100,
+            pageY: 100,
+        })
+
+        const onSessionEnd = jest.fn()
+        const session = new PanSession(down, { onSessionEnd })
+
+        send("pointermove", "mouse", 1, 120)
+        send("pointerup", "mouse", 1, 120)
+
+        expect(onSessionEnd).toHaveBeenCalledTimes(1)
+        session.end()
+    })
+})

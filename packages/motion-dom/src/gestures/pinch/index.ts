@@ -17,7 +17,7 @@ import {
 import type { MotionValue } from "../../value"
 import { setDragLock } from "../drag/state/set-active"
 import { applyConstraints, defaultElastic } from "../drag/utils/constraints"
-import { elementDragControls } from "../drag/VisualElementDragControls"
+import { elementDragControls } from "../drag/state/controls"
 
 /**
  * @public

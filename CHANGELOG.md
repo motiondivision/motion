@@ -4,6 +4,69 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## [15.0.3] 2026-12-11
+
+### Changed
+
+-   `animate`: WAAPI animations are grouped where possible.
+
+### Fixed
+
+-   `animate`: Unitless SVG values in Firefox now animate as `px`.
+-   `animate`: Stop playTo callbacks at the target when a timeline frame overshoots.
+-   `AnimatePresence`: Finish exits when the last pending consumer unmounts.
+-   `drag`: Ensure drags end from initiating pointer.
+-   `frame`: Protect animation loop from thrown errors.
+-   `layout`: Preserve layout coordinates when a fixed body locks scrolling.
+-   `layout`: Fix layer count throwing during a shared layout exit.
+-   `LazyMotion`: Fix strict mode violation warnings.
+-   `motionValue`: Ensure motion values are correct when `LazyMotion` features load async.
+-   `Resize`: Prevent WebKit selection scrolling from expanding `Reorder` lists.
+
+## [15.0.2] 2026-12-08
+
+### Changed
+
+-   `animate`: Adjusting adaptive acceleration rules.
+
+## [15.0.1] 2026-12-04
+
+### Fixed
+
+-   `Reorder`: Initial drag event being swallowed before `drag` loads.
+
+## [15.0.0] 2026-11-18
+
+### Changed
+
+-   `motion`: SVG values like `cx`, `r`, and `strokeWidth` etc are written as styles instead of attributes, wherever possible. Up to 20% faster.
+-   `motion`: Default `pathSpacing` calculation now matches `svgEffect` behaviour for creating infinitely looping line animations.
+
+### Added
+
+-   `animateLayout`: First 100 projecting nodes receive `will-change`.
+-   `animateLayout`: Start-up and runtime performance improvements.
+-   `AnimatePresence`: Automatically applies `inert` attribute to exiting elements.
+-   `motion`: Adaptive acceleration dynamically adjusts how values are animated and rendered for optimal framerates.
+-   `motion`: Renders `opacity: 0` on mount as `0.001`.
+-   `motion`: On-demand async loading of `layout` and `drag` for ~30% smaller initial bundlesize.
+
+### Fixed
+
+-   `animate`: Paused independent transform animations correctly moved to main thread when transform animations are de-opted.
+-   `animate`: Run independent transforms on main thread when `onUpdate` is defined.
+-   `animate`: Improved timeline editing performance.
+-   `animate`: Skip renders during delay phase.
+-   `animateLayout`: 25% speed improvement for animations with `boxShadow` correction. At least 7% speed improvement for children of transformed elements.
+-   `inView`: Pooling `IntersectionObserver`, in line with `whileInView`.
+-   `m`: `drag` now 11kb cheaper when imported without layout animations via `domDrag` import.
+-   `mixComplex`: Ensure numbers in exponent notation are parsed correctly.
+-   Further improvements to tree-shakability.
+-   `motion`: 10% faster variant switching.
+-   `motion`: 90% faster re-rendering components with unchanged props.
+-   `Reorder`: Drag missing a `pointermove` made during a handoff.
+-   `scroll`: Container scroll polling stops when subscribers cleared.
+
 ## [14.14.0] 2026-11-13
 
 ### Added

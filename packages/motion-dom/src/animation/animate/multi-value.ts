@@ -22,12 +22,13 @@ import { supportsBrowserAnimation } from "../waapi/supports/waapi"
 import { supportsLinearEasing } from "../../utils/supports/linear-easing"
 import { isGenerator } from "../generators/utils/is-generator"
 import { replaceTransitionType } from "../utils/replace-transition-type"
-import { replaceStringEasing } from "../waapi/utils/unsupported-easing"
 import { mapEasingToNativeEasing } from "../waapi/easing/map-easing"
 import { keyframes as keyframesType } from "../generators/keyframes"
 import { spring } from "../generators/spring"
 import { createGeneratorEasing } from "../generators/utils/create-generator-easing"
-import { canGroupValue } from "../waapi/transforms/TransformAnimation"
+import type { getTransformComposition } from "../waapi/transforms/TransformAnimation"
+import { isInspected } from "../utils/notify-inspector"
+import { supportPlayback } from "../playback"
 
 /**
  * What every value of one key in a call animates with, worked out once
@@ -92,14 +93,12 @@ function isSameTransition(a: any, b: any) {
 /**
  * Sequences make new easing arrays for each value.
  */
-function isSame(a: any, b: any) {
-    if (a === b) return true
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
-        return false
-    }
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
-    return true
-}
+const isSame = (a: any, b: any) =>
+    a === b ||
+    (Array.isArray(a) &&
+        Array.isArray(b) &&
+        a.length === b.length &&
+        a.every((v, i) => v === b[i]))
 
 function makePlan(
     name: string,
@@ -126,19 +125,15 @@ function makePlan(
     base.duration &&= secondsToMilliseconds(base.duration)
     base.repeatDelay &&= secondsToMilliseconds(base.repeatDelay)
 
-    let isInstant = false
-    if (base.type === false || (base.duration === 0 && !base.repeatDelay)) {
-        makeAnimationInstant(base)
-        isInstant = true
-    }
-
-    const isSkipped = !!(
+    const isInstant =
+        base.type === false || (base.duration === 0 && !base.repeatDelay)
+    const isSkipped = Boolean(
         MotionGlobalConfig.instantAnimations ||
-        MotionGlobalConfig.skipAnimations ||
-        element?.shouldSkipAnimations ||
-        transition.skipAnimations
+            MotionGlobalConfig.skipAnimations ||
+            element?.shouldSkipAnimations ||
+            transition.skipAnimations
     )
-    isSkipped && makeAnimationInstant(base)
+    ;(isInstant || isSkipped) && makeAnimationInstant(base)
 
     base.allowFlatten = !transition.type && !transition.ease
     fillAnimationDefaults(base)
@@ -159,10 +154,9 @@ function makePlan(
 function planEase(plan: ValuePlan) {
     if (!("ease" in plan)) {
         const { ease } = plan.base
-        plan.ease =
-            typeof ease === "function" || isEasingArray(ease)
-                ? ease
-                : easingDefinitionToFunction(ease as any)
+        plan.ease = isEasingArray(ease)
+            ? ease
+            : easingDefinitionToFunction(ease as any)
     }
     return plan.ease
 }
@@ -212,9 +206,12 @@ function waapiTiming(options: any, ease: any) {
         return false
     }
 
-    const transition = { ease }
-    replaceStringEasing(transition)
-    const easing = mapEasingToNativeEasing(transition.ease as any, duration)
+    const easing = mapEasingToNativeEasing(
+        ease === "anticipate" || ease === "backInOut" || ease === "circInOut"
+            ? easingDefinitionToFunction(ease)
+            : ease,
+        duration
+    )
     const isArray = Array.isArray(easing)
 
     return [
@@ -257,29 +254,19 @@ function resolveNow(target: any[], value: MotionValue) {
  * ones, which the browser parses slowly.
  */
 function shareSpring(options: any, springs: Record<string, object>) {
-    const {
-        keyframes,
-        stiffness,
-        damping,
-        mass,
-        duration,
-        bounce,
-        visualDuration,
-        restDelta,
-        restSpeed,
-    } = options
+    const { keyframes } = options
     const distance =
         Math.abs(parseFloat(keyframes[1]) - parseFloat(keyframes[0])) || 100
     const curve =
         [
-            stiffness,
-            damping,
-            mass,
-            duration,
-            bounce,
-            visualDuration,
-            restDelta,
-            restSpeed,
+            options.stiffness,
+            options.damping,
+            options.mass,
+            options.duration,
+            options.bounce,
+            options.visualDuration,
+            options.restDelta,
+            options.restSpeed,
         ] + ""
     const id = curve + distance
 
@@ -331,10 +318,10 @@ function resolve(
 
         if (
             canAnimateValue &&
-            !track.isTransform &&
+            !track.composition &&
             supportsBrowserAnimation(options as any)
         ) {
-            replaceTransitionType(options)
+            replaceTransitionType(options, keyframesType)
             const { plan } = track
             const timing =
                 options.type === keyframesType
@@ -375,16 +362,17 @@ function resolve(
 }
 
 /**
- * Start a value's animation on the call's shared animation, or on an animation of its
- * own when it can't share it.
+ * Add a value to the caller's shared clock. Without one, give the
+ * value a clock of its own and start it here.
  */
 export const startValueAnimation =
     <V extends AnyResolvedKeyframe>(
-        ref: MultiValueRef,
+        shared: MultiValueRef | undefined,
         name: string,
         value: MotionValue<V>,
         target: any,
-        transition: any,
+        transition: any = {},
+        getComposition?: typeof getTransformComposition,
         element?: AnimationElement,
         composes?: boolean,
         /**
@@ -395,6 +383,7 @@ export const startValueAnimation =
         isHandoff?: boolean
     ): StartAnimation =>
     (onComplete) => {
+        const ref = shared || {}
         const valueTransition = getValueTransition(transition, name) || {}
         const keyframes = Array.isArray(target) ? target : [null, target]
         const plan = getPlan(ref, name, valueTransition, keyframes, element)
@@ -448,23 +437,32 @@ export const startValueAnimation =
          * Transforms and other compositor values on an HTML element join
          * its group, which plays them in one WAAPI animation.
          */
-        const isTransform = canGroupValue(
-            { name, motionValue: value } as any,
-            composes
-        )
+        const composition = getComposition?.(name, value, composes)
+
+        /**
+         * An inspector controls the animations it is told of, including
+         * those of components, which hand out no controls otherwise. It
+         * runs on development builds, so that production builds of
+         * components stay without the code.
+         */
+        process.env.NODE_ENV !== "production" &&
+            isInspected() &&
+            supportPlayback()
+
         const parent = (ref.animation ||= new MultiValueAnimation(base.driver))
-        if (base.autoplay === false) parent.options.autoplay = false
-        parent.options.startTime ??= base.startTime
+        const parentOptions = parent.options
+        if (base.autoplay === false) parentOptions.autoplay = false
+        parentOptions.startTime ??= base.startTime
 
         /**
          * Then, or if it must start now, its origin is its value's.
          */
-        if (isHandoff || base.isSync) element = undefined
+        const resolveElement = isHandoff || base.isSync ? undefined : element
 
         const options: ValueAnimationOptions<any> = {
             ...base,
-            element,
-            ease: isTransform ? base.ease : (planEase(plan) as any),
+            element: resolveElement,
+            ease: composition ? base.ease : (planEase(plan) as any),
             keyframes,
             times: valueTransition.times,
             delay,
@@ -478,15 +476,16 @@ export const startValueAnimation =
          */
         const { type } = options as any
         const springs =
-            isTransform &&
+            composition &&
             (type === "spring" || type === spring) &&
             !velocity &&
             (ref.springs ||= {})
 
         const track = parent.add(options, value, plan, onComplete)
-        track.isTransform = isTransform
+        track.composition = composition
 
-        resolve(track, parent, value, element, springs)
+        resolve(track, parent, value, resolveElement, springs)
+        shared || parent.start()
 
         return track
     }

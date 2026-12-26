@@ -6,6 +6,7 @@ import { setTarget } from "../../render/utils/setters"
 import { addValueToWillChange } from "../../value/will-change/add-will-change"
 import { getOptimisedAppearId } from "../optimized-appear/get-appear-id"
 import { MultiValueRef, startValueAnimation } from "../animate/multi-value"
+import { getTransformComposition } from "../waapi/transforms/TransformAnimation"
 import type { MotionPath } from "../types"
 import type { VisualElementAnimationOptions } from "./types"
 import type { AnimationPlaybackControlsWithThen } from "../types"
@@ -163,6 +164,7 @@ export function animateTarget(
                 shouldReduceMotion && positionalKeys.has(key)
                     ? { type: false }
                     : valueTransition,
+                getTransformComposition,
                 visualElement,
                 false,
                 isHandoff
