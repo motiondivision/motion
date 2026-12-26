@@ -1,5 +1,5 @@
 import { animateSingleValue } from "../../animation/animate/single-value"
-import { frame } from "../../frameloop"
+import { frame, frameData } from "../../frameloop"
 import { drag } from "../../gestures/drag"
 import { wheel } from "../../gestures/wheel"
 import { motionValue, type MotionValue } from "../../value"
@@ -304,11 +304,16 @@ describe("drag(layout)", () => {
         await sleep(300)
         const at = pages.get()
         expect(at).toBeGreaterThan(0)
+        const sinceFrame = performance.now() - frameData.timestamp
         pointer("pointerdown", cards[0], 0)
         expect(pages.isAnimating()).toBe(false)
-        // Stopping catches up to the instant of the press: under a frame.
+        /**
+         * Stopping catches up from the last frame to the instant of the
+         * press, at 10 pages a second, and never jumps back.
+         */
         const caught = pages.get()
-        expect(Math.abs(caught - at)).toBeLessThan(0.25)
+        expect(caught).toBeGreaterThanOrEqual(at)
+        expect(caught - at).toBeLessThan((10 * sinceFrame) / 1000 + 0.05)
         await sleep(100)
         expect(pages.get()).toBe(caught)
         pointer("pointerup", document.body, 0)
