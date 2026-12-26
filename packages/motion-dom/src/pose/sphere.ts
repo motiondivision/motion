@@ -1,5 +1,8 @@
-import { animateSingleValue } from "../animation/animate/single-value"
-import { motionValue, type MotionValue } from "../value"
+import { inertia } from "../animation/generators/inertia"
+import { cancelFrame, frame } from "../frameloop"
+import { time } from "../frameloop/sync-time"
+import type { MotionValue } from "../value"
+import { motionValue } from "../value"
 import { placePoint, project, type Point2, type Pose, type Vec3 } from "./math"
 import type { Arrangement } from "./pose"
 import type { Surface } from "./surface"
@@ -166,7 +169,10 @@ export function sphere({
                         }
                     }
                 })
-                if (Math.hypot(point.x - centre.x, point.y - centre.y) > reach + 1) {
+                if (
+                    Math.hypot(point.x - centre.x, point.y - centre.y) >
+                    reach + 1
+                ) {
                     return
                 }
             }
@@ -219,22 +225,38 @@ export function sphere({
             const values = layout.values
             const q = layout.read()
             const conjugate = [q[0], -q[1], -q[2], -q[3]]
-            const [, x, y, z] = multiply(velocity.length ? velocity : [0, 0, 0, 0], conjugate)
+            const [, x, y, z] = multiply(
+                velocity.length ? velocity : [0, 0, 0, 0],
+                conjugate
+            )
             const omega = [2 * x, 2 * y, 2 * z]
             const speed = Math.hypot(...omega)
             if (!(speed > 0.05)) return true
             const axis = omega.map((n) => n / speed)
-            const angle = motionValue(0)
-            angle.on("change", (a) => {
-                const next = multiply(axisAngle(axis, a), q)
-                values.forEach((v, i) => v.set(next[i]))
-            })
-            spin = animateSingleValue(angle, 0, {
-                type: "inertia",
+
+            /**
+             * Inertia in radians, on the frame loop. Its starting speed
+             * is power / timeConstant times the throw's, so these two
+             * keep the drag's speed. The rest thresholds suit radians:
+             * the defaults suit pixels, and would cut a slow spin dead.
+             */
+            const generator = inertia({
+                keyframes: [0],
                 velocity: speed,
                 power: 0.5,
                 timeConstant: 500,
+                restDelta: 0.0005,
+                restSpeed: 0.005,
             })
+            const start = time.now()
+            const tick = () => {
+                const { value: a, done } = generator.next(time.now() - start)
+                const next = multiply(axisAngle(axis, a), q)
+                values.forEach((v, i) => v.set(next[i]))
+                if (done) spin!.stop()
+            }
+            spin = { stop: () => cancelFrame(tick) }
+            frame.update(tick, true)
             return true
         },
     }

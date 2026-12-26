@@ -416,6 +416,29 @@ describe("curve()", () => {
         expect(path.at(350).x).toBeCloseTo(350, 3)
     })
 
+    test("turns continuously along a bend", () => {
+        // A quarter circle: the tangent turns 90deg over its length.
+        const k = 0.5523 * 100
+        const path = curve([
+            { x: 0, y: 0 },
+            { x: k, y: 0 },
+            { x: 100, y: 100 - k },
+            { x: 100, y: 100 },
+        ])
+        const step = path.length / 400
+        let previous = path.at(0).rotateZ!
+        let largest = 0
+        for (let d = step; d <= path.length; d += step) {
+            const angle = path.at(d).rotateZ!
+            largest = Math.max(largest, Math.abs(angle - previous))
+            previous = angle
+        }
+        // 400 steps over 90deg is about 0.23deg each.
+        expect(largest).toBeLessThan(0.5)
+        expect(path.at(0).rotateZ).toBeCloseTo(0, 1)
+        expect(path.at(path.length).rotateZ).toBeCloseTo(90, 1)
+    })
+
     test("follows motion value control points", async () => {
         const end = motionValue(300)
         const path = curve([
@@ -449,6 +472,24 @@ describe("sphere()", () => {
         const front = globe.at(0, q)!
         expect(front.x).toBeCloseTo(100, 3)
         pointer("pointerup", document.body, 100, 0)
+    })
+
+    test("a slow throw keeps its speed as it spins on", async () => {
+        const { cards } = collection(12)
+        const globe = sphere({ count: 12, radius: 200 })
+        const layout = pose(cards, globe)
+        stops.push(layout.stop)
+        // Turning about y at 0.8 rad/s: dq/dt = [0, 0, 0.4, 0].
+        globe.surface!.release!(layout, [0, 0, 0.4, 0])
+        const start = performance.now()
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        const elapsed = (performance.now() - start) / 1000
+        const angle = 2 * Math.asin(layout.read()[2])
+        // Still turning at close to 0.8 rad/s, not cut short.
+        expect(angle).toBeGreaterThan(0.8 * elapsed * 0.6)
+        expect(angle).toBeLessThan(0.8 * elapsed * 1.2)
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        expect(2 * Math.asin(layout.read()[2])).toBeGreaterThan(angle)
     })
 })
 

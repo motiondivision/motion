@@ -49,6 +49,7 @@ export function curve(points: CurvePoint[]): Curve {
     let key = ""
     let table: number[] = [0]
     let xy: number[] = []
+    let turn: number[] = []
 
     /**
      * An arc-length table, rebuilt when a point moves. Reading the
@@ -62,8 +63,33 @@ export function curve(points: CurvePoint[]): Curve {
         key = next
         table = [0]
         xy = [p[0][0], p[0][1]]
+        turn = []
         for (let s = 0; s + 3 < p.length; s += 3) {
             const [a, b, c, d] = [p[s], p[s + 1], p[s + 2], p[s + 3]]
+            /**
+             * The tangent's angle from the derivative, unwrapped so that
+             * neighbouring samples blend the short way round.
+             */
+            const tangent = (t: number) => {
+                const k = 1 - t
+                const w = [k * k, 2 * k * t, t * t]
+                const dx =
+                    w[0] * (b[0] - a[0]) +
+                    w[1] * (c[0] - b[0]) +
+                    w[2] * (d[0] - c[0])
+                const dy =
+                    w[0] * (b[1] - a[1]) +
+                    w[1] * (c[1] - b[1]) +
+                    w[2] * (d[1] - c[1])
+                if (!dx && !dy) return
+                let angle = (Math.atan2(dy, dx) * 180) / Math.PI
+                const before = turn[turn.length - 1]
+                if (before !== undefined) {
+                    angle -= Math.round((angle - before) / 360) * 360
+                }
+                turn.push(angle)
+            }
+            if (!s) tangent(1e-6)
             for (let i = 1; i <= resolution; i++) {
                 const t = i / resolution
                 const k = 1 - t
@@ -76,6 +102,9 @@ export function curve(points: CurvePoint[]): Curve {
                         Math.hypot(x - xy[n - 2], y - xy[n - 1])
                 )
                 xy.push(x, y)
+                const count = turn.length
+                tangent(i === resolution ? t - 1e-6 : t)
+                if (turn.length === count) turn.push(turn[count - 1] ?? 0)
             }
         }
     }
@@ -105,10 +134,11 @@ export function curve(points: CurvePoint[]): Curve {
             y0 = xy[2 * i - 1]
         const dx = xy[2 * i] - x0,
             dy = xy[2 * i + 1] - y0
+        const along = Math.min(1, Math.max(0, t))
         return {
             x: x0 + dx * t,
             y: y0 + dy * t,
-            rotateZ: (Math.atan2(dy, dx) * 180) / Math.PI,
+            rotateZ: turn[i - 1] + (turn[i] - turn[i - 1]) * along,
         }
     }
 
