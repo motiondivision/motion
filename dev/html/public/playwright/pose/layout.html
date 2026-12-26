@@ -1,0 +1,90 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            /*
+             * A tilted, turned board in perspective: layout animations
+             * inside it must stay in its plane.
+             */
+            #view {
+                position: absolute;
+                left: 100px;
+                top: 60px;
+                width: 800px;
+                height: 500px;
+                perspective: 900px;
+            }
+
+            #board {
+                width: 800px;
+                height: 500px;
+                transform: rotateX(45deg) rotateZ(-20deg);
+                transform-style: preserve-3d;
+                background: #111;
+                display: flex;
+                flex-wrap: wrap;
+                align-content: flex-start;
+                gap: 20px;
+                padding: 20px;
+                box-sizing: border-box;
+            }
+
+            #board.end {
+                justify-content: flex-end;
+                align-content: flex-end;
+            }
+
+            .card {
+                width: 100px;
+                height: 80px;
+                background: linear-gradient(135deg, #ff2d6f, #24123a);
+            }
+        </style>
+    </head>
+    <body>
+        <div id="view"><div id="board"></div></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { pose, animateLayout } = window.MotionDOM
+
+            const board = document.getElementById("board")
+            const cards = Array.from({ length: 3 }, () => {
+                const card = document.createElement("div")
+                card.className = "card"
+                board.appendChild(card)
+                return card
+            })
+
+            // Placed by CSS: pose() only animates them.
+            const layout = pose(cards)
+            const slide = { at: (i) => ({ x: i * 40, rotateZ: 10 }) }
+
+            window.example = {
+                layout,
+                cards,
+                move: (duration) =>
+                    animateLayout(() => board.classList.toggle("end"), {
+                        duration,
+                        ease: "linear",
+                    }),
+                pose: () => layout.set(slide),
+                release: (duration) =>
+                    animateLayout(
+                        () => {
+                            board.classList.toggle("end")
+                            layout.remove()
+                        },
+                        { duration, ease: "linear" }
+                    ),
+                offset: (i) => [cards[i].offsetLeft, cards[i].offsetTop],
+                transform: (i) => {
+                    const m = new DOMMatrix(getComputedStyle(cards[i]).transform)
+                    return { a: m.a, b: m.b, c: m.c, d: m.d, x: m.e, y: m.f, is2D: m.is2D }
+                },
+            }
+        </script>
+    </body>
+</html>

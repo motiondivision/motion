@@ -1,4 +1,7 @@
 import { activeScope } from "../scope/active"
+import { capturePose } from "../pose/animate-pose"
+import { liveLayouts } from "../pose/live"
+import type { PoseLayout } from "../pose/pose"
 import { GroupAnimation } from "../animation/GroupAnimation"
 import { supportPlayback } from "../animation/playback"
 import type { AnimationOptions, Transition } from "../animation/types"
@@ -222,11 +225,31 @@ function flushPendingBuilders() {
         }
     }
 
+    /**
+     * Posed items animate with their layout, from where they're shown,
+     * so they also move correctly inside 3D and transformed parents.
+     * Projection leaves them alone.
+     */
+    const poses: [
+        ReturnType<typeof capturePose>,
+        PoseLayout,
+        AnimationOptions?
+    ][] = []
+    const posed = new Set<Element>()
+    liveLayouts.forEach((layout) => {
+        const owner = builders.find((b) => b.contains(layout.parent))
+        if (!owner) return
+        ;(layout as any).measure()
+        poses.push([capturePose(layout), layout, owner.defaultOptions])
+        layout.elements.forEach((el) => posed.add(el))
+    })
+
     const union = new Map<HTMLElement, IProjectionNode>()
     for (const element of sortDocumentOrder(
         targets.keys(),
         builders.length > 1
     )) {
+        if (posed.has(element)) continue
         const owners = targets.get(element)!
         const node = prepareNode(
             element,
@@ -267,6 +290,10 @@ function flushPendingBuilders() {
 
         root?.didUpdate()
 
+        for (const [start, layout, options] of poses) {
+            start(layout.arrangement || null, options as any)
+        }
+
         /**
          * The root flushes the update on a microtask, synchronously
          * processing the frame that creates the layout animations. Collect
@@ -302,7 +329,7 @@ export class LayoutAnimationBuilder {
     constructor(
         private scope: LayoutAnimationScope,
         private updateDom: () => void | Promise<void>,
-        private defaultOptions?: AnimationOptions
+        readonly defaultOptions?: AnimationOptions
     ) {
         registerLayoutProjection()
         supportPlayback()
@@ -339,6 +366,10 @@ export class LayoutAnimationBuilder {
             parent: element.parentElement!,
             next: element.nextSibling,
         })
+    }
+
+    contains(element: Element) {
+        return this.scope.contains(element)
     }
 
     collectTargets() {

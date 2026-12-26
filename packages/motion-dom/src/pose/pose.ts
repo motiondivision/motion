@@ -1,4 +1,5 @@
 import { SubscriptionManager } from "motion-utils"
+import { liveLayouts } from "./live"
 import { cancelFrame, frame } from "../frameloop"
 import { addToScope } from "../scope/active"
 import {
@@ -69,11 +70,7 @@ export interface Slot extends Point2 {
 }
 
 export interface PoseEvents {
-    set: (
-        next?: Arrangement,
-        previous?: Arrangement,
-        stopped?: boolean
-    ) => void
+    set: (next?: Arrangement, previous?: Arrangement, stopped?: boolean) => void
     geometry: () => void
 }
 
@@ -132,7 +129,10 @@ export interface PoseLayout {
     slot(index: number): Slot
     camera(): Camera | undefined
 
-    on<K extends keyof PoseEvents>(name: K, callback: PoseEvents[K]): VoidFunction
+    on<K extends keyof PoseEvents>(
+        name: K,
+        callback: PoseEvents[K]
+    ): VoidFunction
 
     transition?: PoseTransition
 }
@@ -348,6 +348,7 @@ export function pose(
             const previous = arrangement
             layout.remove()
             stopped = true
+            liveLayouts.delete(layout)
             set.notify(undefined, previous, true)
             resize?.disconnect()
             set.clear()
@@ -373,6 +374,7 @@ export function pose(
     ;(layout as any).render = render
     ;(layout as any).measure = measure
 
+    liveLayouts.add(layout)
     addToScope(layout.stop)
     if (initial) layout.set(initial)
     else if (parent) measure()

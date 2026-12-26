@@ -7,6 +7,7 @@ import { paginate } from "../../value/paginate"
 import { scopeMotion } from "../../scope"
 import { animatePose } from "../animate-pose"
 import { curve } from "../curve"
+import { animateLayout } from "../../layout/animate-layout"
 import { placePoint, project, unprojectPoint } from "../math"
 import { pose, type Arrangement } from "../pose"
 import { solve } from "../solve"
@@ -399,6 +400,39 @@ describe("animatePose()", () => {
         await nextFrame()
         expect(cards[2].style.transform).toBe("translate(300px, 50px)")
         expect(layout.transition).toBeUndefined()
+    })
+})
+
+describe("animateLayout() with a pose", () => {
+    test("animates posed items from where they're shown to a new arrangement", async () => {
+        const { cards } = collection(3)
+        const p = motionValue(0)
+        const row = { value: p, at: (i: number, v: number) => ({ x: (i - v) * 100 }) }
+        const spread = { value: p, at: (i: number, v: number) => ({ x: (i - v) * 300, y: 50 }) }
+        const layout = pose(cards, row)
+        stops.push(layout.stop)
+        cards[2].setAttribute("data-layout", "")
+        await animateLayout(() => layout.set(spread), { duration: 0.2 })
+        // It starts where it was shown, not at the new arrangement.
+        expect(cards[2].style.transform).toBe("translate(200px, 0px)")
+        await sleep(100)
+        const mid = new DOMMatrixReadOnlyStub(cards[2].style.transform)
+        expect(mid.x).toBeGreaterThan(200)
+        expect(mid.x).toBeLessThan(600)
+        await sleep(200)
+        expect(cards[2].style.transform).toBe("translate(600px, 50px)")
+    })
+
+    test("hands posed items back to CSS when the update removes the pose", async () => {
+        const { cards } = collection(2)
+        const layout = pose(cards, { at: (i) => ({ x: 40 + i }) })
+        stops.push(layout.stop)
+        await animateLayout(() => layout.remove(), { duration: 0.1 })
+        expect(cards[0].style.transform).toBe("translate(40px, 0px)")
+        expect(layout.arrangement).toBeDefined()
+        await sleep(250)
+        expect(layout.arrangement).toBeUndefined()
+        expect(cards[0].style.transform).toBe("")
     })
 })
 
