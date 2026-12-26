@@ -1,5 +1,6 @@
 import { animateSingleValue } from "../../animation/animate/single-value"
 import { frame, frameData } from "../../frameloop"
+import { time } from "../../frameloop/sync-time"
 import { drag } from "../../gestures/drag"
 import { wheel } from "../../gestures/wheel"
 import { motionValue, type MotionValue } from "../../value"
@@ -265,11 +266,18 @@ describe("drag(layout)", () => {
         const pages = paginate(3, { count: 12 })
         const layout = pose(cards, shelfOf(pages, motionValue(180)))
         stops.push(layout.stop, drag(layout))
+        /**
+         * Pointer events 16ms apart on the gesture's clock, so a slow
+         * test machine can't turn the flick into a pause.
+         */
+        const start = performance.now()
+        time.set(start)
         pointer("pointerdown", cards[3], 0)
         for (let i = 1; i <= 4; i++) {
+            time.set(start + 16 * i)
             pointer("pointermove", document.body, -60 * i)
-            await sleep(16)
         }
+        time.set(start + 64)
         pointer("pointerup", document.body, -240)
         await sleep(1500)
         // Moved 240 px = 1.33 pages by hand; the throw carries it further.
