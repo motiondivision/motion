@@ -81,6 +81,12 @@ export function bindAccelerateTransform(
     if (keyframes.every((k) => k === keyframes[0])) return
 
     /**
+     * A transform animation's offsets only ever increase, so one from a
+     * reversed or overreaching range is written from JS.
+     */
+    if (times.some((t, i) => i && t <= times[i - 1])) return
+
+    /**
      * A value of its own, so the one the element was given keeps what
      * it's set to from JS.
      */

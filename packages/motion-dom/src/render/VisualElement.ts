@@ -20,6 +20,7 @@ import { getAnimatableNone } from "../value/types/utils/animatable-none"
 import { isMotionValue } from "../value/utils/is-motion-value"
 import { Feature } from "./Feature"
 import { featureDefinitions } from "./feature-definitions"
+import { getStyleRender } from "../effects/style"
 import { nodeStore } from "./store"
 import {
     FeatureDefinitions,
@@ -527,7 +528,15 @@ export abstract class VisualElement<
             if (latest !== undefined) this.latestValues[key] = latest
             binding.stop = stop
             binding.value = value
-            binding.accelerate = accelerate
+            /**
+             * Its write, unused while it's on the timeline, so the other
+             * transforms are written without it once it's unbound.
+             */
+            binding.render = getStyleRender(
+                this.current as HTMLElement,
+                this,
+                key
+            )
             this.bindings[key] = binding
 
             /**

@@ -62,12 +62,6 @@ export interface NodeBinding {
      * Anything else to stop with the binding.
      */
     stop?: VoidFunction
-
-    /**
-     * The accelerate config a value is played from, so it can be played
-     * again when its value is given a new one.
-     */
-    accelerate?: object
 }
 
 const noProps = {}

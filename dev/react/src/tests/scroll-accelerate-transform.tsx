@@ -6,7 +6,8 @@ import * as React from "react"
  * another transform and opacity, and one with a transformTemplate, which
  * keeps it on the main thread, and one that also animates x without the
  * timeline, which can't share its animation. Also one whose range
- * changes after mount, and one beside an x that's set from JS.
+ * changes after mount, one beside an x that's set from JS, one whose y
+ * is removed and one whose useScroll options change.
  */
 export const App = () => {
     const { scrollYProgress } = useScroll()
@@ -18,6 +19,14 @@ export const App = () => {
     ;(window as any).setTo = setTo
     const [isOn, setIsOn] = React.useState(false)
     ;(window as any).turnOn = () => setIsOn(true)
+    const [hasY, setHasY] = React.useState(true)
+    ;(window as any).removeY = () => setHasY(false)
+    const [hasOffset, setHasOffset] = React.useState(false)
+    ;(window as any).addOffset = () => setHasOffset(true)
+    const offsetProgress = useScroll(
+        hasOffset ? { offset: ["start start", "center center"] } : {}
+    ).scrollYProgress
+    const offsetY = useTransform(offsetProgress, [0, 1], [0, 200])
     const measured = useTransform(scrollYProgress, [0, 1], [0, to])
     const written = useMotionValue(0)
     ;(window as any).setWritten = (v: number) => written.set(v)
@@ -51,6 +60,14 @@ export const App = () => {
                 id="toggled"
                 style={{ ...box, top: 300, y }}
                 animate={isOn ? { x: 200 } : undefined}
+            />
+            <motion.div
+                id="removable"
+                style={{ ...box, top: 300, left: 150, y: hasY ? y : undefined }}
+            />
+            <motion.div
+                id="offset"
+                style={{ ...box, top: 300, left: 300, y: offsetY }}
             />
             <motion.div
                 id="written"

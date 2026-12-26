@@ -180,4 +180,51 @@ test.describe("useScroll transforms on a scroll timeline", () => {
         )
         for (const top of tops) expect(top).toBeCloseTo(400, 0)
     })
+
+    const readY = (page: any, id: string) =>
+        page
+            .locator(id)
+            .evaluate(
+                (el: Element) => new DOMMatrix(getComputedStyle(el).transform).f
+            )
+
+    test("removing it from style leaves no transform", async ({ page }) => {
+        const maxScroll = await page.evaluate(
+            () => document.documentElement.scrollHeight - innerHeight
+        )
+        await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 2)
+        await page.waitForTimeout(300)
+        expect(await readY(page, "#removable")).toBeCloseTo(100, 0)
+        expect(await transformTimelines(page, "#removable")).toEqual([
+            "ScrollTimeline",
+        ])
+        await page.evaluate(() => (window as any).removeY())
+        await page.waitForTimeout(300)
+        expect(await readY(page, "#removable")).toBe(0)
+    })
+
+    test("options a native timeline can't follow move it to JS", async ({
+        page,
+    }) => {
+        const maxScroll = await page.evaluate(
+            () => document.documentElement.scrollHeight - innerHeight
+        )
+        await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 4)
+        await page.waitForTimeout(300)
+        await page.evaluate(() => (window as any).addOffset())
+        await page.waitForTimeout(100)
+        await page.evaluate(
+            (top) => window.scrollTo(0, top),
+            Math.round(maxScroll * 0.3)
+        )
+        await page.waitForTimeout(300)
+
+        const drawn = await readY(page, "#offset")
+        const expected = await page.evaluate(() => {
+            const el = document.getElementById("offset")!
+            return new DOMMatrix(el.style.transform || "none").f
+        })
+        expect(drawn).toBeCloseTo(expected, 0)
+        expect(drawn).not.toBeCloseTo(60, 0)
+    })
 })
