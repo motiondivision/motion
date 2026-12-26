@@ -93,14 +93,59 @@ test.describe("useScroll transforms on a scroll timeline", () => {
         await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 2)
         await page.waitForTimeout(1000)
 
-        const matrix = await page
-            .locator("#animated")
-            .evaluate((el) => {
-                const { e, f } = new DOMMatrix(getComputedStyle(el).transform)
-                return { x: e, y: f }
-            })
+        const matrix = await page.locator("#animated").evaluate((el) => {
+            const { e, f } = new DOMMatrix(getComputedStyle(el).transform)
+            return { x: e, y: f }
+        })
         expect(matrix.x).toBeCloseTo(100, 0)
         expect(matrix.y).toBeCloseTo(100, 0)
         expect(errors).toEqual([])
+    })
+
+    test("a range measured after mount is played", async ({ page }) => {
+        const maxScroll = await page.evaluate(
+            () => document.documentElement.scrollHeight - innerHeight
+        )
+        await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 2)
+        await page.waitForTimeout(300)
+
+        const y = await page
+            .locator("#measured")
+            .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f)
+        expect(y).toBeCloseTo(100, 0)
+    })
+
+    test("a transform set from JS beside it doesn't rebuild it on each set", async ({
+        page,
+    }) => {
+        await page.evaluate(() => {
+            const el = document.getElementById("written")!
+            const w = window as any
+            w.built = 0
+            const animate = el.animate
+            el.animate = function (...args: any[]) {
+                w.built++
+                return animate.apply(this, args as any)
+            }
+            const Effect = w.KeyframeEffect
+            w.KeyframeEffect = class extends Effect {
+                constructor(target: Element, ...args: any[]) {
+                    super(target, ...args)
+                    target === el && w.built++
+                }
+            }
+        })
+
+        for (let i = 1; i <= 20; i++) {
+            await page.evaluate((v) => (window as any).setWritten(v), i)
+            await page.waitForTimeout(20)
+        }
+        await page.waitForTimeout(200)
+
+        expect(await page.evaluate(() => (window as any).built)).toBeLessThan(5)
+        const x = await page
+            .locator("#written")
+            .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e)
+        expect(x).toBeCloseTo(20, 0)
     })
 })

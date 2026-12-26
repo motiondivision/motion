@@ -1,11 +1,12 @@
-import { motion, useScroll, useTransform } from "framer-motion"
+import { motion, useMotionValue, useScroll, useTransform } from "framer-motion"
 import * as React from "react"
 
 /**
  * Parallax: transforms that follow scroll progress, alone and alongside
  * another transform and opacity, and one with a transformTemplate, which
  * keeps it on the main thread, and one that also animates x without the
- * timeline, which can't share its animation.
+ * timeline, which can't share its animation. Also one whose range is
+ * measured after mount, and one beside an x that's set from JS.
  */
 export const App = () => {
     const { scrollYProgress } = useScroll()
@@ -13,6 +14,11 @@ export const App = () => {
     const x = useTransform(scrollYProgress, [0, 1], [0, 100])
     const rotate = useTransform(scrollYProgress, [0, 1], [0, 90])
     const opacity = useTransform(scrollYProgress, [0, 1], [1, 0.5])
+    const [to, setTo] = React.useState(0)
+    React.useEffect(() => setTo(200), [])
+    const measured = useTransform(scrollYProgress, [0, 1], [0, to])
+    const written = useMotionValue(0)
+    ;(window as any).setWritten = (v: number) => written.set(v)
 
     return (
         <>
@@ -34,6 +40,14 @@ export const App = () => {
                 style={{ ...box, left: 450, y }}
                 animate={{ x: 100 }}
                 transition={{ delay: 0.5, duration: 0.2 }}
+            />
+            <motion.div
+                id="measured"
+                style={{ ...box, left: 600, y: measured }}
+            />
+            <motion.div
+                id="written"
+                style={{ ...box, top: 150, y, x: written }}
             />
         </>
     )

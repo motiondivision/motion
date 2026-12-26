@@ -99,7 +99,17 @@ export function useScroll({
 }: UseScrollOptions = {}) {
     const values = useConstant(createScrollMotionValues)
 
-    if (canAccelerateScroll(target, options.offset)) {
+    /**
+     * The configs are only made again when the options change, as an
+     * element plays a value again from a new one.
+     */
+    const accelerateKey = useRef<unknown[]>([])
+    const key = [container, target, JSON.stringify(options)]
+    if (
+        canAccelerateScroll(target, options.offset) &&
+        key.some((k, i) => k !== accelerateKey.current[i])
+    ) {
+        accelerateKey.current = key
         values.scrollXProgress.accelerate = makeAccelerateConfig(
             "x",
             options,

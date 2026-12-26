@@ -526,6 +526,8 @@ export abstract class VisualElement<
             const latest = value!.get()
             if (latest !== undefined) this.latestValues[key] = latest
             binding.stop = stop
+            binding.value = value
+            binding.accelerate = accelerate
             this.bindings[key] = binding
             return
         }
@@ -742,6 +744,21 @@ export abstract class VisualElement<
             this.scrapeMotionValuesFromProps(props, this.prevProps || {}, this),
             this.prevMotionValues
         )
+
+        /**
+         * A value played from an accelerate config, like useTransform's,
+         * is played again from a new one, as when its range changes.
+         */
+        for (const key in this.bindings) {
+            const binding = this.bindings[key]
+            if (
+                binding?.accelerate &&
+                binding.accelerate !== binding.value!.accelerate
+            ) {
+                this.bindValue(key, binding.value)
+                this.scheduleRender()
+            }
+        }
 
         this.handleChildMotionValue?.()
     }

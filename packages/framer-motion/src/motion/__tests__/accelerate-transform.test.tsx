@@ -1,4 +1,5 @@
 import { frame, motionValue } from "motion-dom"
+import { MotionGlobalConfig } from "motion-utils"
 import { motion } from "../../"
 import { render } from "../../jest.setup"
 
@@ -72,5 +73,18 @@ describe("accelerated transforms", () => {
         const { unmount, cleanup } = setup()
         unmount()
         expect(cleanup).toHaveBeenCalled()
+    })
+
+    test("is written from JS when animations are skipped", async () => {
+        MotionGlobalConfig.skipAnimations = true
+        try {
+            const { y, element } = setup()
+            y.set(50)
+            await nextFrame()
+            await nextFrame()
+            expect(element.style.transform).toBe("translateY(50px)")
+        } finally {
+            MotionGlobalConfig.skipAnimations = false
+        }
     })
 })

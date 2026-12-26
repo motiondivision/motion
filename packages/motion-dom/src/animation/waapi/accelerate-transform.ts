@@ -67,13 +67,18 @@ export function bindAccelerateTransform(
 ): VoidFunction | undefined {
     const count = scrollLayers.get(element) || 0
     if (!count && scrollLayers.size >= scrollLayerBudget) return
-    scrollLayers.set(element, count + 1)
 
     const { keyframes, times, ease } = removeHeldOffsets(
         config.keyframes,
         config.times,
         config.ease
     )
+
+    /**
+     * A value that never moves has nothing to play, and its animation
+     * would never tell it if it's moved to the main thread.
+     */
+    if (keyframes.every((k) => k === keyframes[0])) return
 
     /**
      * A value of its own, so the one the element was given keeps what
@@ -93,8 +98,13 @@ export function bindAccelerateTransform(
             true
         )
     )
-    const animation = ref.animation!
+    /**
+     * Skipped animations, as with skipAnimations, set the value instead.
+     */
+    const animation = ref.animation
+    if (!animation) return
     animation.start()
+    scrollLayers.set(element, count + 1)
     const track = value.animation as ValueTrack
 
     /**

@@ -236,7 +236,7 @@ export function useTransform<I, O, K extends string>(
          * WAAPI fills missing 0 and 1 offsets with the underlying value, so
          * hold the end values to match the clamped transform.
          */
-        result.accelerate = {
+        const next = {
             ...inputAccelerate,
             times: [0, ...(inputRangeOrTransformer as number[]), 1],
             keyframes: [
@@ -249,10 +249,33 @@ export function useTransform<I, O, K extends string>(
                 ? { ease: Array.isArray(ease) ? [ease[0], ...ease] : ease }
                 : {}),
         }
+
+        /**
+         * The config is kept while it plays the same, as an element plays
+         * a value again from a new one.
+         */
+        const prev = result.accelerate
+        result.accelerate =
+            prev &&
+            prev.factory === next.factory &&
+            isSame(prev.times, next.times) &&
+            isSame(prev.keyframes, next.keyframes) &&
+            isSame(prev.ease, next.ease)
+                ? prev
+                : next
+    } else {
+        result.accelerate = undefined
     }
 
     return result
 }
+
+const isSame = (a: unknown, b: unknown) =>
+    a === b ||
+    (Array.isArray(a) &&
+        Array.isArray(b) &&
+        a.length === b.length &&
+        a.every((v, i) => v === b[i]))
 
 function useListTransform<I, O>(
     values: MotionValue<I>[],
@@ -284,7 +307,12 @@ function useMapTransform<O>(
     const output = useConstant<{ [key: string]: MotionValue<O> }>(() => ({}))
 
     for (const key of keys) {
-        output[key] = useTransform(inputValue, inputRange, outputMap[key], options)
+        output[key] = useTransform(
+            inputValue,
+            inputRange,
+            outputMap[key],
+            options
+        )
     }
 
     return output

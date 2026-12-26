@@ -1350,7 +1350,18 @@ function createGroup(owner: TransformOwner): TransformGroup {
         const endOnly = isEndOnly && native
         needsBuild = hasChurned = isEndOnly = false
 
-        if (timeline) return buildScroll(timeline)
+        if (timeline) {
+            /**
+             * Outside writes that keep coming, like a transform set from
+             * JS beside one on the timeline, move it to the main thread,
+             * as below, rather than rebuild it on each.
+             */
+            if (churned) {
+                if (now - lastChurn < churnWindow) return demote()
+                lastChurn = now
+            }
+            return buildScroll(timeline)
+        }
 
         /**
          * If only an animation reached its end, which the WAAPI animation
