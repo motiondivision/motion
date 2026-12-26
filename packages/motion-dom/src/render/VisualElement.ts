@@ -684,7 +684,7 @@ export abstract class VisualElement<
             (props.transformTemplate && !transformTemplate) ||
             (props.onUpdate && !onUpdate)
         ) {
-            transformGroups.get(this.current!)?.demote()
+            transformGroups.get(this.current!)?.demote_()
         }
 
         this.prevProps = this.props

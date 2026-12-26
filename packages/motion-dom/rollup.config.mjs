@@ -6,6 +6,7 @@ import dts from "rollup-plugin-dts"
 import preserveDirectives from "rollup-plugin-preserve-directives"
 import pkg from "./package.json" with { type: "json" }
 import tsconfig from "./tsconfig.json" with { type: "json" }
+import { mangleInternal } from "./mangle.mjs"
 
 const config = {
     input: "lib/index.js",
@@ -50,7 +51,7 @@ const umd = {
         globals: {"motion-utils": "MotionUtils" },
     },
     external: ["motion-utils"],
-    plugins: [resolve(), replaceSettings("development")],
+    plugins: [resolve(), replaceSettings("development"), mangleInternal()],
     onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {
             return
@@ -67,6 +68,7 @@ const umdProd = Object.assign({}, umd, {
         resolve(),
         replaceSettings("production"),
         pureClass,
+        mangleInternal(),
         terser({ output: { comments: false } }),
     ],
     onwarn(warning, warn) {
@@ -87,7 +89,7 @@ const cjs = Object.assign({}, config, {
         esModule: true,
         sourcemap: true,
     },
-    plugins: [resolve(), replaceSettings(), sourcemaps()],
+    plugins: [resolve(), replaceSettings(), sourcemaps(), mangleInternal()],
     external,
     onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {
@@ -108,7 +110,13 @@ export const es = Object.assign({}, config, {
         dir: "dist/es",
         sourcemap: true,
     },
-    plugins: [resolve(), replaceSettings(), preserveDirectives(), sourcemaps()],
+    plugins: [
+        resolve(),
+        replaceSettings(),
+        preserveDirectives(),
+        sourcemaps(),
+        mangleInternal(),
+    ],
     external,
     onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {

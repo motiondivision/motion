@@ -3,10 +3,12 @@ import resolve from "@rollup/plugin-node-resolve"
 import terser from "@rollup/plugin-terser"
 import { visualizer } from "rollup-plugin-visualizer"
 import { es, replaceSettings } from "./rollup.config.mjs"
+import { mangleInternal } from "./mangle.mjs"
 
 const sizePlugins = [
     resolve(),
     replaceSettings("production"),
+    mangleInternal(),
     terser({ output: { comments: false } }),
 ]
 

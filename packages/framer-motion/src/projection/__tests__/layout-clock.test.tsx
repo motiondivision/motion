@@ -108,7 +108,7 @@ describe("layout animation clocks", () => {
         const a = projectionOf("a").currentAnimation as any
         const b = projectionOf("b").currentAnimation as any
         expect(a).not.toBe(b)
-        expect(a.parent).toBe(b.parent)
+        expect(a.parent_).toBe(b.parent_)
         expect(started).toEqual({ a: 1, b: 1 })
 
         await frames(300)

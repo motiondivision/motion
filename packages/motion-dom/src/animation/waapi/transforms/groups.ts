@@ -11,7 +11,7 @@ export { transformGroups, type TransformGroupHooks } from "./registry"
  */
 export type Layer = Pick<
     TransformGroupHooks,
-    "demote" | "schedule" | "isScrolling"
+    "demote_" | "schedule_" | "isScrolling_"
 >
 
 /**
@@ -152,7 +152,7 @@ let wait = 0
 let calm = 0
 let calmFrames = 30
 
-const release = (layer: Layer) => layer.schedule(true)
+const release = (layer: Layer) => layer.schedule_(true)
 
 const move = (away: boolean) => {
     isAway = away
@@ -227,7 +227,7 @@ export const holdTransforms = (layer: Layer) =>
     !!held.add(layer)
 
 const holdLayer = (layer: Layer) =>
-    layer.isScrolling || (holdTransforms(layer) && layer.demote(true))
+    layer.isScrolling_ || (holdTransforms(layer) && layer.demote_(true))
 
 /**
  * A transform that ended while it was held has nothing to return to the

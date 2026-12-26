@@ -94,7 +94,7 @@ describe("layout animation clocks", () => {
          */
         expect(animation.animations).toHaveLength(1)
         const [a, b] = animation.animations[0].tracks
-        expect(a.parent).toBe(b.parent)
+        expect(a.parent_).toBe(b.parent_)
 
         /**
          * Stopping one leaves the other running.
