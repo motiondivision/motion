@@ -16,6 +16,8 @@ import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
 import { releaseAxis } from "./release"
 import { BaseDragControls } from "./VisualElementDragControls"
+import { isPoseLayout, type PoseLayout } from "../../pose/pose"
+import { dragPose, type DragPoseOptions } from "../../pose/drag-pose"
 
 /**
  * @public
@@ -105,6 +107,17 @@ export interface DragOptions {
      * ```
      */
     surface?: ElementOrSelector
+
+    /**
+     * The element that listens for the press, instead of the dragged
+     * element. The same as `surface`, under a name that leaves
+     * `surface` for the geometry a gesture moves through.
+     *
+     * ```javascript
+     * drag(photo, { listenOn: viewer })
+     * ```
+     */
+    listenOn?: ElementOrSelector
 
     /**
      * How far, in pixels, the pointer moves to change `x` or `y` by `1`,
@@ -276,9 +289,25 @@ function applyDragStyles(element: HTMLElement, axis?: "x" | "y") {
  * @public
  */
 export function drag(
+    layout: PoseLayout,
+    options?: DragPoseOptions
+): VoidFunction
+export function drag(
     elementOrSelector: ElementOrSelector,
+    options?: DragOptions
+): VoidFunction
+export function drag(
+    elementOrSelector: ElementOrSelector | PoseLayout,
     options: DragOptions = {}
 ): VoidFunction {
+    /**
+     * An arrangement from pose(): move its values with the pointer.
+     */
+    if (isPoseLayout(elementOrSelector)) {
+        return dragPose(elementOrSelector, options as DragPoseOptions)
+    }
+    if (options.listenOn) options = { ...options, surface: options.listenOn }
+
     const props = toProps(options)
     const scope = activeScope.current
     const surface: Element | undefined = options.surface
