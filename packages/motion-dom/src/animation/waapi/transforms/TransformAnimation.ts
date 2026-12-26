@@ -1268,7 +1268,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             tracks.forEach((track) => {
                 if (track.state !== "running" || track.scrollTimeline) return
 
-                const { speed } = track
+                const { speed, parent } = track
 
                 /**
                  * Played backwards, it finishes at its start.
@@ -1278,6 +1278,15 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         ? endTime(track) <= now + 1
                         : speed < 0 && track.at(now) <= 1)
                 ) {
+                    return
+                }
+
+                /**
+                 * Until a rendered frame decides its start, it hasn't
+                 * been shown, so it may not have reached its end.
+                 */
+                if (parent.pendingStartTime !== undefined) {
+                    parent.isDeferred = true
                     return
                 }
 

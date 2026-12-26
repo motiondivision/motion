@@ -90,7 +90,10 @@ const createAnimation = (
                       (options.endDelay || 0)) /
                       playbackRate
         timer = setTimeout(
-            () => animation.onfinish?.(),
+            () => {
+                animation.playState = "finished"
+                animation.onfinish?.()
+            },
             Math.max(0, end - performance.now())
         )
     }

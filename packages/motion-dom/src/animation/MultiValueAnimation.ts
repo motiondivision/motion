@@ -393,6 +393,13 @@ export class MultiValueAnimation
     /** @internal */
     pendingStartTime?: number
 
+    /**
+     * A transform group held back a value that seemed to reach its end
+     * before the start time was decided, so it's rebuilt once it is.
+     */
+    /** @internal */
+    isDeferred?: boolean
+
     /** @internal */
     calculatedDuration: number
 
@@ -876,18 +883,19 @@ export function syncNative(anim: MultiValueAnimation, native: Animation) {
  * decided at the first frame the browser renders.
  */
 function anchor(anim: MultiValueAnimation, now: number) {
-    const { startTime, pendingStartTime } = anim
+    const { startTime, pendingStartTime, isDeferred } = anim
     anim.pendingStartTime = undefined
+    anim.isDeferred = false
     if (startTime !== pendingStartTime) return
     anim.startTime = resolveStartTime(startTime!, now)
     if (isFlushing) anim.pendingStartTime = anim.startTime
-    if (anim.startTime !== startTime) {
+    const isMoved = anim.startTime !== startTime
+    isMoved &&
         natives(
             anim,
             (native, track) => track.isDone || syncNative(anim, native)
         )
-        regroup(anim)
-    }
+    ;(isMoved || isDeferred) && regroup(anim)
 }
 
 /**
@@ -1175,6 +1183,16 @@ function removeTrack(anim: MultiValueAnimation, track: ValueTrack) {
  */
 function onNativeFinish(this: Animation) {
     const tracks: ValueTrack[] = (this as any).tracks
+    const { parent } = tracks[0]
+
+    /**
+     * It finished before a rendered frame decided its start. Finish
+     * events are sent as a frame renders, so that's decided now. If the
+     * start moves, it plays again from there, as do others whose finish
+     * events were sent with this one.
+     */
+    parent.pendingStartTime === undefined || anchor(parent, time.now())
+    if (this.playState === "running") return
     watch(this)
     if (!(tracks[0].options as any).pseudoElement) {
         for (const track of tracks) {

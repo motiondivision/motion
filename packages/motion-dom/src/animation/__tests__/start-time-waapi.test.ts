@@ -1,6 +1,7 @@
 import { frame, frameData, frameSteps } from "../../frameloop"
 import { flushFrame } from "../../frameloop/flush-frame"
 import { time } from "../../frameloop/sync-time"
+import { MultiValueRef } from "../animate/effects"
 import { animateElement } from "../animate/element"
 
 /**
@@ -12,7 +13,7 @@ interface MockAnimation {
     startTime: number | null
     currentTime: number | null
     playbackRate: number
-    playState: string
+    readonly playState: string
     onfinish: VoidFunction | null
     cancel: VoidFunction
     pause: VoidFunction
@@ -31,13 +32,26 @@ beforeAll(() => {
     Object.defineProperty(Element.prototype, "animate", {
         configurable: true,
         writable: true,
-        value(keyframes: PropertyIndexedKeyframes) {
+        value(
+            keyframes: PropertyIndexedKeyframes,
+            { duration = 0, delay = 0 }: KeyframeAnimationOptions = {}
+        ) {
             const animation: MockAnimation = {
                 keyframes,
                 startTime: null,
                 currentTime: null,
                 playbackRate: 1,
-                playState: "running",
+                /**
+                 * Finished once the clock passes its end.
+                 */
+                get playState() {
+                    const { startTime } = animation
+                    return startTime === null
+                        ? "paused"
+                        : clock - startTime >= (duration as number) + delay
+                        ? "finished"
+                        : "running"
+                },
                 onfinish: null,
                 cancel() {},
                 pause() {},
@@ -58,11 +72,15 @@ beforeAll(() => {
 
     const global = globalThis as any
     global.KeyframeEffect = class {
-        constructor(public target: Element, public keyframes: any) {}
+        constructor(
+            public target: Element,
+            public keyframes: any,
+            public options: any
+        ) {}
     }
     global.Animation = class {
-        constructor({ target, keyframes }: any) {
-            return target.animate(keyframes)
+        constructor({ target, keyframes, options }: any) {
+            return target.animate(keyframes, options)
         }
     }
 })
@@ -304,7 +322,7 @@ describe("start time with WAAPI", () => {
         animation!.stop()
     })
 
-    test("a value WAAPI finished during a long task isn't played again", () => {
+    test("a value WAAPI finishes during a long task plays from the first frame", () => {
         processFrame(0)
         const element = document.createElement("div")
         const [animation] = animateElement(
@@ -317,11 +335,101 @@ describe("start time with WAAPI", () => {
         )
         const [native] = animations
         longTask(150)
-        native.startTime = null
+        // Sent as the first frame renders
         native.onfinish?.()
         processFrame(166)
 
-        expect(native.startTime).toBe(null)
+        expect(native.startTime).toBe(150)
+        expect(element.style.opacity).not.toBe("0")
+        animation.stop()
+    })
+
+    test("values on several WAAPI animations that finish during a long task play from the first frame", () => {
+        processFrame(0)
+        const a = document.createElement("div")
+        const b = document.createElement("div")
+        // One animation of both elements, as animate([a, b]) makes
+        const ref: MultiValueRef = {}
+        const transition = { duration: 0.1, ease: "linear" } as const
+        const [animation] = animateElement(
+            a,
+            { opacity: [1, 0] },
+            transition,
+            undefined,
+            ref
+        )
+        animateElement(b, { opacity: [1, 0] }, transition, undefined, ref)
+        ref.animation!.start()
+        expect(animations).toHaveLength(2)
+        const [na, nb] = animations
+        longTask(150)
+        // Both finish events are sent as the first frame renders
+        na.onfinish?.()
+        nb.onfinish?.()
+        processFrame(166)
+
+        expect(na.startTime).toBe(150)
+        expect(nb.startTime).toBe(150)
+        expect(a.style.opacity).not.toBe("0")
+        expect(b.style.opacity).not.toBe("0")
+        expect(nb.onfinish).not.toBe(null)
+        animation.stop()
+    })
+
+    test("a value WAAPI finishes soon after its start time finishes", () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        const onComplete = jest.fn()
+        const [animation] = animateElement(
+            element,
+            { opacity: [1, 0] },
+            { duration: 0.02, ease: "linear", onComplete }
+        )
+        const [native] = animations
+        longTask(30)
+        native.onfinish?.()
+
+        expect(native.startTime).toBe(0)
+        expect(onComplete).toHaveBeenCalled()
+        expect(element.style.opacity).toBe("0")
+        animation.stop()
+    })
+
+    test("a short transform group soon after its start time finishes", async () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        const onComplete = jest.fn()
+        const [animation] = animateElement(
+            element,
+            { y: [0, 100] },
+            { duration: 0.02, ease: "linear", onComplete }
+        )
+        longTask(30)
+        await Promise.resolve()
+        processFrame(35)
+
+        expect(onComplete).toHaveBeenCalled()
+        animation.stop()
+    })
+
+    test("a short transform group doesn't finish before its first frame after a long task", async () => {
+        processFrame(0)
+        const element = document.createElement("div")
+        const [animation] = animateElement(
+            element,
+            { y: [0, 100], height: ["0px", "100px"] },
+            { duration: 0.1, ease: "linear" }
+        )
+        longTask(150)
+        await Promise.resolve()
+        processFrame(166)
+
+        expect(element.style.height).toBe("0px")
+        expect(element.style.transform).not.toBe("translateY(100px)")
+        const composed = animations.find(({ keyframes }) =>
+            Array.isArray(keyframes?.transform)
+        )
+        expect(composed?.startTime).toBe(166)
         animation.stop()
     })
 
