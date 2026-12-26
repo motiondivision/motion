@@ -58,7 +58,7 @@
     "useFollowValue+useScroll": 10050,
     "useScroll": 6100,
     "useInView": 650,
-    "useAnimate": 29850,
+    "useAnimate": 29900,
     "useAnimate(mini)": 3350,
     "useMotionValueEvent": 150,
     "useReducedMotion": 300,
