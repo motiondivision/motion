@@ -193,6 +193,18 @@ export class MotionValue<V = any> {
     constructor(init: V, options?: MotionValueOptions) {
         this.setCurrent(init)
         this.owner = options?.owner
+
+        /**
+         * Declare the fields most values gain when they're set, bound or
+         * animated. Values gain them in different orders, and reading
+         * objects of many shapes is several times slower.
+         */
+        this.prev =
+            this.prevFrameValue =
+            this.changeSubscriber =
+            this.animation =
+            this.events =
+                undefined
     }
 
     setCurrent(current: V) {
