@@ -30,7 +30,7 @@ import { setDragLock } from "./state/set-active"
 import type { DragPointConstraint, ResolvedConstraints } from "./types"
 import {
     applyConstraints,
-    calcOrigin,
+    calcDragProgress,
     calcRelativeAxisConstraints,
     calcViewportConstraints,
     defaultElastic,
@@ -143,13 +143,9 @@ export class BaseDragControls {
     elastic = createBox()
 
     /**
-     * The latest pointer event. Used as fallback when the `cancel` and `stop` functions are called without arguments.
+     * Fallbacks for a programmatic stop() without a pointer event.
      */
     private latestPointerEvent?: PointerEvent | null
-
-    /**
-     * The latest pan info. Used as fallback when the `cancel` and `stop` functions are called without arguments.
-     */
     private latestPanInfo?: PanInfo | null
 
     /**
@@ -218,21 +214,7 @@ export class BaseDragControls {
              * Record gesture origin and pointer offset
              */
             eachAxis((axis) => {
-                const current = this.getAxisMotionValue(axis).get() || 0
-
-                /**
-                 * Pointer offsets are in px. A value in any other unit, or
-                 * one with a CSS variable or calc(), is resolved by the
-                 * browser.
-                 */
-                this.originPoint[axis] = px.test(current)
-                    ? parseFloat(current)
-                    : typeof current === "string"
-                    ? this.withTransform(
-                          `translate${axis.toUpperCase()}(${current})`,
-                          (element) => readTransformValue(element, axis)
-                      )
-                    : current
+                this.originPoint[axis] = this.readPosition(axis)
             })
 
             this.point =
@@ -393,7 +375,7 @@ export class BaseDragControls {
         this.panSession = undefined
     }
 
-    private updateAxis(axis: DragDirection, offset?: Point) {
+    private updateAxis(axis: DragDirection, offset: Point) {
         /**
          * Read drag per axis: a callback fired while updating the x axis
          * can synchronously re-render with new props.
@@ -401,7 +383,7 @@ export class BaseDragControls {
         const { drag } = this.readProps()
 
         // If we're not dragging this axis, do an early return.
-        if (!offset || !shouldDrag(axis, drag, this.currentDirection)) return
+        if (!shouldDrag(axis, drag, this.currentDirection)) return
 
         const axisValue = this.getAxisMotionValue(axis)
         let next = this.originPoint[axis] + offset[axis]
@@ -549,10 +531,11 @@ export class BaseDragControls {
             ...dragTransition,
         }
 
+        const axes = dragAxes || drag
         const axisVelocity = (axis: DragDirection) =>
             dragMomentum &&
             !(this.point && dragSnapToOrigin) &&
-            shouldDrag(axis, dragAxes || drag, this.currentDirection)
+            shouldDrag(axis, axes, this.currentDirection)
                 ? velocity[axis]
                 : 0
 
@@ -568,23 +551,14 @@ export class BaseDragControls {
         const constraints: Partial<ResolvedConstraints> = this.constraints || {}
 
         const momentumAnimations = eachAxis((axis) => {
-            if (!shouldDrag(axis, dragAxes || drag, this.currentDirection)) {
-                return
-            }
+            if (!shouldDrag(axis, axes, this.currentDirection)) return
 
-            let transition = constraints[axis] || {}
-
-            if (
-                dragSnapToOrigin === true ||
-                (dragSnapToOrigin as unknown) === axis
-            )
-                transition = { min: 0, max: 0 }
-
+            const snap = dragSnapToOrigin === true || dragSnapToOrigin === axis
             const inertia: ValueAnimationTransition<number> = {
                 type: "inertia",
                 velocity: axisVelocity(axis),
                 ...options,
-                ...transition,
+                ...(snap ? { min: 0, max: 0 } : constraints[axis]),
             }
 
             const value = this.getAxisMotionValue(axis)
@@ -592,7 +566,6 @@ export class BaseDragControls {
             return this.releaseAxis(axis, value, inertia, this.visualElement)
         })
 
-        // Run all animations and then resolve the new drag constraints.
         return Promise.all(momentumAnimations).then(onDragTransitionEnd)
     }
 
@@ -607,17 +580,13 @@ export class BaseDragControls {
      * - Otherwise, we apply the delta to the x/y motion values.
      */
     getAxisMotionValue(axis: DragDirection) {
-        const dragKey =
-            `_drag${axis.toUpperCase()}` as `_drag${Uppercase<DragDirection>}`
         const props = this.readProps()
-        const externalMotionValue = props[dragKey]
-
-        return externalMotionValue
-            ? externalMotionValue
-            : this.visualElement.getValue(
-                  axis,
-                  this.visualElement.latestValues[axis] ?? 0
-              )
+        const external = axis === "x" ? props._dragX : props._dragY
+        const { visualElement } = this
+        return (
+            external ||
+            visualElement.getValue(axis, visualElement.latestValues[axis] ?? 0)
+        )
     }
 
     /**
@@ -669,13 +638,12 @@ export class BaseDragControls {
          * Record the relative position of the dragged element relative to the
          * constraints box and save as a progress value.
          */
-        const constraints = this.constraints as ResolvedConstraints
+        const constraints = this.constraints
         const boxProgress = { x: 0, y: 0 }
         eachAxis((axis) => {
-            const latest = this.getAxisMotionValue(axis).get()
-            boxProgress[axis] = calcOrigin(
-                { min: latest, max: latest },
-                constraints[axis] as Axis
+            boxProgress[axis] = calcDragProgress(
+                this.readPosition(axis),
+                constraints[axis]
             )
         })
 
@@ -723,6 +691,23 @@ export class BaseDragControls {
          * the transform was stripped for measurement.
          */
         this.visualElement.render()
+    }
+
+    /**
+     * An axis's value in px, the unit of pointer offsets and constraints.
+     * A value in any other unit, or one with a CSS variable or calc(), is
+     * resolved by the browser.
+     */
+    private readPosition(axis: DragDirection): number {
+        const current = this.getAxisMotionValue(axis).get() || 0
+        return px.test(current)
+            ? parseFloat(current)
+            : typeof current === "string"
+            ? this.withTransform(
+                  `translate${axis.toUpperCase()}(${current})`,
+                  (element) => readTransformValue(element, axis)
+              )
+            : current
     }
 
     /**
@@ -833,9 +818,9 @@ export class BaseDragControls {
     }
 
     addListeners() {
-        if (!this.visualElement.current) return
-        elementDragControls.set(this.visualElement, this)
         const element = this.visualElement.current
+        if (!element) return
+        elementDragControls.set(this.visualElement, this)
 
         /**
          * Attach a pointerdown event listener on this DOM element to initiate drag tracking.
@@ -854,6 +839,7 @@ export class BaseDragControls {
          */
         let stopResizeObservers: VoidFunction | undefined
 
+        const onResize = () => this.scalePositionWithinConstraints()
         const measureConstraints = () => {
             const { dragConstraints } = this.getProps()
             const constraintsElement =
@@ -867,7 +853,7 @@ export class BaseDragControls {
                     stopResizeObservers = startResizeObservers(
                         element,
                         constraintsElement as HTMLElement,
-                        () => this.scalePositionWithinConstraints()
+                        onResize
                     )
                 }
             }
@@ -888,9 +874,7 @@ export class BaseDragControls {
          * Attach a window resize listener to scale the draggable target within its defined
          * constraints as the window resizes.
          */
-        const stopResizeListener = addDomEvent(window, "resize", () =>
-            this.scalePositionWithinConstraints()
-        )
+        const stopResizeListener = addDomEvent(window, "resize", onResize)
 
         return () => {
             stopResizeListener()

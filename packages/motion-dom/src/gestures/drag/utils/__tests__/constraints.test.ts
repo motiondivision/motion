@@ -1,5 +1,6 @@
 import {
     applyConstraints,
+    calcDragProgress,
     calcRelativeAxisConstraints,
     calcViewportAxisConstraints,
     resolveDragElastic,
@@ -75,6 +76,21 @@ describe("applyConstraints", () => {
         expect(
             applyConstraints(-5, { min: 0, max: 20 }, { min: 0, max: 1 })
         ).toBe(0)
+    })
+})
+
+describe("calcDragProgress", () => {
+    test("preserves the position between the edges, clamping overshoot", () => {
+        const axis = { min: -50, max: 150 }
+        expect(calcDragProgress(0, axis)).toBe(0.25)
+        expect(calcDragProgress(-100, axis)).toBe(0)
+        expect(calcDragProgress(200, axis)).toBe(1)
+    })
+
+    test("uses the midpoint when the old range was fixed or unbounded", () => {
+        expect(calcDragProgress(25, { min: 0 })).toBe(0.5)
+        expect(calcDragProgress(25, { max: 100 })).toBe(0.5)
+        expect(calcDragProgress(25, { min: 25, max: 25 })).toBe(0.5)
     })
 })
 

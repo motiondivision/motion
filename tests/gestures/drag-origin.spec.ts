@@ -52,6 +52,28 @@ test.describe("drag: starts from the px value of", () => {
     }
 })
 
+for (const [x, resized] of [
+    ["20px", 40],
+    ["50%", 100],
+    ["20%", 40],
+    ["var(--offset)", 60],
+] as const) {
+    test(`drag: keeps ${x} in proportion when its constraints resize before the first drag`, async ({
+        page,
+    }) => {
+        await page.goto(
+            "gestures/drag-origin.html?constrained&x=" + encodeURIComponent(x)
+        )
+        await frames(page, 3)
+        await page.evaluate(() => {
+            document.getElementById("parent")!.style.width = "300px"
+        })
+        await expect
+            .poll(() => translate(page, "#box"))
+            .toEqual({ x: resized, y: 0 })
+    })
+}
+
 test("drag: animate() then scales a rotated element from 1", async ({
     page,
 }) => {

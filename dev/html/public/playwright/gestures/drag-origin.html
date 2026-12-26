@@ -12,6 +12,10 @@
                 font-size: 20px;
                 background-color: red;
             }
+
+            #parent {
+                width: 200px;
+            }
         </style>
     </head>
     <body>
@@ -19,12 +23,13 @@
             A drag that starts from an x that isn't in px.
 
             Params: x (the CSS length), rotate, external (drag writes to a
-            motion value that isn't the element's own x).
+            motion value that isn't the element's own x), constrained (to the
+            200px wide parent).
         -->
-        <div id="box"></div>
+        <div id="parent"><div id="box"></div></div>
         <script type="module" src="/src/inc.js"></script>
         <script type="module">
-            const { drag, motionValue } = window.MotionDOM
+            const { drag, motionValue, styleEffect } = window.MotionDOM
             const { animate } = window.Motion
 
             const params = new URLSearchParams(window.location.search)
@@ -34,7 +39,10 @@
 
             const options = { axis: "x", elastic: 0, momentum: false }
 
-            if (params.has("external")) {
+            if (params.has("constrained")) {
+                options.constraints = document.getElementById("parent")
+                styleEffect(box, { x: motionValue(x) })
+            } else if (params.has("external")) {
                 window.x = options.x = motionValue(x)
             } else {
                 animate(box, { x, rotate }, { duration: 0 })
