@@ -2,39 +2,33 @@ import { WindowResizeHandler } from "./types"
 
 const windowCallbacks = new Set<WindowResizeHandler>()
 
-let windowResizeHandler: VoidFunction | undefined
-
-function createWindowResizeHandler() {
-    windowResizeHandler = () => {
-        const info = {
-            get width() {
-                return window.innerWidth
-            },
-            get height() {
-                return window.innerHeight
-            },
-        }
-
-        windowCallbacks.forEach((callback) => callback(info))
+const notifyAll = () => {
+    const info = {
+        get width() {
+            return window.innerWidth
+        },
+        get height() {
+            return window.innerHeight
+        },
     }
 
-    window.addEventListener("resize", windowResizeHandler)
+    windowCallbacks.forEach((callback) => callback(info))
 }
 
 export function resizeWindow(callback: WindowResizeHandler) {
     windowCallbacks.add(callback)
 
-    if (!windowResizeHandler) createWindowResizeHandler()
+    /**
+     * Adding the same listener again does nothing, so every callback shares
+     * one.
+     */
+    window.addEventListener("resize", notifyAll)
 
     return () => {
         windowCallbacks.delete(callback)
 
-        if (
-            !windowCallbacks.size &&
-            typeof windowResizeHandler === "function"
-        ) {
-            window.removeEventListener("resize", windowResizeHandler)
-            windowResizeHandler = undefined
+        if (!windowCallbacks.size) {
+            window.removeEventListener("resize", notifyAll)
         }
     }
 }
