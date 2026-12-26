@@ -77,12 +77,6 @@ export function startOptimizedAppearAnimation(
             startTime: null,
         })
 
-        /**
-         * If there's no readyAnimation then there's been no instantiation
-         * of handoff animations.
-         */
-        window.MotionHandoffAnimation = handoffOptimizedAppearAnimation
-
         window.MotionHasOptimisedAnimation = (
             elementId?: string,
             valueName?: string
@@ -102,8 +96,7 @@ export function startOptimizedAppearAnimation(
                 return appearComplete.has(elementId)
             }
 
-            const animationId = appearStoreId(elementId, valueName)
-            return Boolean(appearAnimationStore.get(animationId))
+            return appearAnimationStore.has(appearStoreId(elementId, valueName))
         }
 
         window.MotionHandoffMarkAsComplete = (elementId: string): void => {
