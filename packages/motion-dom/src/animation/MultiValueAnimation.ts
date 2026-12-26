@@ -530,9 +530,8 @@ export class MultiValueAnimation
     /**
      * Add a value. Its track joins the clock once init() is called with
      * its keyframes resolved.
-     * @internal
      */
-    add_<T extends AnyResolvedKeyframe>(
+    add<T extends AnyResolvedKeyframe>(
         options: ValueAnimationOptions<T>,
         value: MotionValue<T>,
         plan: ValuePlan,
