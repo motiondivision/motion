@@ -29,17 +29,17 @@ export function calcChildStagger(
 
     const numChildren = children.size
     let order = childOrders.get(children)
+    let index = order?.length === numChildren ? order.indexOf(child) : -1
 
     /**
      * Children can mount and unmount between two that ask.
      */
-    if (order?.length !== numChildren || !order.includes(child)) {
+    if (index < 0) {
         order = Array.from(children).sort((a, b) => a.sortNodePosition(b))
         childOrders.set(children, order)
         queueMicrotask(() => childOrders.delete(children))
+        index = order.indexOf(child)
     }
-
-    const index = order.indexOf(child)
 
     return isFunction
         ? delayChildren(index, numChildren)
