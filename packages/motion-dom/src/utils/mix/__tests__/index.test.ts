@@ -71,6 +71,24 @@ describe("mix", () => {
         expect(mix("10px", "20PX")(0.5)).toBe("15PX")
     })
 
+    test("shares a mixer between the same strings", () => {
+        expect(mix("0px #000", "2px #fff")).toBe(mix("0px #000", "2px #fff"))
+        expect(mix("#000", "#fff")).toBe(mix("#000", "#fff"))
+    })
+
+    test("doesn't confuse or keep mixers of different strings", () => {
+        const first = mix("0px 0px", "10px 10px")
+        const others = Array.from({ length: 50 }, (_, i) =>
+            mix(`0px ${i}px`, `10px ${i}px`)
+        )
+
+        others.forEach((mixer, i) => expect(mixer(0.5)).toBe(`5px ${i}px`))
+        expect(first(0.5)).toBe("5px 5px")
+        expect(mix("0px 0px", "10px 10px")).not.toBe(first)
+        expect(mix("0px 0px", "10px 10px")(0.5)).toBe("5px 5px")
+        expect(mix("10px 10px", "0px 0px")(0.1)).toBe("9px 9px")
+    })
+
     test("mixes binary visibility", () => {
         expect(mix("visible", "hidden")(0)).toBe("visible")
         expect(mix("visible", "hidden")(0.5)).toBe("visible")
