@@ -227,4 +227,21 @@ test.describe("useScroll transforms on a scroll timeline", () => {
         expect(drawn).toBeCloseTo(expected, 0)
         expect(drawn).not.toBeCloseTo(60, 0)
     })
+
+    test("opacity on options a native timeline can't follow is written", async ({
+        page,
+    }) => {
+        const maxScroll = await page.evaluate(
+            () => document.documentElement.scrollHeight - innerHeight
+        )
+        await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 2)
+        await page.waitForTimeout(300)
+        await page.evaluate(() => (window as any).addOffset())
+        await page.waitForTimeout(300)
+
+        const opacity = await page
+            .locator("#offset-opacity")
+            .evaluate((el) => Number(getComputedStyle(el).opacity))
+        expect(opacity).toBeCloseTo(1, 1)
+    })
 })

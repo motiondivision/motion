@@ -70,6 +70,10 @@ export const App = () => {
                 style={{ ...box, top: 300, left: 300, y: offsetY }}
             />
             <motion.div
+                id="offset-opacity"
+                style={{ ...box, top: 300, left: 450, opacity: offsetProgress }}
+            />
+            <motion.div
                 id="written"
                 style={{ ...box, top: 150, y, x: written }}
             />

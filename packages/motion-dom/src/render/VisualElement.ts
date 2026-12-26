@@ -549,7 +549,7 @@ export abstract class VisualElement<
             const check = () =>
                 this.bindings[key] === binding &&
                 value!.accelerate !== accelerate &&
-                this.bindValue(key, value)
+                this.bindValue(key, value, !value!.accelerate)
             value!.addChangeSubscriber(
                 (binding.onChange = (v: AnyResolvedKeyframe) => {
                     latestValues[key] = v
