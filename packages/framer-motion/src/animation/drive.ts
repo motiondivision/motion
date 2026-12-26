@@ -33,8 +33,15 @@ export function drive(
     animation: AnimationPlaybackControls,
     progress: MotionValue<number>
 ): VoidFunction {
+    const { accelerate } = progress
+
+    /**
+     * A progress remapped by useTransform carries its mapping in its
+     * accelerate config, not in the factory, so it's driven from JS.
+     */
     const link =
-        progressTimelines.get(progress) || progress.accelerate?.factory
+        progressTimelines.get(progress) ||
+        (accelerate && !accelerate.isTransformed && accelerate.factory)
 
     if (link) return link(animation)
 

@@ -58,8 +58,20 @@ export function scrollValues({
 
     for (const key in values) {
         const value = values[key as keyof ScrollValues]
-        const { get, addChangeSubscriber, removeChangeSubscriber } = value
+        const {
+            get,
+            addChangeSubscriber,
+            removeChangeSubscriber,
+            clearListeners,
+        } = value
         const callbacks = new Set<Function>()
+
+        const release = (count: number) => {
+            if (count && !(subscribers -= count)) {
+                stop!()
+                stop = undefined
+            }
+        }
 
         value.get = () => {
             stop || measure()
@@ -79,10 +91,16 @@ export function scrollValues({
 
         value.removeChangeSubscriber = (callback) => {
             removeChangeSubscriber.call(value, callback)
-            if (callbacks.delete(callback) && !--subscribers) {
-                stop!()
-                stop = undefined
-            }
+            release(Number(callbacks.delete(callback)))
+        }
+
+        /**
+         * destroy() clears listeners without removing each one.
+         */
+        value.clearListeners = () => {
+            clearListeners.call(value)
+            release(callbacks.size)
+            callbacks.clear()
         }
     }
 

@@ -44,9 +44,9 @@ const scrollListeners = (spy: jest.SpyInstance) =>
 describe("scroll(options)", () => {
     test("Returns the four scroll values, measured on get()", () => {
         const { container, listen } = createContainer(250)
-        const { scrollX, scrollY, scrollXProgress, scrollYProgress } = scroll(
-            { container }
-        )
+        const { scrollX, scrollY, scrollXProgress, scrollYProgress } = scroll({
+            container,
+        })
 
         expect(scrollY.get()).toBe(250)
         expect(scrollYProgress.get()).toBe(0.25)
@@ -83,6 +83,20 @@ describe("scroll(options)", () => {
          * Still correct when read after cleanup.
          */
         expect(scrollYProgress.get()).toBe(1)
+    })
+
+    test("Stops measuring when a subscribed value is destroyed", () => {
+        const { container, listen, unlisten } = createContainer(0)
+        const { scrollY, scrollYProgress } = scroll({ container })
+
+        scrollYProgress.on("change", () => {})
+        scrollY.on("change", () => {})
+        expect(scrollListeners(listen)).toBe(1)
+
+        scrollYProgress.destroy()
+        expect(scrollListeners(unlisten)).toBe(0)
+        scrollY.destroy()
+        expect(scrollListeners(unlisten)).toBe(1)
     })
 
     test("scroll(callback) still returns a stop function", () => {
@@ -138,6 +152,36 @@ describe("drive", () => {
 
         await nextFrame()
         expect(parseFloat(element.style.opacity)).toBeCloseTo(0.5)
+    })
+
+    test("A transformed progress isn't linked to the raw timeline", async () => {
+        const element = document.createElement("div")
+        const factory = jest.fn(() => () => {})
+
+        /**
+         * As useTransform(scrollYProgress, [0, 1], [1, 0]) makes it.
+         */
+        const reversed = motionValue(0.75)
+        reversed.accelerate = {
+            factory,
+            times: [0, 0, 1, 1],
+            keyframes: [1, 1, 0, 0],
+            duration: 1,
+            isTransformed: true,
+        } as any
+
+        drive(
+            animate(
+                element,
+                { opacity: [0, 1] },
+                { duration: 1, ease: "linear" }
+            ),
+            reversed
+        )
+
+        await nextFrame()
+        expect(factory).not.toHaveBeenCalled()
+        expect(parseFloat(element.style.opacity)).toBeCloseTo(0.75)
     })
 
     test("Stops driving when the returned function is called", async () => {
