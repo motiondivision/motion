@@ -1,4 +1,5 @@
 import { time } from "../frameloop/sync-time"
+import { draggedElements } from "../gestures/drag/dragged"
 import { addToScope } from "../scope/active"
 import {
     resolveElements,
@@ -106,10 +107,13 @@ export function dragPose(
     style.touchAction = "none"
     style.userSelect = "none"
 
-    const holds = () =>
-        session!.values.every((v) => v.holder === owner)
+    const holds = () => session!.values.every((v) => v.holder === owner)
 
-    function grab(arrangement: Arrangement, index: number, continuing: boolean) {
+    function grab(
+        arrangement: Arrangement,
+        index: number,
+        continuing: boolean
+    ) {
         const surface = arrangement.surface || items
         return surface.grab(layout, session!.point, {
             index,
@@ -184,7 +188,6 @@ export function dragPose(
         const values = layout.values
         if (!values.length) return
 
-
         /**
          * A press on an item, or on the listener itself (a gap). Other
          * elements inside, like controls, keep their own presses.
@@ -197,6 +200,10 @@ export function dragPose(
         ) {
             index = layout.elements.indexOf(node as HTMLElement)
             if (index >= 0) break
+            /**
+             * An element inside with its own drag owns the press.
+             */
+            if (draggedElements.has(node as Element)) return
         }
         if (index < 0 && !isGap(event.target as Element)) return
 

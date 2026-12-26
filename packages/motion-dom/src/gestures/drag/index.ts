@@ -1,4 +1,6 @@
-import type { BoundingBox } from "motion-utils"
+import type { BoundingBox, Point } from "motion-utils"
+import { draggedElements } from "./dragged"
+import { localPoint } from "../../pose/local"
 import type { InertiaOptions } from "../../animation/types"
 import { addPointerEvent } from "../../events/add-pointer-event"
 import type { MotionNodeOptions } from "../../node/types"
@@ -277,6 +279,40 @@ function applyDragStyles(element: HTMLElement, axis?: "x" | "y") {
 }
 
 /**
+ * Map page points into an element's parent's own pixels while a press
+ * lasts, when an ancestor is transformed. Untransformed, points pass
+ * through unchanged.
+ */
+function parentPoint(element: HTMLElement) {
+    let local: ReturnType<typeof localPoint> | false | undefined
+    const end = () => {
+        local && local.stop()
+        local = undefined
+        window.removeEventListener("pointerup", end, true)
+        window.removeEventListener("pointercancel", end, true)
+    }
+    return (point: Point): Point => {
+        if (local === undefined) {
+            local = false
+            for (let a = element.parentElement; a; a = a.parentElement) {
+                const { transform, perspective } = getComputedStyle(a)
+                if (
+                    (transform && transform !== "none") ||
+                    (perspective && perspective !== "none")
+                ) {
+                    local = localPoint(element.parentElement!)
+                    window.addEventListener("pointerup", end, true)
+                    window.addEventListener("pointercancel", end, true)
+                    break
+                }
+            }
+        }
+        if (!local) return point
+        return local({ x: point.x - scrollX, y: point.y - scrollY })
+    }
+}
+
+/**
  * Make elements draggable. Returns a function that removes the gesture.
  *
  * ```javascript
@@ -344,6 +380,21 @@ export function drag(
             () => props
         )
         const removeListeners = controls.addListeners()
+        draggedElements.add(element)
+
+        /**
+         * Read the pointer in the parent's own plane, through any 2D or
+         * 3D transforms and perspective of its ancestors, such as a
+         * posed card it sits on.
+         */
+        const visualElement = visualElementStore.get(element) as any
+        const own = visualElement.getTransformPagePoint.bind(visualElement)
+        const inParent = parentPoint(element as HTMLElement)
+        visualElement.getTransformPagePoint = () => {
+            const transform = own()
+            return (point: Point) =>
+                inParent(transform ? transform(point) : point)
+        }
         const removeStyles = applyDragStyles(
             element as HTMLElement,
             options.axis
@@ -361,6 +412,8 @@ export function drag(
             )
 
         return () => {
+            draggedElements.delete(element)
+            delete visualElement.getTransformPagePoint
             stopSurface?.()
             removeStyles()
             removeListeners?.()
