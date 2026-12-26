@@ -447,6 +447,27 @@ describe("styleEffect", () => {
         )
     })
 
+    it("writes SVG lengths in px, and other styles without a type as given", async () => {
+        const element = document.createElement("div")
+        styleEffect(element, {
+            cx: motionValue(1),
+            cy: motionValue(2),
+            r: motionValue(3),
+            rx: motionValue(4),
+            ry: motionValue("5%"),
+            flexGrow: motionValue(6),
+        })
+        await nextFrame()
+        expect(element.style).toMatchObject({
+            cx: "1px",
+            cy: "2px",
+            r: "3px",
+            rx: "4px",
+            ry: "5%",
+        })
+        expect(String(element.style.flexGrow)).toBe("6")
+    })
+
     it("handles transform origin values", async () => {
         const element = document.createElement("div")
 
