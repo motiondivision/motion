@@ -812,7 +812,9 @@ describe("independent transform acceleration", () => {
         )
         await nextFrame()
         const group = groups.transformGroups.get(element)!
-        const [track] = group.tracks
+        const [track] = (group as any).tracks as Set<{
+            value: { get(): number }
+        }>
 
         await wait(300)
         group.demote()
