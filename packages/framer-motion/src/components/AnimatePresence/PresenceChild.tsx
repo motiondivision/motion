@@ -36,7 +36,7 @@ export const PresenceChild = ({
     mode,
     anchorX,
     anchorY,
-    root
+    root,
 }: PresenceChildProps) => {
     /**
      * Motion components only bundle the feature that runs `exit` animations
@@ -85,10 +85,18 @@ export const PresenceChild = ({
                 return () => {
                     const pending = presenceChildren.get(childId) === false
                     presenceChildren.delete(childId)
+                    /**
+                     * A consumer that replaces this one registers after
+                     * this cleanup, in the same commit, so check once
+                     * registrations have settled.
+                     */
                     pending &&
-                        !isPresentRef.current &&
-                        allComplete(presenceChildren) &&
-                        onExitCompleteRef.current?.()
+                        queueMicrotask(
+                            () =>
+                                !isPresentRef.current &&
+                                allComplete(presenceChildren) &&
+                                onExitCompleteRef.current?.()
+                        )
                 }
             },
         }
@@ -119,7 +127,14 @@ export const PresenceChild = ({
     }, [isPresent])
 
     children = (
-        <PopChild pop={mode === "popLayout"} isPresent={isPresent} anchorX={anchorX} anchorY={anchorY} root={root} popNode={popNode}>
+        <PopChild
+            pop={mode === "popLayout"}
+            isPresent={isPresent}
+            anchorX={anchorX}
+            anchorY={anchorY}
+            root={root}
+            popNode={popNode}
+        >
             {children}
         </PopChild>
     )
