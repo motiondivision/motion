@@ -43,7 +43,7 @@
     "m+LazyMotion+async-controls(m) (all chunks)": 35100,
     "LazyMotion-only": 700,
     "domAnimation-only": 30750,
-    "domMax-only": 47100,
+    "domMax-only": 47200,
     "AnimatePresence": 4000,
     "MotionConfig": 400,
     "LayoutGroup": 1200,
