@@ -305,9 +305,11 @@ describe("drag(layout)", () => {
         expect(at).toBeGreaterThan(0)
         pointer("pointerdown", cards[0], 0)
         expect(pages.isAnimating()).toBe(false)
-        expect(pages.get()).toBeCloseTo(at, 1)
+        // Stopping catches up to the instant of the press: under a frame.
+        const caught = pages.get()
+        expect(Math.abs(caught - at)).toBeLessThan(0.25)
         await sleep(100)
-        expect(pages.get()).toBeCloseTo(at, 1)
+        expect(pages.get()).toBe(caught)
         pointer("pointerup", document.body, 0)
     })
 

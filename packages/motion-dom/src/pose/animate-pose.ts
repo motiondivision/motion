@@ -58,11 +58,20 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
  */
 export function animatePose(
     layout: PoseLayout,
-    arrangement: Arrangement | null,
+    arrangement: Arrangement | null | (() => Arrangement | null),
     { travel = "visible", ...transition }: PoseAnimationOptions = {}
 ) {
     const { elements } = layout
     const before = layout.read()
+
+    /**
+     * A function changes the DOM (for instance, CSS classes that move
+     * the slots) after the current layout is measured, as with
+     * `animateLayout()`.
+     */
+    if (typeof arrangement === "function") {
+        ;(layout as any).measure()
+    }
 
     /**
      * Where items were shown, and their slots then. Placed by CSS, an
@@ -82,6 +91,7 @@ export function animatePose(
      * To CSS: hold each item where it was while it travels to its slot,
      * with an arrangement that places nothing, then hand back to CSS.
      */
+    if (typeof arrangement === "function") arrangement = arrangement()
     const toCSS = !arrangement
     layout.set(arrangement || { at: () => ({}) })
 

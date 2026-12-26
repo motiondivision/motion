@@ -1,5 +1,8 @@
-import { animateSingleValue } from "../animation/animate/single-value"
-import type { ValueAnimationTransition } from "../animation/types"
+import { clamp } from "motion-utils"
+import { spring } from "../animation/generators/spring"
+import type { SpringOptions } from "../animation/types"
+import { cancelFrame, frame } from "../frameloop"
+import { time } from "../frameloop/sync-time"
 import type { MotionValue } from "../value"
 
 export interface ReleaseOptions {
@@ -19,7 +22,7 @@ export interface ReleaseOptions {
     /**
      * The spring the value comes to rest with.
      */
-    transition?: ValueAnimationTransition
+    transition?: SpringOptions
 }
 
 export const prefersReducedMotion = () =>
@@ -35,7 +38,9 @@ export const prefersReducedMotion = () =>
  *
  * A spring, rather than inertia aimed at a resting point, keeps the
  * velocity continuous when the resting point isn't where inertia would
- * have stopped.
+ * have stopped. It runs the spring generator on the frame loop, as
+ * `constrain()`'s settle does, so a drag doesn't bring in the
+ * animation engine.
  */
 export function releaseValue(
     value: MotionValue<number>,
@@ -48,21 +53,41 @@ export function releaseValue(
      */
     const reduced = prefersReducedMotion()
     if (!momentum || reduced || !isFinite(velocity)) velocity = 0
-    const target = value.get() + velocity * power
 
-    return animateSingleValue(
-        value,
-        target,
-        reduced
-            ? { duration: 0 }
-            : {
-                  type: "spring",
-                  visualDuration: 0.45,
-                  bounce: 0,
-                  restDelta: 0.0005,
-                  restSpeed: 0.005,
-                  ...transition,
-                  velocity,
-              }
-    )
+    const from = value.get()
+    const projected = from + velocity * power
+    const { min = -Infinity, max = Infinity } = value.limits || {}
+    const target = value.destination
+        ? value.destination(projected)
+        : clamp(min, max, projected)
+
+    value.stop()
+    if (reduced) return value.set(target)
+    if (target === from && !velocity) return
+
+    const generator = spring({
+        keyframes: [from, target],
+        velocity,
+        visualDuration: 0.45,
+        bounce: 0,
+        restDelta: 0.0005,
+        restSpeed: 0.005,
+        ...transition,
+    })
+    const start = time.now()
+    const stop = () => {
+        cancelFrame(tick)
+        if (value.animation === animation) value.animation = undefined
+    }
+    const animation = { stop } as any
+    const tick = () => {
+        const { value: v, done } = generator.next(time.now() - start)
+        value.set(v)
+        if (done) {
+            stop()
+            ;(value as any).events?.animationComplete?.notify()
+        }
+    }
+    value.animation = animation
+    frame.update(tick, true)
 }

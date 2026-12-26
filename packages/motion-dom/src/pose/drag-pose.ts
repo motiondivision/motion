@@ -167,6 +167,15 @@ export function dragPose(
         if (session && event.pointerId === session.id) end()
     }
 
+    /**
+     * The listener, or a descendant that doesn't take pointer input of
+     * its own (an SVG drawn behind the items).
+     */
+    const isGap = (target: Element) =>
+        target === listener ||
+        target === layout.parent ||
+        (target instanceof SVGElement && !target.closest("a"))
+
     function onDown(event: PointerEvent) {
         const { arrangement } = layout
         if (session || !arrangement || event.button > 0) return
@@ -176,15 +185,20 @@ export function dragPose(
         if (!values.length) return
 
 
+        /**
+         * A press on an item, or on the listener itself (a gap). Other
+         * elements inside, like controls, keep their own presses.
+         */
         let index = -1
         for (
             let node = event.target as Node | null;
-            node && node !== listener.parentNode;
+            node && node !== listener;
             node = node.parentNode
         ) {
             index = layout.elements.indexOf(node as HTMLElement)
             if (index >= 0) break
         }
+        if (index < 0 && !isGap(event.target as Element)) return
 
         /**
          * Hold, then stop, so a moving arrangement is caught where it is

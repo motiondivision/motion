@@ -371,6 +371,7 @@ export function pose(
      * Transitions call this to render a frame between arrangements.
      */
     ;(layout as any).render = render
+    ;(layout as any).measure = measure
 
     addToScope(layout.stop)
     if (initial) layout.set(initial)
