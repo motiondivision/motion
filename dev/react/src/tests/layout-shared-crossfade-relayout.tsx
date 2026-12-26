@@ -7,16 +7,18 @@ import { useState } from "react"
  * starts a new layout animation. The crossfade should carry on.
  *
  * Records the longest time the arriving box's opacity stood still before
- * reaching 1, and the leaving box's opacity 1.2s in.
+ * reaching 1, the leaving box's opacity 1.6s in, and how little the two
+ * (drawn in one place) ever covered.
  */
 const slow = { duration: 2, ease: "linear" } as const
 
-function measure(done: (held: number, exit: number) => void) {
+function measure(done: (held: number, exit: number, cover: number) => void) {
     const start = performance.now()
     let last: number | undefined
     let since = start
     let held = 0
     let exit = 1
+    let cover = 1
     const tick = () => {
         const b = document.getElementById("b")
         if (b) {
@@ -27,12 +29,15 @@ function measure(done: (held: number, exit: number) => void) {
             last = opacity
         }
         const a = document.getElementById("a")
-        if (a && performance.now() - start < 1200) {
-            exit = Number(getComputedStyle(a).opacity)
+        if (a && b) {
+            const exiting = Number(getComputedStyle(a).opacity)
+            const entering = Number(getComputedStyle(b).opacity)
+            if (performance.now() - start < 1600) exit = exiting
+            cover = Math.min(cover, 1 - (1 - exiting) * (1 - entering))
         }
         performance.now() - start < 2800
             ? requestAnimationFrame(tick)
-            : done(held, exit)
+            : done(held, exit, cover)
     }
     requestAnimationFrame(tick)
 }
@@ -57,8 +62,12 @@ export const App = () => {
                     onClick={() => {
                         setPage("b")
                         setTimeout(() => setLower(40), 150)
-                        measure((held, exit) =>
-                            setResult(`${Math.round(held)} ${exit.toFixed(2)}`)
+                        measure((held, exit, cover) =>
+                            setResult(
+                                `${Math.round(held)} ${exit.toFixed(
+                                    2
+                                )} ${cover.toFixed(3)}`
+                            )
                         )
                     }}
                 >
