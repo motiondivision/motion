@@ -1233,7 +1233,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
     const buildScroll = (timeline: TimelineWithFallback) => {
         built.clear()
         const composed = compose(readStatics(time.now()), true)
-        stop(false)
+        /**
+         * Write where it is, as a new scroll-driven animation only shows
+         * from its second frame.
+         */
+        stop()
         if (!composed) return composed === null ? commit() : demote(true)
 
         const props = composed[6] as PropertyIndexedKeyframes

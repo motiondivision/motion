@@ -5,8 +5,8 @@ import * as React from "react"
  * Parallax: transforms that follow scroll progress, alone and alongside
  * another transform and opacity, and one with a transformTemplate, which
  * keeps it on the main thread, and one that also animates x without the
- * timeline, which can't share its animation. Also one whose range is
- * measured after mount, and one beside an x that's set from JS.
+ * timeline, which can't share its animation. Also one whose range
+ * changes after mount, and one beside an x that's set from JS.
  */
 export const App = () => {
     const { scrollYProgress } = useScroll()
@@ -14,8 +14,10 @@ export const App = () => {
     const x = useTransform(scrollYProgress, [0, 1], [0, 100])
     const rotate = useTransform(scrollYProgress, [0, 1], [0, 90])
     const opacity = useTransform(scrollYProgress, [0, 1], [1, 0.5])
-    const [to, setTo] = React.useState(0)
-    React.useEffect(() => setTo(200), [])
+    const [to, setTo] = React.useState(100)
+    ;(window as any).setTo = setTo
+    const [isOn, setIsOn] = React.useState(false)
+    ;(window as any).turnOn = () => setIsOn(true)
     const measured = useTransform(scrollYProgress, [0, 1], [0, to])
     const written = useMotionValue(0)
     ;(window as any).setWritten = (v: number) => written.set(v)
@@ -44,6 +46,11 @@ export const App = () => {
             <motion.div
                 id="measured"
                 style={{ ...box, left: 600, y: measured }}
+            />
+            <motion.div
+                id="toggled"
+                style={{ ...box, top: 300, y }}
+                animate={isOn ? { x: 200 } : undefined}
             />
             <motion.div
                 id="written"

@@ -102,17 +102,22 @@ test.describe("useScroll transforms on a scroll timeline", () => {
         expect(errors).toEqual([])
     })
 
-    test("a range measured after mount is played", async ({ page }) => {
+    test("a range changed after mount is played", async ({ page }) => {
         const maxScroll = await page.evaluate(
             () => document.documentElement.scrollHeight - innerHeight
         )
         await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 2)
+        await page.waitForTimeout(300)
+        await page.evaluate(() => (window as any).setTo(200))
         await page.waitForTimeout(300)
 
         const y = await page
             .locator("#measured")
             .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f)
         expect(y).toBeCloseTo(100, 0)
+        expect(await transformTimelines(page, "#measured")).toEqual([
+            "ScrollTimeline",
+        ])
     })
 
     test("a transform set from JS beside it doesn't rebuild it on each set", async ({
@@ -147,5 +152,32 @@ test.describe("useScroll transforms on a scroll timeline", () => {
             .locator("#written")
             .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e)
         expect(x).toBeCloseTo(20, 0)
+    })
+
+    test("moving off the timeline never shows an old position", async ({
+        page,
+    }) => {
+        const maxScroll = await page.evaluate(
+            () => document.documentElement.scrollHeight - innerHeight
+        )
+        await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 2)
+        await page.waitForTimeout(300)
+
+        const tops: number[] = await page.evaluate(
+            () =>
+                new Promise<number[]>((resolve) => {
+                    const el = document.getElementById("toggled")!
+                    const tops: number[] = []
+                    ;(window as any).turnOn()
+                    const sample = () => {
+                        tops.push(el.getBoundingClientRect().top)
+                        tops.length < 30
+                            ? requestAnimationFrame(sample)
+                            : resolve(tops)
+                    }
+                    requestAnimationFrame(sample)
+                })
+        )
+        for (const top of tops) expect(top).toBeCloseTo(400, 0)
     })
 })
