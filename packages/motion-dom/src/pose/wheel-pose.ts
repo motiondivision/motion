@@ -46,18 +46,25 @@ export function wheelPose(
         : layout.parent
     let stop: VoidFunction | undefined
     let bound: unknown
+    let byFocus = false
 
     function bind() {
-        const [value] = layout.values
-        if (value === bound) return
+        /**
+         * An arrangement with a focus value (a sphere) scrolls that, a
+         * card per swipe, rather than its own values.
+         */
+        const focus = (layout.arrangement as any)?.focus
+        const value = focus || (layout.values.length === 1 && layout.values[0])
+        if (value === bound && !!focus === byFocus) return
         stop?.()
         stop = undefined
         bound = value
-        if (!value || layout.values.length !== 1 || !listener) return
+        byFocus = !!focus
+        if (!value || !listener) return
         stop = wheelValue(listener, {
             ...options,
             x: value,
-            distance: () => pixelsPerUnit(layout),
+            distance: focus ? -150 : () => pixelsPerUnit(layout),
         })
     }
 

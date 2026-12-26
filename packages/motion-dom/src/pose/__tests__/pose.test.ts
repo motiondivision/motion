@@ -384,6 +384,18 @@ describe("wheel(layout)", () => {
         await nextFrame()
         expect(x.get()).toBeCloseTo(3.25, 4)
     })
+
+    test("scrolls a sphere's focus, after a shelf on the same value", async () => {
+        const { parent, cards } = collection(8)
+        const x = motionValue(3)
+        const layout = pose(cards, { value: x, at: (i, p) => ({ x: (i - p) * 200 }) })
+        stops.push(layout.stop, wheel(layout))
+        const globe = sphere({ count: 8, radius: 200, focus: x })
+        layout.set(globe)
+        scroll(parent, 75)
+        await nextFrame()
+        expect(x.get()).toBeCloseTo(3.5, 4)
+    })
 })
 
 describe("animatePose()", () => {
@@ -511,6 +523,39 @@ describe("sphere()", () => {
         const front = globe.at(0, q)!
         expect(front.x).toBeCloseTo(100, 3)
         pointer("pointerup", document.body, 100, 0)
+    })
+
+    test("follows a focus value: next() turns the next card to the front", async () => {
+        const { cards } = collection(12)
+        const pages = paginate(0, { count: 12 })
+        const globe = sphere({ count: 12, radius: 200, focus: pages })
+        const layout = pose(cards, globe)
+        stops.push(layout.stop)
+        pages.next({ duration: 0.05 })
+        await sleep(800)
+        expect(globe.at(1, layout.read())!.z).toBeCloseTo(200, 0)
+        pages.goTo(5, { duration: 0.05 })
+        await sleep(800)
+        expect(globe.at(5, layout.read())!.z).toBeCloseTo(200, 0)
+    })
+
+    test("a turn by hand moves the focus to the card in front", () => {
+        const { cards } = collection(12)
+        const pages = paginate(0, { count: 12 })
+        const globe = sphere({ count: 12, radius: 200, focus: pages })
+        const layout = pose(cards, globe)
+        stops.push(layout.stop)
+        // Bring card 3 to the front, as a drag would, then let go.
+        const front = globe.at(3, [1, 0, 0, 0])!
+        const [x, y, z] = [front.x!, front.y!, front.z!].map((n) => n / 200)
+        const axis = [y, -x, 0]
+        const angle = Math.acos(z)
+        const l = Math.hypot(...axis)
+        const q = [Math.cos(angle / 2), ...axis.map((n) => (n / l) * Math.sin(angle / 2))]
+        layout.values.forEach((v, i) => v.set(q[i]))
+        globe.surface!.release!(layout, [0, 0, 0, 0])
+        expect(globe.at(3, layout.read())!.z).toBeCloseTo(200, 0)
+        expect(pages.target).toBe(3)
     })
 
     test("a slow throw keeps its speed as it spins on", async () => {

@@ -72,6 +72,14 @@ export interface SphereOptions {
      * you if left out. Keep it to restore a rotation later.
      */
     value?: MotionValue<number>[]
+
+    /**
+     * A value that names the card at the front, like a `paginate()`
+     * value. Moving it (`next()`, `goTo()`, the wheel) turns that card
+     * to the front. A turn by hand comes to rest with a card at the
+     * front, and moves the value to it.
+     */
+    focus?: MotionValue<number>
 }
 
 /**
@@ -95,7 +103,11 @@ export function sphere({
     radius,
     face = "camera",
     value = [1, 0, 0, 0].map((n) => motionValue(n)),
-}: SphereOptions): Arrangement<number[]> & { value: MotionValue<number>[] } {
+    focus,
+}: SphereOptions): Arrangement<number[]> & {
+    value: MotionValue<number>[]
+    focus?: MotionValue<number>
+} {
     const r = () =>
         typeof radius === "number"
             ? radius
@@ -128,6 +140,73 @@ export function sphere({
     }
 
     let spin: { stop(): void } | undefined
+    const read = () => normalise(value.map((v) => v.get()))
+
+    /**
+     * Turn the shortest way until card `index` is at the front.
+     */
+    function turnTo(index: number) {
+        const point = points[index]
+        if (!point) return
+        spin?.stop()
+        const from = read()
+        const to = normalise(
+            multiply(between(rotate(from, point), [0, 0, 1]), from)
+        )
+        const dot = from.reduce((sum, n, i) => sum + n * to[i], 0)
+        const sign = dot < 0 ? -1 : 1
+        const angle = Math.acos(Math.min(1, Math.abs(dot)))
+        const start = time.now()
+        const tick = () => {
+            const t = Math.min(1, (time.now() - start) / 600)
+            const e = 1 - (1 - t) ** 3
+            const a = Math.sin((1 - e) * angle)
+            const b = Math.sin(e * angle)
+            const q = angle
+                ? from.map(
+                      (n, i) => (n * a + sign * to[i] * b) / Math.sin(angle)
+                  )
+                : to
+            value.forEach((v, i) => v.set(q[i]))
+            if (t >= 1) spin!.stop()
+        }
+        spin = { stop: () => cancelFrame(tick) }
+        frame.update(tick, true)
+    }
+
+    /**
+     * The card nearest the front.
+     */
+    const front = () => {
+        const q = read()
+        let best = 0
+        points.forEach((p, i) => {
+            if (rotate(q, p)[2] > rotate(q, points[best])[2]) best = i
+        })
+        return best
+    }
+
+    let quiet = false
+    function settle() {
+        const index = front()
+        turnTo(index)
+        if (!focus) return
+        quiet = true
+        ;(focus as any).jump?.(index) ?? focus.set(index)
+        quiet = false
+    }
+
+    if (focus) {
+        let last = Math.round(focus.get())
+        const follow = (v: number) => {
+            const index = Math.round(v)
+            if (quiet || index === last) return
+            last = index
+            turnTo(index)
+        }
+        if ("target" in focus) (focus as any).on("target", follow)
+        else focus.on("change", follow)
+    }
 
     const surface: Surface = {
         grab(layout, point, { index }) {
@@ -231,7 +310,10 @@ export function sphere({
             )
             const omega = [2 * x, 2 * y, 2 * z]
             const speed = Math.hypot(...omega)
-            if (!(speed > 0.05)) return true
+            if (!(speed > 0.05)) {
+                settle()
+                return true
+            }
             const axis = omega.map((n) => n / speed)
 
             /**
@@ -253,7 +335,10 @@ export function sphere({
                 const { value: a, done } = generator.next(time.now() - start)
                 const next = multiply(axisAngle(axis, a), q)
                 values.forEach((v, i) => v.set(next[i]))
-                if (done) spin!.stop()
+                if (done) {
+                    spin!.stop()
+                    settle()
+                }
             }
             spin = { stop: () => cancelFrame(tick) }
             frame.update(tick, true)
@@ -261,5 +346,5 @@ export function sphere({
         },
     }
 
-    return { value, at, surface }
+    return { value, at, surface, focus }
 }
