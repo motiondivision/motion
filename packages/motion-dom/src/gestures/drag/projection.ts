@@ -5,26 +5,25 @@ import type { VisualElement } from "../../render/VisualElement"
 import type { VisualElementDragControls } from "./component"
 
 /**
- * An element drag() was called with, and what releases the projection node
- * it was given, once it has one. Each call has its own controls, and all of
- * an element's follow its node.
+ * An element drag() was called with, the controls of each call, and what
+ * releases the projection node they share, once it has one.
  */
 interface Dragged {
     element: HTMLElement
-    controls?: VisualElementDragControls
+    controls: Set<VisualElementDragControls>
     release?: VoidFunction
 }
 
 /**
  * animateLayout() registers `create` the first time it runs, so elements
  * drag() is called with later join the shared layout projection tree (e.g.
- * as the parent of a layout child). Those it was called with before then
- * have no projection node, and wait in `pending` to be given one.
+ * as the parent of a layout child). Those in `dragged` before then have no
+ * projection node, and are given one.
  */
 export const layoutProjection: {
     create?: (element: HTMLElement) => [IProjectionNode, VoidFunction]
-    pending: Set<Dragged>
-} = { pending: /* @__PURE__ */ new Set() }
+    dragged: Map<HTMLElement, Dragged>
+} = { dragged: /* @__PURE__ */ new Map() }
 
 /**
  * Measure layout even when not animating it, as constraints and layout-shift
@@ -40,18 +39,21 @@ export const projectDragged = (dragged: Dragged) => {
     const [node, release] = layoutProjection.create!(dragged.element)
     alwaysMeasure(node)
     dragged.release = release
-    dragged.controls?.followProjection()
+    dragged.controls.forEach((controls) => controls.followProjection())
 }
 
 /**
  * Get the node that renders an element for drag(), and a record of it to
- * release with releaseDragged(). An element with a projection node, from
- * its `motion` component or animateLayout(), keeps it.
+ * add the drag's controls to, and to release with releaseDragged(). An
+ * element with a projection node, from its `motion` component or
+ * animateLayout(), keeps it.
  */
 export const acquireDragNode = (
     element: HTMLElement
 ): [VisualElement<HTMLElement>, Dragged?] => {
+    const { create, dragged } = layoutProjection
     const owned = visualElementStore.get(element)
+    let record = dragged.get(element)
 
     /**
      * A VisualElement can outlive its node (e.g. an unmounted `motion`
@@ -59,19 +61,28 @@ export const acquireDragNode = (
      */
     if (owned?.projection?.instance) {
         alwaysMeasure(owned.projection)
-        return [owned as VisualElement<HTMLElement>]
+        return [owned as VisualElement<HTMLElement>, record]
     }
 
-    const { create, pending } = layoutProjection
     const visualElement = resolveVisualElement(element)
-    const dragged: Dragged = { element }
-    create ? projectDragged(dragged) : pending.add(dragged)
+    if (!record) {
+        dragged.set(element, (record = { element, controls: new Set() }))
+    }
+    create && projectDragged(record)
     visualElement.current || visualElement.mount(element)
 
-    return [visualElement, dragged]
+    return [visualElement, record]
 }
 
-export const releaseDragged = (dragged: Dragged) => {
-    layoutProjection.pending.delete(dragged)
-    dragged.release?.()
+/**
+ * The last drag of an element to stop releases its projection node.
+ */
+export const releaseDragged = (
+    { element, controls, release }: Dragged,
+    stopped: VisualElementDragControls
+) => {
+    if (controls.delete(stopped) && !controls.size) {
+        layoutProjection.dragged.delete(element)
+        release?.()
+    }
 }

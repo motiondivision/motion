@@ -193,7 +193,7 @@ export function drag(
         scope?.track(element)
         const [node, dragged] = acquireDragNode(element as HTMLElement)
         const controls = new BaseDragControls(node, releaseAxis, () => props)
-        if (dragged) dragged.controls = controls
+        dragged?.controls.add(controls)
         const removeListeners = controls.addListeners()
         const removeStyles = applyDragStyles(
             element as HTMLElement,
@@ -205,7 +205,7 @@ export function drag(
             removeListeners?.()
             controls.cancel()
             controls.stopAnimation()
-            dragged && releaseDragged(dragged)
+            dragged && releaseDragged(dragged, controls)
         }
     })
 

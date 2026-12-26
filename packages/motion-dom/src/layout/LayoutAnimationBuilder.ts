@@ -137,13 +137,11 @@ function createLayoutNode(
 export function registerLayoutProjection() {
     if (layoutProjection.create) return
     layoutProjection.create = createLayoutNode
-    const { pending } = layoutProjection
-    ;[...pending]
+    ;[...layoutProjection.dragged.values()]
         .sort((a, b) =>
             a.element.compareDocumentPosition(b.element) & 2 ? 1 : -1
         )
         .forEach(projectDragged)
-    pending.clear()
 }
 
 /**

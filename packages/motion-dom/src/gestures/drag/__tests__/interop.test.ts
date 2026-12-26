@@ -324,6 +324,81 @@ describe("drag() and animateLayout()", () => {
         }
     )
 
+    test.each([
+        ["before animateLayout() first runs", true],
+        ["after animateLayout() has run", false],
+    ])(
+        "a drag made %s keeps its projection node when another on the element stops",
+        async (_, isBefore) => {
+            let isolatedDrag!: typeof drag
+            let isolatedAnimateLayout!: typeof animateLayout
+            let isolatedUtils!: typeof import("./utils")
+            let isolatedStore!: typeof visualElementStore
+
+            jest.isolateModules(() => {
+                isolatedAnimateLayout =
+                    require("../../../layout/animate-layout").animateLayout
+                isolatedDrag = require("..").drag
+                isolatedUtils = require("./utils")
+                isolatedStore =
+                    require("../../../render/store").visualElementStore
+            })
+
+            const element = isolatedUtils.createElement()
+            element.setAttribute("data-layout", "")
+            let layoutLeft = 0
+            element.getBoundingClientRect = () => {
+                const x = /translateX\((.+?)px/.exec(element.style.transform)
+                const left = layoutLeft + (x ? parseFloat(x[1]) : 0)
+                return {
+                    left,
+                    top: 0,
+                    width: 100,
+                    height: 100,
+                    right: left + 100,
+                    bottom: 100,
+                    x: left,
+                    y: 0,
+                } as DOMRect
+            }
+
+            const other = document.createElement("div")
+            document.body.append(other)
+            const runLayout = () =>
+                isolatedAnimateLayout(other, () => {}, { duration: 0.01 })
+
+            isBefore || (await runLayout())
+
+            const stopY = isolatedDrag(element, { axis: "y", momentum: false })
+            const stopX = isolatedDrag(element, { axis: "x", momentum: false })
+            stops.push(stopX)
+
+            isBefore && (await runLayout())
+
+            const node = isolatedStore.get(element)!.projection!
+            stopY()
+            expect(node.instance).toBe(element)
+
+            const pointer = await isolatedUtils.gesture(element).to(40, 0)
+            expect(isolatedUtils.values(element).x).toBe(40)
+
+            await isolatedAnimateLayout(
+                () => {
+                    layoutLeft = 50
+                },
+                { duration: 0.05 }
+            )
+            await isolatedUtils.nextFrame()
+
+            // The layout moved 50px right, so x gives that back.
+            expect(isolatedUtils.values(element).x).toBe(-10)
+            pointer.end()
+
+            stopX()
+            expect(node.instance).toBeUndefined()
+        }
+    )
+
     test("keeps a dragged parent without data-layout in the layout tree when animateLayout() runs later", async () => {
         let isolatedDrag!: typeof drag
         let isolatedAnimateLayout!: typeof animateLayout
