@@ -481,7 +481,7 @@ export const startValueAnimation =
             !velocity &&
             (ref.springs ||= {})
 
-        const track = parent.add_(options, value, plan, onComplete)
+        const track = parent.add(options, value, plan, onComplete)
         track.composition = composition
 
         resolve(track, parent, value, resolveElement, springs)

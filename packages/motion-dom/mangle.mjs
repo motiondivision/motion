@@ -49,28 +49,17 @@ function words(file, into) {
             },
         }).outputText
     }
-    const scanner = ts.createScanner(
-        ts.ScriptTarget.Latest,
-        false,
-        ts.LanguageVariant.JSX,
-        code
-    )
-    for (
-        let token = scanner.scan();
-        token !== ts.SyntaxKind.EndOfFileToken;
-        token = scanner.scan()
-    ) {
+    const visit = (node) => {
         if (
-            token === ts.SyntaxKind.Identifier ||
-            token === ts.SyntaxKind.PrivateIdentifier ||
-            token === ts.SyntaxKind.StringLiteral ||
-            token === ts.SyntaxKind.NoSubstitutionTemplateLiteral ||
-            (token >= ts.SyntaxKind.FirstKeyword &&
-                token <= ts.SyntaxKind.LastKeyword)
+            ts.isIdentifier(node) ||
+            ts.isPrivateIdentifier(node) ||
+            ts.isStringLiteralLike(node)
         ) {
-            into.add(scanner.getTokenValue() ?? scanner.getTokenText())
+            into.add(node.text)
         }
+        ts.forEachChild(node, visit)
     }
+    visit(ts.createSourceFile("words.jsx", code, ts.ScriptTarget.Latest))
 }
 
 const first = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz$"
@@ -144,7 +133,7 @@ export function mangleInternal() {
     return {
         name: "mangle-internal",
         buildStart() {
-            map ||= internalNames()
+            map = internalNames()
         },
         renderChunk(code) {
             const s = new MagicString(code)

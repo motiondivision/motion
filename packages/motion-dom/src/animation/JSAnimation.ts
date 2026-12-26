@@ -46,7 +46,7 @@ export class JSAnimation<
         const { autoplay, startTime, onUpdate } = options
         Object.assign(this.options, { autoplay, startTime })
 
-        const track = (this.track = this.add_(
+        const track = (this.track = this.add(
             options,
             this.output as unknown as MotionValue<T>,
             { transition_: { onUpdate }, base_: options } as any,
