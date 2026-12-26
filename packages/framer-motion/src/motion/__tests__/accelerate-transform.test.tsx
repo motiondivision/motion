@@ -35,8 +35,9 @@ describe("accelerated transforms", () => {
         }
     }
 
-    test("links an animation of the transform to the timeline", () => {
+    test("links an animation of the transform to the timeline", async () => {
         const { factory } = setup()
+        await nextFrame()
         expect(factory).toHaveBeenCalledTimes(1)
         const [animation] = factory.mock.calls[0] as any
         expect(typeof animation.attachTimeline).toBe("function")

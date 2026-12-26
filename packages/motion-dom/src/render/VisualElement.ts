@@ -20,6 +20,7 @@ import { getAnimatableNone } from "../value/types/utils/animatable-none"
 import { isMotionValue } from "../value/utils/is-motion-value"
 import { Feature } from "./Feature"
 import { featureDefinitions } from "./feature-definitions"
+import { getTransformBinder } from "./utils/transform-binder"
 import { nodeStore } from "./store"
 import {
     FeatureDefinitions,
@@ -507,7 +508,16 @@ export abstract class VisualElement<
                 ? accelerate?.bind
                 : transformProps.has(key) &&
                   accelerate &&
-                  featureDefinitions.animation?.bindTransform)
+                  getTransformBinder(() => {
+                      /**
+                       * Written from JS while the binder was fetched, it
+                       * moves to the timeline now.
+                       */
+                      const current = this.bindings[key]
+                      current?.value === value &&
+                          !current.accelerate &&
+                          this.bindValue(key, value)
+                  }))
         const binding: NodeBinding = {}
 
         /**

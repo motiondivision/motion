@@ -187,11 +187,11 @@ export interface FeatureDefinition {
     Lifecycle?: any
 
     /**
-     * Plays a transform that follows a timeline, like a `y` from useScroll,
-     * as part of the element's transform animation. The animation feature
-     * carries it, as it needs the animation engine.
+     * Fetches what plays a transform that follows a timeline, like a `y`
+     * from useScroll, as part of the element's transform animation. The
+     * animation feature carries it, as that needs the animation engine.
      */
-    bindTransform?: BindAccelerated
+    loadTransformBinder?: () => Promise<BindAccelerated>
 }
 
 export type FeatureDefinitions = {

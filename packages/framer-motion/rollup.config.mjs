@@ -54,6 +54,8 @@ const umd = Object.assign({}, config, {
     output: {
         file: `dist/${pkg.name}.dev.js`,
         format: "umd",
+        // A UMD bundle is one file, so code fetched later is part of it.
+        inlineDynamicImports: true,
         name: "Motion",
         exports: "named",
         globals: { react: "React", "react/jsx-runtime": "jsxRuntime" },
