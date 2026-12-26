@@ -2,6 +2,7 @@ import { act, useEffect, useState } from "react"
 import { AnimatePresence } from ".."
 import { render } from "../../../jest.setup"
 import { usePresence } from "../use-presence"
+import { nextFrame } from "../../../gestures/__tests__/utils"
 
 type CB = () => void
 
@@ -77,7 +78,8 @@ describe("usePresence", () => {
         expect(container.firstChild).toBeTruthy()
         expect(onExitComplete).not.toHaveBeenCalled()
 
-        await act(async () => setPending(0))
+        act(() => setPending(0))
+        await act(() => nextFrame())
         expect(container.firstChild).toBeNull()
         expect(onExitComplete).toHaveBeenCalledTimes(1)
     })
@@ -113,7 +115,7 @@ describe("usePresence", () => {
         )
         rerender(<AnimatePresence onExitComplete={onExitComplete} />)
         act(() => setPendingKey("b"))
-        await act(async () => {})
+        await act(() => nextFrame())
 
         expect(container.firstChild).toBeTruthy()
         expect(onExitComplete).not.toHaveBeenCalled()

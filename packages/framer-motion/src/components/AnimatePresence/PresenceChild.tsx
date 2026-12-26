@@ -6,7 +6,7 @@ import {
     PresenceContext,
     type PresenceContextProps,
 } from "../../context/PresenceContext"
-import type { VisualElement } from "motion-dom"
+import { frame, type VisualElement } from "motion-dom"
 import { VariantLabels } from "../../motion/types"
 import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
@@ -87,11 +87,11 @@ export const PresenceChild = ({
                     presenceChildren.delete(childId)
                     /**
                      * A consumer that replaces this one registers after
-                     * this cleanup, in the same commit, so check once
-                     * registrations have settled.
+                     * this cleanup, as late as the commit's passive
+                     * effects, so check once those have run.
                      */
                     pending &&
-                        queueMicrotask(
+                        frame.postRender(
                             () =>
                                 !isPresentRef.current &&
                                 allComplete(presenceChildren) &&
