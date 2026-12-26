@@ -5,26 +5,15 @@ import { singleColorRegex } from "../utils/single-color-regex"
  * Returns true if the provided string is a color, ie rgba(0,0,0,0) or #000,
  * but false if a number or multiple colors
  */
-export const isColorString = (type: string, testProp?: string) => (v: any) => {
-    return Boolean(
-        (typeof v === "string" &&
-            singleColorRegex.test(v) &&
-            v.startsWith(type)) ||
-            (testProp &&
-                v != null &&
-                Object.prototype.hasOwnProperty.call(v, testProp))
-    )
-}
-
-const channelRegex = /-?[\d.]+(?:e[-+]?\d+)?%?/giu
+export const isColorString = (type: string, testProp?: string) => (v: any) =>
+    typeof v === "string"
+        ? v.startsWith(type) && singleColorRegex.test(v)
+        : v?.[testProp!] !== undefined
 
 /**
  * A percentage is a share of the channel's range, so 50% alpha is 0.5
  * and 100% red is 255.
  */
-const parseChannel = (v: string, range: number) =>
-    v.endsWith("%") ? (parseFloat(v) * range) / 100 : parseFloat(v)
-
 export const splitColor =
     <V extends RGBA | HSLA>(
         aName: string,
@@ -35,12 +24,13 @@ export const splitColor =
     (v: string | Color): V => {
         if (typeof v !== "string") return v as any
 
-        const [a, b, c, alpha = "1"] = v.match(channelRegex) as string[]
+        const [a, b, c, alpha = 1] = v
+            .match(/-?[\d.]+(?:e[-+]?\d+)?%?/giu)!
+            .map((channel, i) =>
+                channel.includes("%")
+                    ? (parseFloat(channel) * (i > 2 ? 1 : range)) / 100
+                    : parseFloat(channel)
+            )
 
-        return {
-            [aName]: parseChannel(a, range),
-            [bName]: parseChannel(b, range),
-            [cName]: parseChannel(c, range),
-            alpha: parseChannel(alpha, 1),
-        } as V
+        return { [aName]: a, [bName]: b, [cName]: c, alpha } as any
     }
