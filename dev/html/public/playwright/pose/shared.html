@@ -1,0 +1,88 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            #stage {
+                position: absolute;
+                left: 40px;
+                top: 40px;
+                width: 700px;
+                height: 400px;
+                perspective: 800px;
+                background: #111;
+            }
+
+            .card {
+                position: absolute;
+                left: 290px;
+                top: 120px;
+                width: 120px;
+                height: 160px;
+                background: linear-gradient(135deg, #ff2d6f, #24123a);
+            }
+
+            #modal {
+                position: fixed;
+                left: 820px;
+                top: 100px;
+                width: 300px;
+                height: 400px;
+                background: linear-gradient(135deg, #ff2d6f, #24123a);
+            }
+        </style>
+    </head>
+    <body>
+        <div id="stage"></div>
+        <div id="modal" data-layout-id="photo" hidden></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { pose, animateLayout } = window.MotionDOM
+
+            const stage = document.getElementById("stage")
+            const modal = document.getElementById("modal")
+            const cards = Array.from({ length: 3 }, (_, i) => {
+                const card = document.createElement("div")
+                card.className = "card"
+                stage.appendChild(card)
+                return card
+            })
+            cards[2].dataset.layoutId = "photo"
+
+            // Card 2 stands to the right, turned and pushed back.
+            const layout = pose(cards, {
+                at: (i) => ({ x: (i - 1) * 160, z: -i * 60, rotateY: i * 20 }),
+            })
+
+            const rect = (el) => {
+                const r = el.getBoundingClientRect()
+                return { left: r.left, top: r.top, width: r.width, height: r.height }
+            }
+
+            window.example = {
+                layout,
+                card: () => rect(cards[2]),
+                modal: () => rect(modal),
+                modalTransform: () => modal.style.transform,
+                open: (duration) =>
+                    animateLayout(
+                        () => {
+                            modal.hidden = false
+                            cards[2].style.visibility = "hidden"
+                        },
+                        { duration, ease: "linear" }
+                    ),
+                close: (duration) =>
+                    animateLayout(
+                        () => {
+                            modal.hidden = true
+                            cards[2].style.visibility = ""
+                        },
+                        { duration, ease: "linear" }
+                    ),
+            }
+        </script>
+    </body>
+</html>

@@ -112,8 +112,16 @@ export function capturePose(
 
     return (
         arrangement: Arrangement | null | undefined,
-        transition: ValueAnimationTransition = {}
+        transition: ValueAnimationTransition = {},
+        returning?: Map<number, Pose>
     ) => {
+        /**
+         * Items coming back from a shared element start where it was.
+         */
+        returning?.forEach((pose, i) => {
+            from[i] = pose
+            if (seenBefore) seenBefore[i] = true
+        })
         /**
          * To CSS: hold each item where it was while it travels to its slot,
          * with an arrangement that places nothing, then hand back to CSS.

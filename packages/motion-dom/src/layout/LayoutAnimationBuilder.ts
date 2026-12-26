@@ -1,6 +1,7 @@
 import { activeScope } from "../scope/active"
 import { capturePose } from "../pose/animate-pose"
 import { liveLayouts } from "../pose/live"
+import { captureShared } from "../pose/shared"
 import type { PoseLayout } from "../pose/pose"
 import { GroupAnimation } from "../animation/GroupAnimation"
 import { supportPlayback } from "../animation/playback"
@@ -233,14 +234,17 @@ function flushPendingBuilders() {
     const poses: [
         ReturnType<typeof capturePose>,
         PoseLayout,
-        AnimationOptions?
+        AnimationOptions | undefined,
+        ReturnType<typeof captureShared>
     ][] = []
     const posed = new Set<Element>()
     liveLayouts.forEach((layout) => {
         const owner = builders.find((b) => b.contains(layout.parent))
         if (!owner) return
         ;(layout as any).measure()
-        poses.push([capturePose(layout), layout, owner.defaultOptions])
+        const shared = captureShared([layout], owner.scope)
+        shared.skip.forEach((el) => posed.add(el))
+        poses.push([capturePose(layout), layout, owner.defaultOptions, shared])
         layout.elements.forEach((el) => posed.add(el))
     })
 
@@ -277,8 +281,17 @@ function flushPendingBuilders() {
          * same layoutId was added in this commit.
          */
         const newMemberIds = new Set<string>()
+        /**
+         * Flat elements that share an id with a posed item open from it
+         * rather than through projection.
+         */
+        const returning = poses.map(([, , options, shared]) => {
+            const map = shared.start(options as any)
+            shared.skip.forEach((el) => posed.add(el))
+            return map
+        })
         for (const builder of builders) {
-            builder.reconcileAdditions(newMemberIds)
+            builder.reconcileAdditions(newMemberIds, posed)
         }
         for (const builder of builders) {
             builder.reconcileRemovals(newMemberIds)
@@ -290,9 +303,13 @@ function flushPendingBuilders() {
 
         root?.didUpdate()
 
-        for (const [start, layout, options] of poses) {
-            start(layout.arrangement || null, options as any)
-        }
+        poses.forEach(([start, layout, options], i) =>
+            start(
+                layout.arrangement || null,
+                options as any,
+                returning[i].get(layout)
+            )
+        )
 
         /**
          * The root flushes the update on a microtask, synchronously
@@ -327,7 +344,7 @@ export class LayoutAnimationBuilder {
     private updateError: unknown
 
     constructor(
-        private scope: LayoutAnimationScope,
+        readonly scope: LayoutAnimationScope,
         private updateDom: () => void | Promise<void>,
         readonly defaultOptions?: AnimationOptions
     ) {
@@ -390,9 +407,9 @@ export class LayoutAnimationBuilder {
         return undefined
     }
 
-    reconcileAdditions(newMemberIds: Set<string>) {
+    reconcileAdditions(newMemberIds: Set<string>, skip?: Set<Element>) {
         for (const element of collectLayoutElements(this.scope)) {
-            if (this.tracked.has(element)) continue
+            if (this.tracked.has(element) || skip?.has(element)) continue
             const node = prepareNode(element, this.transitionFor(element))
             this.adopt(element, node)
             node.options.layoutId && newMemberIds.add(node.options.layoutId)
