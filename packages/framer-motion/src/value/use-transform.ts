@@ -250,9 +250,11 @@ export function useTransform<I, O, K extends string>(
     if (!isTransformer) {
         /**
          * With no input range, the second argument is the output range or
-         * map and the third is the options.
+         * map and the third is the options. A fourth argument means the
+         * input range was passed.
          */
         if (
+            !options &&
             !Array.isArray(outputRangeOrMap) &&
             !isOutputMap(outputRangeOrMap)
         ) {

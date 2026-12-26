@@ -207,6 +207,18 @@ describe("as output range with no input range", () => {
         expect(container.firstChild).toHaveStyle("transform: translateX(50px)")
     })
 
+    test("keeps an empty output map when options are passed", async () => {
+        let result: any
+        const Component = () => {
+            const progress = useMotionValue(0.5)
+            result = useTransform(progress, [0, 100], {}, { clamp: false })
+            return null
+        }
+
+        render(<Component />)
+        expect(result).toEqual({})
+    })
+
     test("works with an output map", async () => {
         const Component = () => {
             const progress = useMotionValue(0.5)
