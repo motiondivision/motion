@@ -175,4 +175,41 @@ describe("focus", () => {
 
         return expect(promise).resolves.toBe(1)
     })
+
+    test("blur only ends whileFocus on the element that had focus", async () => {
+        const ref = createRef<HTMLAnchorElement>()
+        const otherRef = createRef<HTMLAnchorElement>()
+        const opacity = motionValue(1)
+        const props = { href: "#", transition: { type: false as const } }
+
+        const { container } = render(
+            <>
+                <motion.a
+                    ref={ref}
+                    data-testid="focused"
+                    whileFocus={{ opacity: 0.1 }}
+                    style={{ opacity }}
+                    {...props}
+                />
+                <motion.a
+                    ref={otherRef}
+                    data-testid="other"
+                    whileFocus={{ opacity: 0.1 }}
+                    {...props}
+                />
+            </>
+        )
+
+        ref.current!.matches = () => true
+        otherRef.current!.matches = () => false
+
+        focus(container, "focused")
+        blur(container, "other")
+        await nextFrame()
+        expect(opacity.get()).toBe(0.1)
+
+        blur(container, "focused")
+        await nextFrame()
+        expect(opacity.get()).toBe(1)
+    })
 })
