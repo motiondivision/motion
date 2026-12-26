@@ -108,4 +108,13 @@ describe("propEffect", () => {
         expect(subject.width).toBe(200)
         expect(subject.testProp).toBe("new-value")
     })
+
+    it("keeps the methods of a function", async () => {
+        const subject: { [key: string]: any } = {}
+        const effect = propEffect.bind(null, subject)
+        effect({ x: motionValue(1) })
+
+        await nextFrame()
+        expect(subject.x).toBe(1)
+    })
 })

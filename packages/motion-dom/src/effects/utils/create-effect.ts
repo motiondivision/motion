@@ -84,6 +84,12 @@ export interface Effect<Subject extends object = object>
      * The node for `subject`, made if it has none.
      */
     node(subject: Subject): MotionNode<Subject>
+
+    /**
+     * How the effect's nodes bind a key. An effect is a function, so
+     * `bind` would hide its own.
+     */
+    bindValue: MotionNode<Subject>["bind"]
 }
 
 /**
@@ -173,5 +179,6 @@ export function createEffect<Subject extends object>(
         flush: (subject: Subject) => state(subject)?.flush(),
         state,
         node: getNode,
+        bindValue: addValue as MotionNode<Subject>["bind"],
     })
 }
