@@ -96,6 +96,58 @@ describe("snap()", () => {
     })
 })
 
+describe("snap() within constrain()", () => {
+    test("rests on the nearest multiple inside the limits", () => {
+        const value = snap(constrain(0, { min: -100, max: 100 }), 90)
+        expect(value.destination!(100)).toBe(90)
+        expect(value.destination!(140)).toBe(90)
+        expect(value.destination!(-100)).toBe(-90)
+        const odd = snap(constrain(1, { min: 1, max: 6 }), 4)
+        expect(odd.destination!(6)).toBe(4)
+        expect(odd.destination!(1)).toBe(4)
+    })
+
+    test("rests on the nearest point inside the limits", () => {
+        const value = snap(constrain(3, { min: 1, max: 6 }), [0, 2, 3, 5, 7])
+        expect(value.destination!(1)).toBe(2)
+        expect(value.destination!(0)).toBe(2)
+        expect(value.destination!(6.9)).toBe(5)
+    })
+})
+
+describe("paginate() over uneven stops", () => {
+    const lab = () =>
+        paginate(
+            snap(
+                constrain(3, { min: 1, max: 6, elastic: true }),
+                [0, 2, 3, 5, 7]
+            )
+        )
+
+    test("pages are the resting points inside the limits", () => {
+        const pages = lab()
+        expect(pages.stops).toEqual([2, 3, 5])
+        expect(pages.count).toBe(3)
+        expect(pages.target).toBe(3)
+        expect(pages.index).toBe(1)
+    })
+
+    test("resolve() takes and returns a position", () => {
+        const pages = lab()
+        expect(pages.resolve(4.2)).toBe(5)
+        expect(pages.resolve(1)).toBe(2)
+        expect(pages.resolve(0)).toBe(2)
+    })
+
+    test("goTo() takes an index into the stops", () => {
+        const pages = lab()
+        expect(pages.goTo(2)).toBe(5)
+        expect(pages.index).toBe(2)
+        expect(pages.goTo(0)).toBe(2)
+        expect(pages.goTo(9)).toBe(5)
+    })
+})
+
 describe("paginate()", () => {
     test("paginate(number) is constrain + snap + paginate", () => {
         const pages = paginate(0, { count: 11 })
@@ -123,8 +175,58 @@ describe("paginate()", () => {
             paginate(constrain(0, { min: 0, max: 10 }), { count: 12 })
         ).toThrow(/count 12 disagrees/)
         expect(() =>
-            paginate(constrain(0, { min: 1, max: 11 }), { count: 11 })
-        ).toThrow(/disagrees/)
+            paginate(snap(constrain(2, { min: 2, max: 5 }), [2, 3, 5]), {
+                count: 4,
+            })
+        ).toThrow(/count 4 disagrees/)
+    })
+
+    test("pages can start at any position", () => {
+        const pages = paginate(constrain(1, { min: 1, max: 11 }), { count: 11 })
+        expect(pages.count).toBe(11)
+        expect(pages.prev()).toBe(1)
+        expect(pages.resolve(0)).toBe(1)
+        expect(pages.next()).toBe(2)
+    })
+
+    test("next() and prev() step between irregular stops", () => {
+        const stopsAt = [2, 3, 5]
+        const pages = paginate(
+            snap(constrain(3, { min: 2, max: 5, elastic: true }), stopsAt)
+        )
+        expect(pages.count).toBe(3)
+        expect(pages.target).toBe(3)
+        expect(pages.next()).toBe(5)
+        expect(pages.next()).toBe(5)
+        expect(pages.prev()).toBe(3)
+        expect(pages.prev()).toBe(2)
+        expect(pages.prev()).toBe(2)
+    })
+
+    test("next() isn't stuck where the next stop is two away", () => {
+        const pages = paginate(
+            snap(constrain(1, { min: 0, max: 5 }), [0, 1, 3, 5])
+        )
+        expect(pages.next()).toBe(3)
+        expect(pages.next()).toBe(5)
+        expect(pages.prev()).toBe(3)
+        expect(pages.prev()).toBe(1)
+    })
+
+    test("next() steps by a snap() step", () => {
+        const pages = paginate(snap(constrain(0, { min: 0, max: 1 }), 0.25))
+        expect(pages.count).toBe(5)
+        expect(pages.next()).toBe(0.25)
+        expect(pages.next()).toBe(0.5)
+    })
+
+    test("next() passes stops a snap() function lands between", () => {
+        const pages = paginate(
+            snap(constrain(0, { min: 0, max: 9 }), (v) => Math.round(v / 3) * 3)
+        )
+        expect(pages.next()).toBe(3)
+        expect(pages.next()).toBe(6)
+        expect(pages.prev()).toBe(3)
     })
 
     test("without a count or limits, it throws", () => {
@@ -342,7 +444,12 @@ describe("paginate() with gestures", () => {
         stops.push(wheel(element, { x: pages, distance: -width }))
 
         const e = new Event("wheel", { cancelable: true }) as any
-        Object.assign(e, { deltaX: 0, deltaY: 30, deltaMode: 0, shiftKey: true })
+        Object.assign(e, {
+            deltaX: 0,
+            deltaY: 30,
+            deltaMode: 0,
+            shiftKey: true,
+        })
         element.dispatchEvent(e)
         expect(e.defaultPrevented).toBe(true)
         expect(pages.get()).toBeCloseTo(0.1, 5)
@@ -513,7 +620,12 @@ describe("paginate() with gestures", () => {
         stops.push(wheel(element, { y: pages, distance: -width }))
 
         const e = new Event("wheel", { cancelable: true }) as any
-        Object.assign(e, { deltaX: 0, deltaY: 120, deltaMode: 0, ctrlKey: true })
+        Object.assign(e, {
+            deltaX: 0,
+            deltaY: 120,
+            deltaMode: 0,
+            ctrlKey: true,
+        })
         element.dispatchEvent(e)
         expect(e.defaultPrevented).toBe(false)
         expect(pages.get()).toBe(0)

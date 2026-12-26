@@ -4,15 +4,17 @@ import type { ValueAnimationTransition } from "../animation/types"
 import type { MotionValueEventCallbacks } from "."
 import { MotionValue } from "."
 import { constrainValue } from "./constrain-value"
+import { snapPoints } from "./snap-value"
 
 /**
  * @public
  */
 export interface PaginateOptions {
     /**
-     * How many pages there are. Pages are numbered from `0` to
-     * `count - 1`. Can be left out for a value from `constrain()`, whose
-     * `max` sets it.
+     * How many pages there are. `paginate(number)` numbers them from `0`
+     * to `count - 1`. For a value, pages are its resting points from
+     * `snap()` (every whole number without it), from its `constrain()`
+     * `min` (or `0`) to its `max`, and the count can be left out.
      */
     count?: number
 
@@ -47,11 +49,28 @@ export interface Pages extends MotionValue<number> {
      */
     readonly held: boolean
 
+    /**
+     * The count of pages: the resting points `goTo()` indexes.
+     */
     readonly count: number
 
     /**
+     * Where each page rests, in order. `[0, 1, …, count - 1]` for
+     * `paginate(0, { count })`; `[2, 3, 5]` for a value from
+     * `constrain()` with `min: 1, max: 6` and `snap()` points
+     * `[0, 2, 3, 5, 7]`.
+     */
+    readonly stops: readonly number[]
+
+    /**
+     * The index of `target` in `stops`.
+     */
+    readonly index: number
+
+    /**
      * Animate to the page after `target`, and return it. Called twice,
-     * it moves two pages. Does nothing while `held`.
+     * it moves two pages, even where pages are spaced unevenly, like
+     * `snap(range, [2, 3, 5])`. Does nothing while `held`.
      */
     next(transition?: ValueAnimationTransition): number
 
@@ -61,17 +80,18 @@ export interface Pages extends MotionValue<number> {
     prev(transition?: ValueAnimationTransition): number
 
     /**
-     * Animate to a page, and return it.
+     * Animate to the page at an index into `stops`, and return where it
+     * rests.
      */
     goTo(index: number, transition?: ValueAnimationTransition): number
 
     /**
-     * The page a value sent towards `position` comes to rest on. It
-     * reads nothing else and moves nothing.
+     * Where a value sent towards `position` comes to rest. It reads
+     * nothing else and moves nothing.
      */
     resolve(position: number): number
 
-    on(eventName: "target", callback: (index: number) => void): VoidFunction
+    on(eventName: "target", callback: (target: number) => void): VoidFunction
     on(eventName: "held", callback: (held: boolean) => void): VoidFunction
     on<EventName extends keyof MotionValueEventCallbacks<number>>(
         eventName: EventName,
@@ -95,7 +115,7 @@ const defaultTransition: ValueAnimationTransition = {
  * drag(viewport, { axis: "x", x: pages, distance: () => -viewport.offsetWidth })
  * styleEffect(track, { x: transformValue(() => -pages.get() * viewport.offsetWidth) })
  *
- * pages.on("target", (index) => updateDots(index))
+ * pages.on("target", () => updateDots(pages.index))
  * next.onclick = () => pages.next()
  * ```
  *
@@ -117,51 +137,79 @@ export function paginate(
         transition = defaultTransition,
     }: PaginateOptions = {}
 ): Pages {
-    let value: MotionValue<number>
+    const value =
+        typeof position === "number"
+            ? (invariant(
+                  count !== undefined,
+                  "paginate(number) needs a count, like paginate(0, { count: 11 })."
+              ),
+              constrainValue(position, { min: 0, max: count! - 1, elastic }))
+            : position
 
-    if (typeof position === "number") {
-        invariant(
-            count !== undefined,
-            "paginate(number) needs a count, like paginate(0, { count: 11 })."
-        )
-        value = constrainValue(position, { min: 0, max: count! - 1, elastic })
-    } else {
-        value = position
-        const max = value.limits?.max
-        count ??= max === undefined ? undefined : max + 1
+    const points = snapPoints.get(value)
+    const list = Array.isArray(points) && points
+    const step = typeof points === "number" ? points : 1
+    const first = value.limits?.min ?? (list ? Math.min(...list) : 0)
+    const last =
+        value.limits?.max ??
+        (list
+            ? Math.max(...list)
+            : count === undefined
+            ? NaN
+            : first + (count - 1) * step)
 
-        invariant(
-            count !== undefined,
-            "paginate(value) needs a value from constrain() with a max, or a count."
-        )
-        invariant(
-            (value.limits?.min ?? 0) === 0 &&
-                (max === undefined || max === count! - 1),
-            `paginate(): count ${count} disagrees with constrain()'s min ${value.limits?.min} and max ${max}. Pages run from 0 to count - 1, so give one: the limits, or the count.`
-        )
+    invariant(
+        last === last,
+        "paginate(value) needs a value from constrain() with a max, or a count."
+    )
+
+    const rest = value.destination || Math.round
+    const resolve = (v: number) =>
+        clamp(first, last, rest(clamp(first, last, v))) || 0
+
+    /**
+     * Every page in order, so next() and prev() step to the page beside
+     * the target, however unevenly pages are spaced. A snap() function
+     * is sampled finely to find its resting points.
+     */
+    const stops: number[] = list
+        ? list.filter((p) => p >= first && p <= last).sort((a, b) => a - b)
+        : []
+    if (!list) {
+        const increment =
+            (typeof points === "function" ? (last - first) / 1000 : step) || 1
+        for (let v = first; v <= last + increment / 2; v += increment) {
+            const stop = resolve(v)
+            if (stop !== stops[stops.length - 1]) stops.push(stop)
+        }
     }
+
+    invariant(
+        count === undefined || count === stops.length,
+        `paginate(): count ${count} disagrees with the ${stops.length} resting points from ${first} to ${last} that constrain() and snap() give. Give one: the limits, or the count.`
+    )
 
     const pages = value as unknown as Pages & {
         target: number
         held: boolean
         count: number
+        stops: number[]
+        index: number
     }
-    const last = count! - 1
-    const rest = value.destination || Math.round
-    const resolve = (v: number) =>
-        clamp(0, last, rest(clamp(0, last, v))) || 0
 
-    const targetEvents = new SubscriptionManager<(index: number) => void>()
+    const targetEvents = new SubscriptionManager<(target: number) => void>()
     const heldEvents = new SubscriptionManager<(held: boolean) => void>()
 
-    const setTarget = (index: number) => {
-        if (index === pages.target) return
-        pages.target = index
-        targetEvents.notify(index)
+    const setTarget = (position: number) => {
+        if (position === pages.target) return
+        pages.target = position
+        pages.index = stops.indexOf(position)
+        targetEvents.notify(position)
     }
 
-    pages.count = count!
-    pages.target = resolve(value.get())
+    pages.count = stops.length
+    pages.stops = stops
+    setTarget(resolve(value.get()))
     pages.held = false
     pages.resolve = resolve
 
@@ -181,13 +229,21 @@ export function paginate(
         heldEvents.notify(held)
     }
 
-    pages.goTo = (index, options = transition) => {
-        if (pages.held) return pages.target
-        animateSingleValue(pages, index, options)
+    const aim = (position: number, options = transition) => {
+        if (!pages.held) animateSingleValue(pages, position, options)
         return pages.target
     }
-    pages.next = (options) => pages.goTo(pages.target + 1, options)
-    pages.prev = (options) => pages.goTo(pages.target - 1, options)
+    const beside = (direction: number) => {
+        const { target } = pages
+        const ahead = stops.filter((s) => (s - target) * direction > 0)
+        return ahead.length
+            ? ahead[direction > 0 ? 0 : ahead.length - 1]
+            : target
+    }
+    pages.goTo = (index, options) =>
+        aim(stops[clamp(0, stops.length - 1, Math.round(index))], options)
+    pages.next = (options) => aim(beside(1), options)
+    pages.prev = (options) => aim(beside(-1), options)
 
     const jump = pages.jump.bind(pages)
     pages.jump = (v, endAnimation) => {

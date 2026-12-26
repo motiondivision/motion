@@ -9,15 +9,35 @@ import { motionValue, type MotionValue } from "."
 export type SnapPoints = number | number[] | ((v: number) => number)
 
 /**
- * The resting point nearest `v`. Pure: it reads nothing but its
- * arguments, so it runs in Node.
+ * The points each value from `snap()` was given, so `paginate()` can step
+ * between them.
  */
-export function resolveSnap(points: SnapPoints, v: number): number {
-    if (typeof points === "function") return points(v)
-    if (typeof points === "number") return Math.round(v / points) * points
+export const snapPoints = new WeakMap<MotionValue<number>, SnapPoints>()
 
-    let nearest = points[0]
-    for (const point of points) {
+/**
+ * The resting point nearest `v`, between `min` and `max` where any
+ * resting point is. Pure: it reads nothing but its arguments, so it runs
+ * in Node.
+ */
+export function resolveSnap(
+    points: SnapPoints,
+    v: number,
+    min = -Infinity,
+    max = Infinity
+): number {
+    v = clamp(min, max, v)
+    if (typeof points === "function") return clamp(min, max, points(v))
+    if (typeof points === "number") {
+        let point = Math.round(v / points) * points
+        if (point > max) point = Math.floor(max / points) * points
+        if (point < min) point = Math.ceil(min / points) * points
+        return point > max ? v : point
+    }
+
+    const inside = points.filter((p) => p >= min && p <= max)
+    if (!inside.length) return v
+    let nearest = inside[0]
+    for (const point of inside) {
         if (Math.abs(point - v) < Math.abs(nearest - v)) nearest = point
     }
     return nearest
@@ -52,9 +72,10 @@ export function snap(
 ): MotionValue<number> {
     const snapped = typeof value === "number" ? motionValue(value) : value
 
+    snapPoints.set(snapped, points)
     snapped.destination = (v: number) => {
-        const { min = -Infinity, max = Infinity } = snapped.limits || {}
-        return clamp(min, max, resolveSnap(points, clamp(min, max, v)))
+        const { min, max } = snapped.limits || {}
+        return resolveSnap(points, v, min, max)
     }
 
     /**
