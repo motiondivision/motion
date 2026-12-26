@@ -1,6 +1,7 @@
 import { cancelFrame, frame, frameData, resize, Process } from "motion-dom"
 import { noop } from "motion-utils"
 import { createScrollInfo, updateScrollInfo } from "./info"
+import type { Insets } from "./offsets/inset"
 import { createOnScrollHandler } from "./on-scroll-handler"
 import {
     OnScrollHandler,
@@ -37,8 +38,9 @@ function createContainerState(container: Element): ContainerState {
     const measureAll = () => {
         updateScrollInfo(container, info, frameData.timestamp)
 
+        const insets: Insets = new Map()
         for (const handler of handlers) {
-            handler.measure(info)
+            handler.measure(info, insets)
         }
 
         frame.preUpdate(notifyAll)
