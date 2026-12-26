@@ -1433,11 +1433,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * main thread, these animations stay there until they end, even
          * if something is holding it there already.
          */
-        canReturn || tracks.forEach((track) => (track.canAccelerate = false))
+        tracks.forEach((track) => {
+            track.isAccelerated() && track.sync()
+            canReturn || (track.canAccelerate = false)
+        })
 
         if (group.isJS || isEnded) return
-
-        tracks.forEach((track) => track.isAccelerated() && track.sync())
 
         group.isJS = true
         built.clear()
