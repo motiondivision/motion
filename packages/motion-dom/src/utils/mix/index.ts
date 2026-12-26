@@ -1,13 +1,12 @@
-import { sanitize } from "../../value/types/utils/sanitize"
 import { getMixer } from "./complex"
-import { mixNumber as mixNumberImmediate } from "./number"
+import { mixNumber as mixNumberImmediate, mixSanitized } from "./number"
 import { Mixer } from "./types"
 
 /**
  * A single number with an optional unit, e.g. "50%", "-10px", ".5em".
  * Exponents don't match, so they fall through to the complex mixer.
  */
-const unitValue = /^(-?(?:\d+(?:\.\d*)?|\.\d+))([a-z%]*)$/iu
+const unitValue = /^-?(?:\d+(?:\.\d*)?|\.\d+)([a-z%]*)$/iu
 
 /**
  * Most CSS values Motion mixes are a single number with a unit. Mixing
@@ -15,17 +14,11 @@ const unitValue = /^(-?(?:\d+(?:\.\d*)?|\.\d+))([a-z%]*)$/iu
  * ("25%", "0.33333px") without tokenising both strings.
  */
 function mixUnit(from: string, to: string): Mixer<string> | undefined {
-    const a = unitValue.exec(from)
-    if (!a) return
-    const b = unitValue.exec(to)
-    if (!b || a[2] !== b[2]) return
-
-    const unit = a[2]
-    const origin = parseFloat(a[1])
-    const target = parseFloat(b[1])
-
-    return (p: number) =>
-        sanitize(mixNumberImmediate(origin, target, p)) + unit
+    const target = unitValue.test(from) && unitValue.exec(to)
+    if (target) {
+        const mixer = mixSanitized(parseFloat(from), parseFloat(to))
+        return (p: number) => mixer(p) + target[1]
+    }
 }
 
 export function mix<T>(from: T, to: T): Mixer<T>

@@ -1,4 +1,5 @@
 import { mix } from "../"
+import { mixComplex } from "../complex"
 
 describe("mix", () => {
     test("Supports legacy immediate call syntax", () => {
@@ -53,6 +54,21 @@ describe("mix", () => {
         // Exponents fall through to the complex mixer, which reads 1e2 as 100
         expect(mix("1e2px", "3e2px")(0.5)).toBe("200px")
         expect(mix("10px 0px", "20px 10px")(0.5)).toBe("15px 5px")
+    })
+
+    test("mixes single values with different units in the target's unit", () => {
+        const pairs = [
+            ["0", "100px"],
+            ["10px", "20PX"],
+            ["-5%", "1.5em"],
+            ["10px", "0"],
+        ]
+        for (const [from, to] of pairs) {
+            for (const p of [-0.2, 0, 0.3, 1, 1.2]) {
+                expect(mix(from, to)(p)).toBe(mixComplex(from, to)(p))
+            }
+        }
+        expect(mix("10px", "20PX")(0.5)).toBe("15PX")
     })
 
     test("mixes binary visibility", () => {

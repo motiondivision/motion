@@ -10,7 +10,7 @@ const channel = (v: string, i: number, size: number) => {
     return size > 1 ? c : c + c
 }
 
-function parseHex(v: string): RGBA {
+export function parseHex(v: string): RGBA {
     const size = v.length > 5 ? 2 : 1
     const alpha = channel(v, 3, size)
 

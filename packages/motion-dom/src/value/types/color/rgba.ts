@@ -2,7 +2,7 @@ import { clamp } from "motion-utils"
 import { alpha as alphaType } from "../numbers"
 import { RGBA } from "../types"
 import { sanitize } from "../utils/sanitize"
-import { isColorString, splitColor } from "./utils"
+import { isColorString, parseChannels } from "./utils"
 
 export const rgbUnit = {
     test: (v: any) => typeof v === "number",
@@ -21,8 +21,13 @@ export const rgbaTransform = ({ red, green, blue, alpha = 1 }: RGBA) =>
     sanitize(alphaType.transform(alpha)) +
     ")"
 
+export const parseRgba = (v: string): RGBA => {
+    const [red, green, blue, alpha = 1] = parseChannels(v)
+    return { red, green, blue, alpha }
+}
+
 export const rgba = {
     test: /*@__PURE__*/ isColorString("rgb", "red"),
-    parse: /*@__PURE__*/ splitColor<RGBA>("red", "green", "blue"),
+    parse: (v: string | RGBA) => (typeof v === "string" ? parseRgba(v) : v),
     transform: rgbaTransform,
 }

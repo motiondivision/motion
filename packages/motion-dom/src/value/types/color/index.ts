@@ -1,26 +1,28 @@
 import { HSLA, RGBA } from "../types"
-import { hex } from "./hex"
-import { hsla } from "./hsla"
-import { rgba } from "./rgba"
+import { singleColorRegex } from "../utils/single-color-regex"
+import { parseHex } from "./hex"
+import { hslaTransform, parseHsla } from "./hsla"
+import { parseRgba, rgbaTransform } from "./rgba"
 
 export const color = {
-    test: (v: any) => rgba.test(v) || hex.test(v) || hsla.test(v),
-    parse: (v: any): RGBA | HSLA => {
-        if (rgba.test(v)) {
-            return rgba.parse(v)
-        } else if (hsla.test(v)) {
-            return hsla.parse(v)
-        } else {
-            return hex.parse(v)
-        }
-    },
-    transform: (v: HSLA | RGBA | string) => {
-        return typeof v === "string"
+    test: (v: any): boolean =>
+        typeof v === "string"
+            ? singleColorRegex.test(v)
+            : v?.red !== undefined || v?.hue !== undefined,
+    parse: (v: any): RGBA | HSLA =>
+        typeof v !== "string"
             ? v
-            : v.hasOwnProperty("red")
-            ? rgba.transform(v as RGBA)
-            : hsla.transform(v as HSLA)
-    },
+            : v[0] === "#"
+            ? parseHex(v)
+            : /^r/i.test(v)
+            ? parseRgba(v)
+            : parseHsla(v),
+    transform: (v: HSLA | RGBA | string) =>
+        typeof v === "string"
+            ? v
+            : "red" in v
+            ? rgbaTransform(v)
+            : hslaTransform(v),
     getAnimatableNone: (v: string) => {
         const parsed = color.parse(v)
         parsed.alpha = 0
