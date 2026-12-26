@@ -22,9 +22,8 @@ import { WithPromise } from "./utils/WithPromise"
 import { Mixer } from "../utils/mix/types"
 import type { MotionValue } from "../value"
 import type { ValuePlan } from "./animate/multi-value"
-import {
-    canAccelerateTransform,
-    joinGroup,
+import type {
+    TransformComposition,
     TransformGroup,
 } from "./waapi/transforms/TransformAnimation"
 import {
@@ -118,7 +117,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
      * A transform, composed with its element's other transforms into one
      * WAAPI animation by its group while it can be.
      */
-    isTransform?: boolean
+    composition?: TransformComposition
     group?: TransformGroup
     scrollTimeline?: TimelineWithFallback
 
@@ -160,12 +159,12 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
         /**
          * Before its type is replaced with its generator.
          */
-        if (this.isTransform) {
-            this.canAccelerate = canAccelerateTransform(this.options)
+        if (this.composition) {
+            this.canAccelerate = this.composition.canAccelerate(this.options)
         }
         initTrack(this, this.canAccelerate)
         this.parent.onTrackReady(this)
-        this.isTransform && this.parent.state === "running" && joinTrack(this)
+        this.composition && this.parent.state === "running" && joinTrack(this)
     }
 
     /**
@@ -314,7 +313,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
  */
 function joinTrack(track: ValueTrack) {
     anchor(track.parent, time.now())
-    const group = (track.group = joinGroup(track))
+    const group = (track.group = track.composition!.join(track))
     group.isJS || group.schedule(false)
 }
 
@@ -576,8 +575,9 @@ export class MultiValueAnimation
             last[2] === key
         ) {
             last[4][track.name] = track.options.keyframes as any
-            ;(last[3] as any).shares++
-            ;((native = last[3]).effect as KeyframeEffect).setKeyframes(last[4])
+            native = last[3]
+            shares.set(native, (shares.get(native) || 1) + 1)
+            ;(native.effect as KeyframeEffect).setKeyframes(last[4])
             watch((track.native = native), track)
         } else {
             native = playPooled(track, element, timing)
@@ -819,6 +819,12 @@ const poolKey = (
           ] + ""
 
 /**
+ * Shared values can replay or follow a timeline after watch() detaches.
+ * Keep their count off the browser animation across those transitions.
+ */
+const shares = new WeakMap<Animation, number>()
+
+/**
  * Make the WAAPI animation of a track.
  */
 function playPooled(
@@ -834,7 +840,6 @@ function playPooled(
     if (easing) frames.easing = easing
 
     const native = animateStyle(element, frames, { ...timing, delay })
-    ;(native as any).shares = 1
     watch((track.native = native), track)
     return native
 }
@@ -954,7 +959,9 @@ function release(anim: MultiValueAnimation, track: ValueTrack) {
     /**
      * Values it shares the WAAPI animation with play on without it.
      */
-    const isShared = --(native as any).shares > 0
+    const remaining = (shares.get(native) || 1) - 1
+    const isShared = remaining > 0
+    if (isShared) shares.set(native, remaining)
     isShared &&
         (native.effect as KeyframeEffect).setKeyframes(
             (native.effect as KeyframeEffect)
@@ -1047,7 +1054,7 @@ export function regroup(
     for (const track of anim.tracks) {
         const { group } = track
         if (
-            !track.isTransform ||
+            !track.composition ||
             !track.isReady ||
             track.isStopped ||
             track.isDone ||
@@ -1182,6 +1189,6 @@ export function watch(native: Animation, track?: ValueTrack, isOn = true) {
     tracks = track
         ? tracks.filter((other) => other !== track).concat(isOn ? track : [])
         : []
-    ;(native as any).tracks = tracks
+    ;(native as any).tracks = tracks.length ? tracks : undefined
     native.onfinish = tracks.length ? onNativeFinish : null
 }

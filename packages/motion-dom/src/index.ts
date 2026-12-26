@@ -100,7 +100,11 @@ export * from "./gestures/drag/state/controls"
 export * from "./gestures/drag/state/is-active"
 export * from "./gestures/drag/state/set-active"
 export * from "./gestures/drag/types"
-export * from "./gestures/drag/VisualElementDragControls"
+export { VisualElementDragControls } from "./gestures/drag/component"
+export {
+    expectsResolvedDragConstraints,
+    type DragControlOptions,
+} from "./gestures/drag/VisualElementDragControls"
 export * from "./gestures/hover"
 export * from "./gestures/pan/PanSession"
 export * from "./gestures/pan/types"
@@ -215,8 +219,8 @@ export type {
 export {
     getFeatureDefinitions,
     setFeatureDefinitions,
-    VisualElement,
-} from "./render/VisualElement"
+} from "./render/feature-definitions"
+export { VisualElement } from "./render/VisualElement"
 export type { MotionStyle } from "./render/VisualElement"
 
 // Animation State

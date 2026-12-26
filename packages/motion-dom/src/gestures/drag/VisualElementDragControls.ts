@@ -1,6 +1,5 @@
 import { Axis, invariant, noop, Point } from "motion-utils"
-import { animateMotionValue } from "../../animation/interfaces/motion-value"
-import type { Transition } from "../../animation/types"
+import type { ValueAnimationTransition } from "../../animation/types"
 import { getVariableValue } from "../../animation/utils/css-variables-conversion"
 import { isCSSVariableToken } from "../../animation/utils/is-css-variable"
 import { addDomEvent } from "../../events/add-dom-event"
@@ -22,6 +21,7 @@ import { measurePageBox } from "../../projection/utils/measure"
 import type { VisualElement } from "../../render/VisualElement"
 import { addToScope } from "../../scope/active"
 import { mixNumber } from "../../utils/mix/number"
+import type { MotionValue } from "../../value"
 import { percent, px } from "../../value/types/numbers/units"
 import { addValueToWillChange } from "../../value/will-change/add-will-change"
 import type { PanInfo } from "../pan/types"
@@ -89,7 +89,14 @@ export interface DragControlOptions {
 
 type DragDirection = "x" | "y"
 
-export class VisualElementDragControls {
+export type ReleaseAxis = (
+    axis: DragDirection,
+    value: MotionValue<number>,
+    transition: ValueAnimationTransition<number>,
+    element: VisualElement<HTMLElement>
+) => Promise<void>
+
+export class BaseDragControls {
     visualElement: VisualElement<HTMLElement>
 
     panSession?: PanSession
@@ -146,6 +153,7 @@ export class VisualElementDragControls {
 
     constructor(
         visualElement: VisualElement<HTMLElement>,
+        private releaseAxis: ReleaseAxis,
         readProps: () => MotionNodeOptions = () => visualElement.getProps()
     ) {
         this.visualElement = visualElement
@@ -572,41 +580,20 @@ export class VisualElementDragControls {
             )
                 transition = { min: 0, max: 0 }
 
-            const inertia: Transition = {
+            const inertia: ValueAnimationTransition<number> = {
                 type: "inertia",
                 velocity: axisVelocity(axis),
                 ...options,
                 ...transition,
             }
 
-            // If we're not animating on an externally-provided `MotionValue` we can use the
-            // component's animation controls which will handle interactions with whileHover (etc),
-            // otherwise we just have to animate the `MotionValue` itself.
-            return this.startAxisValueAnimation(axis, inertia)
+            const value = this.getAxisMotionValue(axis)
+            addValueToWillChange(this.visualElement, axis)
+            return this.releaseAxis(axis, value, inertia, this.visualElement)
         })
 
         // Run all animations and then resolve the new drag constraints.
         return Promise.all(momentumAnimations).then(onDragTransitionEnd)
-    }
-
-    private startAxisValueAnimation(
-        axis: DragDirection,
-        transition: Transition
-    ) {
-        const axisValue = this.getAxisMotionValue(axis)
-
-        addValueToWillChange(this.visualElement, axis)
-
-        return axisValue.start(
-            animateMotionValue(
-                axis,
-                axisValue,
-                0,
-                transition,
-                this.visualElement,
-                false
-            )
-        )
     }
 
     stopAnimation() {

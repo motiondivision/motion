@@ -1,4 +1,9 @@
-import { animateElement as animate } from "../../../animate/element"
+import {
+    animateElement as animate,
+    getElementNode,
+} from "../../../animate/element"
+import { animateSingleValue } from "../../../animate/single-value"
+import { animateMotionValue } from "../../../interfaces/motion-value"
 import { ValueTrack } from "../../../MultiValueAnimation"
 import * as groups from "../groups"
 import { repaintLimit } from "../groups"
@@ -378,6 +383,24 @@ describe("independent transform acceleration", () => {
          */
         expect(options.duration).toBeLessThan(1000.001)
         expect(startTime).not.toBe(null)
+    })
+
+    it("only groups a value when animated as a named property", async () => {
+        const element = document.createElement("div")
+        const x = getElementNode(element).getValue("x", 0)
+        const transition = { duration: 1, ease: "linear" } as const
+
+        const scalar = animateSingleValue(x, 100, transition)
+        unstopped.push(scalar)
+        await nextFrame()
+        expect(running(element)).toHaveLength(0)
+
+        x.run(animateMotionValue("x", x, 200, transition))
+        unstopped.push(x)
+        await nextFrame()
+        expect(running(element)).toHaveLength(1)
+        const { transform } = running(element)[0].keyframes
+        expect(transform[transform.length - 1]).toBe("translateX(200px) ")
     })
 
     it("composes opacity into the WAAPI animation of the transforms it moves with", async () => {

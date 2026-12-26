@@ -26,7 +26,7 @@ import { mapEasingToNativeEasing } from "../waapi/easing/map-easing"
 import { keyframes as keyframesType } from "../generators/keyframes"
 import { spring } from "../generators/spring"
 import { createGeneratorEasing } from "../generators/utils/create-generator-easing"
-import { canGroupValue } from "../waapi/transforms/TransformAnimation"
+import type { getTransformComposition } from "../waapi/transforms/TransformAnimation"
 import { isInspected } from "../utils/notify-inspector"
 import { supportPlayback } from "../playback"
 
@@ -318,10 +318,10 @@ function resolve(
 
         if (
             canAnimateValue &&
-            !track.isTransform &&
+            !track.composition &&
             supportsBrowserAnimation(options as any)
         ) {
-            replaceTransitionType(options)
+            replaceTransitionType(options, keyframesType)
             const { plan } = track
             const timing =
                 options.type === keyframesType
@@ -362,16 +362,17 @@ function resolve(
 }
 
 /**
- * Start a value's animation on the call's shared animation, or on an animation of its
- * own when it can't share it.
+ * Add a value to the caller's shared clock. Without one, give the
+ * value a clock of its own and start it here.
  */
 export const startValueAnimation =
     <V extends AnyResolvedKeyframe>(
-        ref: MultiValueRef,
+        shared: MultiValueRef | undefined,
         name: string,
         value: MotionValue<V>,
         target: any,
-        transition: any,
+        transition: any = {},
+        getComposition?: typeof getTransformComposition,
         element?: AnimationElement,
         composes?: boolean,
         /**
@@ -382,6 +383,7 @@ export const startValueAnimation =
         isHandoff?: boolean
     ): StartAnimation =>
     (onComplete) => {
+        const ref = shared || {}
         const valueTransition = getValueTransition(transition, name) || {}
         const keyframes = Array.isArray(target) ? target : [null, target]
         const plan = getPlan(ref, name, valueTransition, keyframes, element)
@@ -435,7 +437,7 @@ export const startValueAnimation =
          * Transforms and other compositor values on an HTML element join
          * its group, which plays them in one WAAPI animation.
          */
-        const isTransform = canGroupValue(name, value, composes)
+        const composition = getComposition?.(name, value, composes)
 
         /**
          * An inspector controls the animations it is told of, including
@@ -455,12 +457,12 @@ export const startValueAnimation =
         /**
          * Then, or if it must start now, its origin is its value's.
          */
-        if (isHandoff || base.isSync) element = undefined
+        const resolveElement = isHandoff || base.isSync ? undefined : element
 
         const options: ValueAnimationOptions<any> = {
             ...base,
-            element,
-            ease: isTransform ? base.ease : (planEase(plan) as any),
+            element: resolveElement,
+            ease: composition ? base.ease : (planEase(plan) as any),
             keyframes,
             times: valueTransition.times,
             delay,
@@ -474,15 +476,16 @@ export const startValueAnimation =
          */
         const { type } = options as any
         const springs =
-            isTransform &&
+            composition &&
             (type === "spring" || type === spring) &&
             !velocity &&
             (ref.springs ||= {})
 
         const track = parent.add(options, value, plan, onComplete)
-        track.isTransform = isTransform
+        track.composition = composition
 
-        resolve(track, parent, value, element, springs)
+        resolve(track, parent, value, resolveElement, springs)
+        shared || parent.start()
 
         return track
     }

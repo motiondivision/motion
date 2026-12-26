@@ -1,6 +1,6 @@
 {
     "name": "framer-motion",
-    "version": "15.0.2",
+    "version": "15.0.3",
     "description": "A simple and powerful JavaScript animation library",
     "main": "dist/cjs/index.js",
     "module": "dist/es/index.mjs",
@@ -111,7 +111,7 @@
         "measure": "rollup -c ./rollup.size.config.mjs"
     },
     "dependencies": {
-        "motion-dom": "15.0.2",
+        "motion-dom": "15.0.3",
         "motion-utils": "15.0.0"
     },
     "devDependencies": {
@@ -144,7 +144,7 @@
     "bundlesize": [
         {
             "path": "./dist/size-rollup-motion.js",
-            "maxSize": "48.75 kB"
+            "maxSize": "48.9 kB"
         },
         {
             "path": "./dist/size-rollup-m.js",
@@ -152,19 +152,19 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-animation.js",
-            "maxSize": "32.85 kB"
+            "maxSize": "32.95 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-max.js",
-            "maxSize": "48.95 kB"
+            "maxSize": "49.05 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-drag.js",
-            "maxSize": "37.45 kB"
+            "maxSize": "37.6 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-layout.js",
-            "maxSize": "44.95 kB"
+            "maxSize": "45.05 kB"
         },
         {
             "path": "./dist/size-rollup-animate.js",
@@ -180,7 +180,7 @@
         },
         {
             "path": "./dist/size-rollup-remix.js",
-            "maxSize": "55.1 kB"
+            "maxSize": "55.2 kB"
         }
     ],
     "gitHead": "78f3ff51b5508f7e8c1c283d8e80bcd26fec37d7"
