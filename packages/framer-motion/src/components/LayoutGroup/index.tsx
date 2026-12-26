@@ -17,10 +17,6 @@ export interface Props {
     inherit?: InheritOption
 }
 
-const shouldInheritGroup = (inherit: InheritOption) => inherit === true
-const shouldInheritId = (inherit: InheritOption) =>
-    shouldInheritGroup(inherit === true) || inherit === "id"
-
 export const LayoutGroup: React.FunctionComponent<
     React.PropsWithChildren<Props>
 > = ({ children, id, inherit = true }) => {
@@ -35,15 +31,14 @@ export const LayoutGroup: React.FunctionComponent<
 
     const upstreamId = layoutGroupContext.id || deprecatedLayoutGroupContext
     if (context.current === null) {
-        if (shouldInheritId(inherit) && upstreamId) {
+        if ((inherit === true || inherit === "id") && upstreamId) {
             id = id ? upstreamId + "-" + id : upstreamId
         }
 
         context.current = {
             id,
-            group: shouldInheritGroup(inherit)
-                ? layoutGroupContext.group || nodeGroup()
-                : nodeGroup(),
+            group:
+                (inherit === true && layoutGroupContext.group) || nodeGroup(),
         }
     }
 
