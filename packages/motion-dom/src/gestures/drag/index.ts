@@ -1,5 +1,6 @@
 import type { BoundingBox } from "motion-utils"
 import type { InertiaOptions } from "../../animation/types"
+import { addPointerEvent } from "../../events/add-pointer-event"
 import type { MotionNodeOptions } from "../../node/types"
 import { visualElementStore } from "../../render/store"
 import type { VisualElement } from "../../render/VisualElement"
@@ -13,7 +14,8 @@ import {
 import type { Constraints } from "../constrain"
 import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
-import { VisualElementDragControls } from "./VisualElementDragControls"
+import { releaseAxis } from "./release"
+import { BaseDragControls } from "./VisualElementDragControls"
 
 /**
  * @public
@@ -307,8 +309,9 @@ export function drag(
          */
         node.setOptions({ alwaysMeasureLayout: true })
 
-        const controls = new VisualElementDragControls(
+        const controls = new BaseDragControls(
             visualElementStore.get(element) as VisualElement<HTMLElement>,
+            releaseAxis,
             () => props
         )
         const removeListeners = controls.addListeners()
@@ -319,13 +322,17 @@ export function drag(
 
         /**
          * Start the drag from the surface. Each element dragged from it
-         * moves together.
+         * moves together. Only a primary pointer starts it: a second
+         * finger is a pinch, not another drag.
          */
-        const start = (event: Event) => controls.start(event as PointerEvent)
-        surface?.addEventListener("pointerdown", start)
+        const stopSurface =
+            surface &&
+            addPointerEvent(surface, "pointerdown", (event) =>
+                controls.start(event)
+            )
 
         return () => {
-            surface?.removeEventListener("pointerdown", start)
+            stopSurface?.()
             removeStyles()
             removeListeners?.()
             controls.cancel()

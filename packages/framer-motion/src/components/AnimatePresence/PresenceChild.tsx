@@ -10,6 +10,7 @@ import type { VisualElement } from "motion-dom"
 import { VariantLabels } from "../../motion/types"
 import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
+import { loadExitFeature } from "../../motion/features/animation/load-exit"
 import { PopChild } from "./PopChild"
 
 interface PresenceChildProps {
@@ -37,6 +38,13 @@ export const PresenceChild = ({
     anchorY,
     root
 }: PresenceChildProps) => {
+    /**
+     * Motion components only bundle the feature that runs `exit` animations
+     * when they bundle all their features. The rest get it here, before
+     * any of them renders inside this component.
+     */
+    loadExitFeature()
+
     const presenceChildren = useConstant(newChildrenMap)
     const id = useId()
 

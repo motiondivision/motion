@@ -11,12 +11,16 @@ import { isMotionValue } from "../../value/utils/is-motion-value"
 import { isAnimationControls } from "./is-animation-controls"
 import { isVariantLabel } from "./is-variant-label"
 import { getTypeCustom, resolveVariant } from "./resolve-dynamic-variants"
+import { setTarget } from "./setters"
 import { shallowCompare } from "./shallow-compare"
 import { variantPriorityOrder } from "./variant-props"
 
 export type { VisualElementAnimationOptions }
 
 export interface AnimationState {
+    /** The renderer supplies these to lazy animation controls. */
+    animateVisualElement: typeof animateVisualElement
+    setTarget: typeof setTarget
     animateChanges: (type?: AnimationType) => Promise<any>
     setActive: (
         type: AnimationType,
@@ -43,7 +47,8 @@ export type AnimateFunction = (
     animations: DefinitionAndOptions[]
 ) => Promise<any>
 
-const reversePriorityOrder = [...variantPriorityOrder].reverse()
+const reversePriorityOrder = /* @__PURE__ */ (() =>
+    [...variantPriorityOrder].reverse())()
 
 /**
  * protectedKeys and prevResolvedValues are replaced, never changed, so
@@ -412,6 +417,8 @@ export function createAnimationState(visualElement: any): AnimationState {
     }
 
     return {
+        animateVisualElement,
+        setTarget,
         animateChanges,
         setActive,
         /**

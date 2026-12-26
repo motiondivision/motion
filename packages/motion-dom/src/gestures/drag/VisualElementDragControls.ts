@@ -1,7 +1,6 @@
 import { holdValue } from "../../value/hold"
 import { Axis, BoundingBox, invariant, noop, Point } from "motion-utils"
-import { animateMotionValue } from "../../animation/interfaces/motion-value"
-import type { Transition } from "../../animation/types"
+import type { ValueAnimationTransition } from "../../animation/types"
 import { getVariableValue } from "../../animation/utils/css-variables-conversion"
 import { isCSSVariableToken } from "../../animation/utils/is-css-variable"
 import { addDomEvent } from "../../events/add-dom-event"
@@ -23,12 +22,14 @@ import { measurePageBox } from "../../projection/utils/measure"
 import type { VisualElement } from "../../render/VisualElement"
 import { addToScope } from "../../scope/active"
 import { mixNumber } from "../../utils/mix/number"
+import type { MotionValue } from "../../value"
 import { percent, px } from "../../value/types/numbers/units"
 import { addValueToWillChange } from "../../value/will-change/add-will-change"
 import type { PanInfo } from "../pan/types"
 import { PanSession } from "../pan/PanSession"
-import { isElementTextInput } from "../press/utils/is-keyboard-accessible"
+import { isElementTextInput } from "../press/utils/is-text-input"
 import { constraintsHooks } from "../constrain/store"
+import { elementDragControls } from "./state/controls"
 import { setDragLock } from "./state/set-active"
 import type { DragPointConstraint, ResolvedConstraints } from "./types"
 import {
@@ -63,11 +64,6 @@ function measureScroll(projection: IProjectionNode) {
     return key
 }
 
-export const elementDragControls = new WeakMap<
-    VisualElement,
-    VisualElementDragControls
->()
-
 export interface DragControlOptions {
     /**
      * This distance after which dragging starts and a direction is locked in.
@@ -95,7 +91,14 @@ export interface DragControlOptions {
 
 type DragDirection = "x" | "y"
 
-export class VisualElementDragControls {
+export type ReleaseAxis = (
+    axis: DragDirection,
+    value: MotionValue<number>,
+    transition: ValueAnimationTransition<number>,
+    element: VisualElement<HTMLElement>
+) => Promise<void>
+
+export class BaseDragControls {
     visualElement: VisualElement<HTMLElement>
 
     panSession?: PanSession
@@ -152,6 +155,7 @@ export class VisualElementDragControls {
 
     constructor(
         visualElement: VisualElement<HTMLElement>,
+        private releaseAxis: ReleaseAxis,
         readProps: () => MotionNodeOptions = () => visualElement.getProps()
     ) {
         this.visualElement = visualElement
@@ -166,8 +170,12 @@ export class VisualElementDragControls {
 
         const onSessionStart = (event: PointerEvent) => {
             if (options.snapToCursor) this.snapToCursor(event)
-            this.stopAnimation()
+            /**
+             * Hold first: stopping can write the value, which mustn't
+             * start it settling.
+             */
             this.hold(true)
+            this.stopAnimation()
         }
 
         const onStart = (event: PointerEvent, info: PanInfo) => {
@@ -190,9 +198,20 @@ export class VisualElementDragControls {
 
             this.currentDirection = null
 
+            const { projection } = this.visualElement
+
+            /**
+             * A measure-only node (domDrag) isn't measured again when a
+             * render moves the element, so measure it now. This also
+             * measures ref constraints again, via its "measure" listener.
+             */
+            if (projection?.isMeasureOnly) {
+                measureScroll(projection)
+                projection.updateLayout()
+            }
+
             this.resolveConstraints()
 
-            const { projection } = this.visualElement
             if (projection) {
                 projection.isAnimationBlocked = true
                 projection.target = undefined
@@ -329,6 +348,12 @@ export class VisualElementDragControls {
         }
 
         const { dragSnapToOrigin } = this.getProps()
+
+        /**
+         * A press by another pointer ends the current drag, as its
+         * session ignores this pointer's moves and release.
+         */
+        this.panSession && this.stop()
         this.panSession = new PanSession(
             originEvent,
             {
@@ -604,16 +629,13 @@ export class VisualElementDragControls {
             )
                 transition = { min: 0, max: 0 }
 
-            const inertia: Transition = {
+            const inertia: ValueAnimationTransition<number> = {
                 type: "inertia",
                 velocity: axisVelocity(axis),
                 ...options,
                 ...transition,
             }
 
-            // If we're not animating on an externally-provided `MotionValue` we can use the
-            // component's animation controls which will handle interactions with whileHover (etc),
-            // otherwise we just have to animate the `MotionValue` itself.
             return this.startAxisValueAnimation(axis, inertia)
         })
 
@@ -621,33 +643,30 @@ export class VisualElementDragControls {
         return Promise.all(momentumAnimations).then(onDragTransitionEnd)
     }
 
-    private startAxisValueAnimation(
+    /**
+     * Release one axis with a transition, for constraints that set their
+     * own release (see constrain()).
+     */
+    startAxisValueAnimation(
         axis: DragDirection,
-        transition: Transition,
-        target = 0
+        transition: ValueAnimationTransition<number>
     ) {
-        const axisValue = this.getAxisMotionValue(axis)
-
+        const value = this.getAxisMotionValue(axis)
         addValueToWillChange(this.visualElement, axis)
-
-        const started = axisValue.start(
-            animateMotionValue(
-                axis,
-                axisValue,
-                target,
-                transition,
-                this.visualElement,
-                false
-            )
+        const released = this.releaseAxis(
+            axis,
+            value,
+            transition,
+            this.visualElement
         )
 
         /**
          * A value from constrain(value) is already stretched where drag
          * left it, and the release keeps within its limits by itself.
          */
-        if (axisValue.limits) axisValue.limits.free = axisValue.animation
+        if (value.limits) value.limits.free = value.animation
 
-        return started
+        return released
     }
 
     stopAnimation() {
@@ -782,6 +801,31 @@ export class VisualElementDragControls {
         this.visualElement.render()
     }
 
+    /**
+     * Start dragging from a press on the element, unless its props say
+     * not to.
+     */
+    press = (event: PointerEvent) => {
+        const element = this.visualElement.current
+        const { drag, dragListener = true } = this.getProps()
+        const target = event.target as Element
+
+        /**
+         * Only block drag if clicking on a text input child element
+         * (input, textarea, select, contenteditable) where users might
+         * want to select text or interact with the control.
+         *
+         * Buttons and links don't block drag since they don't have
+         * click-and-move actions of their own.
+         */
+        const isClickingTextInputChild =
+            target !== element && isElementTextInput(target)
+
+        if (drag && dragListener && !isClickingTextInputChild) {
+            this.start(event)
+        }
+    }
+
     addListeners() {
         if (!this.visualElement.current) return
         elementDragControls.set(this.visualElement, this)
@@ -794,25 +838,7 @@ export class VisualElementDragControls {
         const stopPointerListener = addPointerEvent(
             element,
             "pointerdown",
-            (event) => {
-                const { drag, dragListener = true } = this.getProps()
-                const target = event.target as Element
-
-                /**
-                 * Only block drag if clicking on a text input child element
-                 * (input, textarea, select, contenteditable) where users might
-                 * want to select text or interact with the control.
-                 *
-                 * Buttons and links don't block drag since they don't have
-                 * click-and-move actions of their own.
-                 */
-                const isClickingTextInputChild =
-                    target !== element && isElementTextInput(target)
-
-                if (drag && dragListener && !isClickingTextInputChild) {
-                    this.start(event)
-                }
-            }
+            this.press
         )
 
         /**

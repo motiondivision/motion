@@ -23,7 +23,7 @@ interface MeasureContextProps {
     safeToRemove?: VoidFunction | null
 }
 
-type MeasureProps = MotionProps &
+export type MeasureProps = MotionProps &
     MeasureContextProps & { visualElement: VisualElement }
 
 /**
@@ -105,8 +105,27 @@ const switchLayoutId = (projection: IProjectionNode, layoutId?: string) => {
     }
 }
 
-class MeasureLayoutWithContext extends Component<MeasureProps> {
+/**
+ * A component's projection node, once it has one that takes part in layout
+ * updates. A component that fetches the layout feature renders this before
+ * it arrives, and one with only drag has a node that only measures.
+ */
+const nodeOf = ({ projection }: VisualElement) =>
+    projection?.isMeasureOnly ? undefined : projection
+
+/**
+ * Drives a component's projection node from React's commit. A class, for
+ * getSnapshotBeforeUpdate: the only point React gives to measure a layout
+ * before it changes.
+ *
+ * A component that fetches the layout feature mounts MeasureLayoutShell
+ * instead, before this code arrives. Its instances run these methods as
+ * their own once it has, so the methods use only what both classes have:
+ * `props`, `node`, `takeOver`, `attach()` and `safeToRemove()`.
+ */
+export class MeasureLayoutWithContext extends Component<MeasureProps> {
     takeOver?: VoidFunction
+    node?: VisualElement["projection"]
 
     /**
      * This only mounts projection nodes for components that
@@ -114,11 +133,22 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
      * in order to incorporate transforms
      */
     componentDidMount() {
+        this.attach()
+    }
+
+    /**
+     * Set a projection node up, when this mounts or when the node is made
+     * later.
+     */
+    attach() {
         const { visualElement, layoutGroup, switchLayoutGroup, layoutId } =
             this.props
-        const { projection } = visualElement
+        const projection = nodeOf(visualElement)
 
-        if (projection) {
+        globalProjectionState.hasEverUpdated = true
+
+        if (projection && projection !== this.node) {
+            this.node = projection
             layoutGroup.group?.add(projection)
             layoutId && switchLayoutGroup?.register?.(projection)
 
@@ -141,14 +171,12 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
                 onExitComplete: () => this.safeToRemove(),
             })
         }
-
-        globalProjectionState.hasEverUpdated = true
     }
 
     getSnapshotBeforeUpdate(prevProps: MeasureProps) {
-        const { layoutDependency, layoutId, visualElement, drag, isPresent } =
-            this.props
-        const { projection } = visualElement
+        const { layoutDependency, layoutId, drag, isPresent } = this.props
+        this.attach()
+        const projection = this.node
 
         if (!projection) return null
 
@@ -200,7 +228,7 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
     }
 
     componentDidUpdate() {
-        const { projection } = this.props.visualElement
+        const projection = this.node
         if (projection) {
             this.takeOver?.()
             projection.root!.didUpdate()
@@ -214,12 +242,8 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
     }
 
     componentWillUnmount() {
-        const {
-            visualElement,
-            layoutGroup,
-            switchLayoutGroup: promoteContext,
-        } = this.props
-        const { projection } = visualElement
+        const { layoutGroup, switchLayoutGroup: promoteContext } = this.props
+        const projection = this.node
 
         hasTakenAnySnapshot = true
 
@@ -227,6 +251,7 @@ class MeasureLayoutWithContext extends Component<MeasureProps> {
             projection.scheduleCheckAfterUnmount()
             layoutGroup.group?.remove(projection)
             promoteContext?.deregister?.(projection)
+            this.node = undefined
         }
     }
 

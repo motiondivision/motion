@@ -4,7 +4,13 @@ import { visualElementStore } from "../../../render/store"
 import { drag } from "../../drag"
 import { pinch } from "../../pinch"
 import { getElementValues } from "../../utils/element-values"
-import { constrain, createBounds, settleTransforms } from ".."
+import {
+    constrain,
+    createBounds,
+    elementConstraints,
+    settleTransforms,
+} from ".."
+import { constraintsHooks } from "../store"
 
 const xy = (element: Element) => () => {
     const [, , x, y] = getElementValues(element)
@@ -765,5 +771,50 @@ describe("constrain() without an element", () => {
         await dragTo(other, 300)
         expect(xOf(element)).toBe(100)
         expect(xOf(other)).toBe(150)
+    })
+})
+
+describe("review fixes", () => {
+    test("a single-axis drag leaves a locked axis in CSS units alone", async () => {
+        const { element } = setup()
+        const y = getElementValues(element)[3]
+        y.set("20px" as any)
+        stops.push(
+            drag(element, {
+                axis: "x",
+                constraints: constrain({ left: 0, right: 100 }),
+                ...stiff,
+            })
+        )
+
+        await dragTo(element, 50)
+        expect(xOf(element)).toBe(50)
+        expect(parseFloat(y.get() as any)).toBe(20)
+    })
+
+    test("removing a drag's constraints stops sharing them", () => {
+        const { element } = setup()
+        const props: any = { dragConstraints: { left: 0, right: 10 } }
+        const host: any = {
+            readProps: () => props,
+            visualElement: { current: element },
+            getAxisMotionValue: () => ({ get: () => 0 }),
+        }
+
+        constraintsHooks.sync!(host)
+        expect(elementConstraints.get(element)?.target).toBe(
+            props.dragConstraints
+        )
+
+        props.dragConstraints = undefined
+        constraintsHooks.sync!(host)
+        expect(elementConstraints.get(element)).toBeUndefined()
+
+        // Nor does a drag-only point constraint keep the old ones
+        props.dragConstraints = { left: 0, right: 10 }
+        constraintsHooks.sync!(host)
+        props.dragConstraints = () => false
+        constraintsHooks.sync!(host)
+        expect(elementConstraints.get(element)).toBeUndefined()
     })
 })

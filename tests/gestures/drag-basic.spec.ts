@@ -88,6 +88,16 @@ test.describe("drag: basic", () => {
         expect(await rect(page, "#box")).toMatchObject({ left: 300, top: 300 })
     })
 
+    test("a press without a drag snaps a percentage offset back to zero", async ({
+        page,
+    }) => {
+        await open(page, "?x=200&percentage=true&return=x")
+        expect((await rect(page, "#box")).left).toBe(100)
+        await page.mouse.click(105, 5)
+        await expect.poll(async () => (await rect(page, "#box")).left).toBe(0)
+        expect(await events(page)).toEqual([])
+    })
+
     test("locks drag to x", async ({ page }) => {
         await open(page, "?axis=x")
         await dragFromTo(page, { x: 5, y: 5 }, { x: 205, y: 305 })

@@ -152,9 +152,13 @@ export function wheel(
      */
     const move = (delta: number) => {
         if (!isHeld()) {
+            /**
+             * Hold first: stopping can write the value, which mustn't
+             * start it settling.
+             */
+            holdValue(value, owner, true)
             view.stop()
             origin = view.get()
-            holdValue(value, owner, true)
         }
 
         origin += delta

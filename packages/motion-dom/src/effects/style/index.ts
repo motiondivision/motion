@@ -1,4 +1,7 @@
-import { transformGroups } from "../../animation/waapi/transforms/groups"
+import {
+    repaintHook,
+    transformGroups,
+} from "../../animation/waapi/transforms/registry"
 import { isCSSVar } from "../../render/dom/is-css-var"
 import { acceleratedValues } from "../../animation/waapi/utils/accelerated-values"
 import { readTransformValue } from "../../render/dom/parse-transform"
@@ -14,6 +17,7 @@ import type { MotionNode, NodeRender } from "../../node/MotionNode"
 import type { ResolvedValues } from "../../node/types"
 import { MotionValue } from "../../value"
 import { numberValueTypes } from "../../value/types/maps/number"
+import { px } from "../../value/types/numbers/units"
 import { getValueAsType } from "../../value/types/utils/get-as-type"
 import { createSelectorEffect } from "../utils/create-dom-effect"
 import { createEffect } from "../utils/create-effect"
@@ -55,10 +59,19 @@ export const sharedRender = (
 }
 
 /**
+ * SVG lengths that are CSS properties. Written as attributes they stay
+ * unitless, but as styles they need a unit: Firefox drops `cx: 10`.
+ */
+const svgLength = /^(c[xy]|r[xy]?)$/
+
+/**
  * A latest value in its default unit, e.g. `originX: 50` -> `"50%"`.
  */
 const styleValue = (node: RenderSource, key: string) =>
-    getValueAsType(node.latestValues[key], numberValueTypes[key])
+    getValueAsType(
+        node.latestValues[key],
+        numberValueTypes[key] || (svgLength.test(key) ? px : undefined)
+    )
 
 /**
  * The transforms record a transformTemplate is given. Without a
@@ -83,6 +96,8 @@ export const getTransformRender = (
          * without binding it, so it visits them all.
          */
         const keys: string[] = []
+        const isAnimating = (key: string) =>
+            (node as MotionNode).values?.get(key)?.isAnimating()
         const order = node.scheduleRender ? undefined : keys
         const { style } = element
 
@@ -94,51 +109,69 @@ export const getTransformRender = (
             (element as SVGElement).ownerSVGElement !== undefined &&
             element.tagName !== "svg"
 
-        return Object.assign(
-            () => {
-                transformGroups.get(element)?.check()
+        const render = () => {
+            transformGroups.get(element)?.check()
 
-                const { latestValues } = node
+            const { latestValues } = node
 
-                /**
-                 * A `transform` value is written as any other style, and
-                 * takes the place of one built from independent
-                 * transforms.
-                 */
-                if (latestValues.transform) return
+            /**
+             * A `transform` value is written as any other style, and
+             * takes the place of one built from independent
+             * transforms.
+             */
+            if (latestValues.transform) return
 
-                const { transformTemplate } = node.getProps()
+            const { transformTemplate } = node.getProps()
 
-                style.transform = buildTransform(
-                    latestValues,
-                    transformTemplate ? {} : noTemplateTransforms,
-                    transformTemplate,
-                    order
-                )
+            const transform = buildTransform(
+                latestValues,
+                transformTemplate ? {} : noTemplateTransforms,
+                transformTemplate,
+                order
+            )
 
-                if (isSVG) {
-                    style.transformOrigin ||= "50% 50%"
-                    style.transformBox ||=
-                        latestValues.transformBox ||
-                        node.getProps().style?.transformBox ||
-                        "fill-box"
-                }
-            },
-            { keys }
-        )
+            /**
+             * Passing through its defaults mid-animation, a transform
+             * is kept, as none would stop the element being a
+             * containing block, and starting again changes layout
+             * each time. Once it ends, none is written.
+             */
+            const isHeld =
+                transform === "none" &&
+                style.transform &&
+                style.transform !== "none" &&
+                keys.some(isAnimating)
+            style.transform = isHeld ? "translateX(0px)" : transform
+
+            /**
+             * An animation can end without writing again, e.g. a
+             * WAAPI one that sets its final value before it completes.
+             * Check again next frame, so none is written once it ends.
+             */
+            isHeld && (node as any).schedule?.(render)
+
+            if (isSVG) {
+                style.transformOrigin ||= "50% 50%"
+                style.transformBox ||=
+                    latestValues.transformBox ||
+                    node.getProps().style?.transformBox ||
+                    "fill-box"
+            }
+        }
+
+        return Object.assign(render, { keys })
     }) as NodeRender & { keys: string[] }
 
     /**
      * Keep the bound transforms in the order they're written.
      */
     const { keys } = render
-    key &&
-        !keys.includes(key) &&
-        keys.splice(
-            0,
-            keys.length,
-            ...transformPropOrder.filter((k) => k === key || keys.includes(k))
-        )
+    const order = key ? transformPropOrder.indexOf(key) : -1
+    if (order >= 0 && !keys.includes(key!)) {
+        let i = keys.length
+        while (i && transformPropOrder.indexOf(keys[i - 1]) > order) i--
+        keys.splice(i, 0, key!)
+    }
 
     return render
 }
@@ -173,16 +206,16 @@ const getValueRender = (
 ) => {
     /**
      * A style animating on the main thread repaints the element every
-     * frame. If it also has compositor transforms, count it, as too many
-     * such elements cost more than animating their transforms on the
-     * main thread. A CSS variable is never composited.
+     * frame. Count it, as with too many such elements, transforms cost
+     * less on the main thread than on the compositor. A CSS variable is
+     * never composited.
      */
     const isComposited = acceleratedValues.has(key)
 
     return () => {
         if (!isComposited) {
             const value = (node as MotionNode).values?.get(key)
-            value?.isAnimating() && transformGroups.get(element)?.repaint(value)
+            value?.isAnimating() && repaintHook.mark?.(element, value)
         }
 
         setStyle(element, key, styleValue(node, key) as string)

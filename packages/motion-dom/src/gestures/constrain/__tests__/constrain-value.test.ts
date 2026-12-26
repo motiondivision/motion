@@ -3,6 +3,7 @@ import { frame } from "../../../frameloop"
 import { visualElementStore } from "../../../render/store"
 import { motionValue } from "../../../value"
 import { drag } from "../../drag"
+import { BaseDragControls } from "../../drag/VisualElementDragControls"
 import { pinch } from "../../pinch"
 import { constrain } from ".."
 
@@ -349,5 +350,112 @@ describe("surface", () => {
         touch(2, 60)
         await nextFrame()
         expect(started).toBe(1)
+    })
+})
+
+describe("review fixes", () => {
+    test("a second finger on the surface turns a drag into a pinch", async () => {
+        const { viewer, photo } = setup()
+        stops.push(
+            drag(photo, { surface: viewer }),
+            pinch(photo, { surface: viewer, rotate: false })
+        )
+        const errors: unknown[] = []
+        const onError = (e: ErrorEvent) => errors.push(e.error)
+        window.addEventListener("error", onError)
+        const start = jest.spyOn(BaseDragControls.prototype, "start")
+
+        const touch = (
+            type: string,
+            id: number,
+            x: number,
+            on: EventTarget
+        ) => {
+            const e = new Event(type, { bubbles: true, cancelable: true })
+            Object.assign(e, {
+                pointerId: id,
+                isPrimary: id === 1,
+                button: 0,
+                pointerType: "touch",
+                clientX: x,
+                clientY: 150,
+                pageX: x,
+                pageY: 150,
+            })
+            on.dispatchEvent(e)
+        }
+        touch("pointerdown", 1, 100, viewer)
+        touch("pointermove", 1, 110, window)
+        await nextFrame()
+        touch("pointerdown", 2, 200, viewer)
+        await nextFrame()
+        touch("pointermove", 1, 90, window)
+        touch("pointermove", 2, 230, window)
+        await nextFrame()
+        touch("pointerup", 1, 90, window)
+        touch("pointerup", 2, 230, window)
+        await nextFrame()
+
+        window.removeEventListener("error", onError)
+        expect(errors).toEqual([])
+
+        // The second finger doesn't start another drag over the first
+        expect(start).toHaveBeenCalledTimes(1)
+        start.mockRestore()
+    })
+
+    test("a flick released inside hard limits never passes them", async () => {
+        const thumb = document.createElement("div")
+        document.body.appendChild(thumb)
+        const x = constrain(0, { min: 0, max: 100 })
+        let peak = 0
+        x.on("change", (v) => (peak = Math.max(peak, v)))
+        stops.push(drag(thumb, { axis: "x", x }))
+
+        const event = (type: string, on: EventTarget, pageX: number) => {
+            const e = new Event(type, { bubbles: true, cancelable: true })
+            Object.assign(e, { isPrimary: true, button: 0, pageX, pageY: 0 })
+            on.dispatchEvent(e)
+        }
+        event("pointerdown", thumb, 0)
+        event("pointermove", document.body, 10)
+        await nextFrame()
+        event("pointermove", document.body, 40)
+        await sleep(10)
+        event("pointermove", document.body, 80)
+        event("pointerup", thumb, 80)
+
+        await sleep(1500)
+        expect(peak).toBeLessThanOrEqual(100)
+        expect(x.get()).toBe(100)
+    })
+
+    test("a write cancels the spring back from an earlier one", async () => {
+        const x = constrain(0, { max: 100, elastic: true })
+        x.set(200)
+        x.set(20)
+        await sleep(1000)
+        expect(x.get()).toBe(20)
+    })
+
+    test("shared constraints forget an element once its gestures stop", async () => {
+        const { viewer, photo } = setup()
+        const other = document.createElement("div")
+        viewer.appendChild(other)
+        Object.defineProperty(other, "offsetWidth", { value: 100 })
+        Object.defineProperty(other, "offsetHeight", { value: 100 })
+        other.getBoundingClientRect = () => rect(0, 100, 100, 100)
+
+        const bounds = constrain(viewer)
+        const stopPhoto = drag(photo, { constraints: bounds })
+        const stopPinch = pinch(photo, { constraints: bounds })
+        stopPhoto()
+        // Pinch still uses them
+        expect(bounds.at().right).toBe(100)
+        stopPinch()
+        photo.remove()
+
+        stops.push(drag(other, { constraints: bounds }))
+        expect(bounds.at().right).toBe(200)
     })
 })

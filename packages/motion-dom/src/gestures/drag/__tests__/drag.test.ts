@@ -95,6 +95,46 @@ describe("drag", () => {
         await release(element)
     })
 
+    test("a press by a second pointer ends the first pointer's drag", async () => {
+        const onEnd = jest.fn()
+        makeDraggable(element, { momentum: false, onEnd })
+
+        const send = (
+            target: EventTarget,
+            type: string,
+            pointerId: number,
+            pageX: number
+        ) => {
+            const event = new Event(type, { bubbles: true })
+            Object.assign(event, {
+                isPrimary: true,
+                button: 0,
+                pointerId,
+                pageX,
+                pageY: 0,
+            })
+            target.dispatchEvent(event)
+        }
+
+        send(element, "pointerdown", 2, 0)
+        send(window, "pointermove", 2, 30)
+        await nextFrame()
+        expect(values(element).x).toBe(30)
+
+        // A second pointer presses the element: the first drag ends
+        send(element, "pointerdown", 1, 100)
+        await nextFrame()
+        expect(onEnd).toHaveBeenCalledTimes(1)
+
+        // and the first pointer no longer moves it
+        send(window, "pointermove", 2, 60)
+        await nextFrame()
+        expect(values(element).x).toBe(30)
+
+        send(window, "pointerup", 1, 100)
+        await nextFrame()
+    })
+
     test("fires lifecycle callbacks", async () => {
         const onStart = jest.fn()
         const onMove = jest.fn()

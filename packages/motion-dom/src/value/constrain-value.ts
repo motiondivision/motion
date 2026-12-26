@@ -54,9 +54,10 @@ export interface ValueLimits {
     elastic: number
 
     /**
-     * An animation that writes to the value as it is, without limits:
-     * a drag's release, which starts past the limit where drag already
-     * stretched it, and springs back by itself.
+     * An animation that writes to the value without stretching it
+     * again: a drag's release, which starts past the limit where drag
+     * already stretched it, and springs back by itself. Without elastic,
+     * it's still clamped.
      */
     free?: unknown
 }
@@ -81,6 +82,8 @@ export function constrainValue(
      * set as the value's animation, so stop(), a new animation or a drag
      * stops it.
      */
+    let settling: unknown
+
     const settle = () => {
         if (value.isAnimating() || value.holder) return
         const latest = value.get()
@@ -112,7 +115,7 @@ export function constrainValue(
             done && stop()
         }
 
-        value.animation = animation
+        value.animation = settling = animation
         frame.update(tick, true)
     }
 
@@ -121,7 +124,17 @@ export function constrainValue(
     value.attach(
         (v, set) => {
             const { animation } = value
-            if (animation && animation === value.limits!.free) return set(v)
+
+            // A new write replaces the spring back from an earlier one
+            if (animation && animation === settling) value.stop()
+
+            /**
+             * A drag's release starts where drag stretched the value, so
+             * it isn't stretched again. Hard limits always apply.
+             */
+            if (resistance && animation && animation === value.limits!.free) {
+                return set(v)
+            }
 
             set(
                 resistance

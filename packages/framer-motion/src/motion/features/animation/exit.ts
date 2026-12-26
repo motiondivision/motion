@@ -10,10 +10,23 @@ export class ExitAnimationFeature extends Feature<unknown> {
      */
     private exit?: Promise<unknown> | true
 
+    /**
+     * Takes this component off its presence's list of children to wait for.
+     */
+    private stop?: VoidFunction
+
     update() {
         const { presenceContext, animationState } = this.node
 
         if (!presenceContext || !animationState) return
+
+        /**
+         * Register here, once there's an animation state. This feature
+         * loads with AnimatePresence, so an `m` component can have it
+         * before the features that animate arrive. A presence waits for
+         * each child on its list, and this one couldn't run an exit.
+         */
+        this.stop ||= presenceContext.register?.(this.id, this.node)
 
         const { isPresent, onExitComplete } = presenceContext
 
@@ -75,15 +88,12 @@ export class ExitAnimationFeature extends Feature<unknown> {
     }
 
     mount() {
-        const { register } = this.node.presenceContext || {}
-
-        if (register) {
-            this.unmount = register(this.id, this.node)
-        }
-
         // Start the exit of an element that mounts already exiting
         this.update()
     }
 
-    unmount() {}
+    unmount() {
+        this.stop?.()
+        this.stop = undefined
+    }
 }
