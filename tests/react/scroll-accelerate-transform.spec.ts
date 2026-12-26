@@ -65,4 +65,42 @@ test.describe("useScroll transforms on a scroll timeline", () => {
             .evaluate((el) => getComputedStyle(el).transform)
         expect(combined).not.toBe("none")
     })
+
+    test("a transform written from JS shows the first scroll", async ({
+        page,
+    }) => {
+        const maxScroll = await page.evaluate(
+            () => document.documentElement.scrollHeight - innerHeight
+        )
+        await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 4)
+        await page.waitForTimeout(200)
+
+        const y = await page
+            .locator("#template")
+            .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f)
+        expect(y).toBeCloseTo(50, 0)
+    })
+
+    test("a transform animated off the timeline still follows scroll", async ({
+        page,
+    }) => {
+        const errors: string[] = []
+        page.on("pageerror", (error) => errors.push(error.message))
+
+        const maxScroll = await page.evaluate(
+            () => document.documentElement.scrollHeight - innerHeight
+        )
+        await page.evaluate((top) => window.scrollTo(0, top), maxScroll / 2)
+        await page.waitForTimeout(1000)
+
+        const matrix = await page
+            .locator("#animated")
+            .evaluate((el) => {
+                const { e, f } = new DOMMatrix(getComputedStyle(el).transform)
+                return { x: e, y: f }
+            })
+        expect(matrix.x).toBeCloseTo(100, 0)
+        expect(matrix.y).toBeCloseTo(100, 0)
+        expect(errors).toEqual([])
+    })
 })

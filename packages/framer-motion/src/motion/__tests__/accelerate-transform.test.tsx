@@ -1,4 +1,4 @@
-import { bindAccelerateTransform, frame, motionValue } from "motion-dom"
+import { frame, motionValue } from "motion-dom"
 import { motion } from "../../"
 import { render } from "../../jest.setup"
 
@@ -18,7 +18,6 @@ describe("accelerated transforms", () => {
         const y = motionValue(0)
         y.accelerate = {
             bind: () => () => {},
-            bindTransform: bindAccelerateTransform,
             factory,
             times: [0, 0, 1, 1],
             keyframes: [0, 0, 200, 200],
@@ -51,6 +50,21 @@ describe("accelerated transforms", () => {
 
         y.set(50)
         await nextFrame()
+        expect(element.style.transform).toBe("translateY(50px)")
+    })
+
+    test("writes the change that moved it to the main thread", async () => {
+        const { y, element } = setup()
+
+        /**
+         * The first scroll changes the value while it's still bound to
+         * the timeline, and that same change moves the animation to the
+         * main thread.
+         */
+        y.set(50)
+        await nextFrame()
+        await nextFrame()
+
         expect(element.style.transform).toBe("translateY(50px)")
     })
 

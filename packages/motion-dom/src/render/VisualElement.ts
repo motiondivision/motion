@@ -505,7 +505,9 @@ export abstract class VisualElement<
             !isJS &&
             (acceleratedValues.has(key)
                 ? accelerate?.bind
-                : transformProps.has(key) && accelerate?.bindTransform)
+                : transformProps.has(key) &&
+                  accelerate &&
+                  featureDefinitions.animation?.bindTransform)
         const binding: NodeBinding = {}
 
         /**
@@ -530,9 +532,10 @@ export abstract class VisualElement<
 
         /**
          * The framework renders a value it binds, and one made to
-         * animate starts from what the subject shows.
+         * animate starts from what the subject shows. One moved off a
+         * timeline is written, as the change that moved it wasn't.
          */
-        this.isSilent = true
+        this.isSilent = !isJS
         super.bindValue(key, value)
         this.isSilent = false
 
