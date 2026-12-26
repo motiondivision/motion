@@ -17,7 +17,7 @@ export const color = {
     transform: (v: HSLA | RGBA | string) => {
         return typeof v === "string"
             ? v
-            : v.hasOwnProperty("red")
+            : rgba.test(v)
             ? rgba.transform(v as RGBA)
             : hsla.transform(v as HSLA)
     },

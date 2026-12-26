@@ -25,7 +25,7 @@ export const splitColor =
         if (typeof v !== "string") return v as any
 
         const [a, b, c, alpha = 1] = v
-            .match(/-?[\d.]+(?:e[-+]?\d+)?%?/giu)!
+            .match(/-?[\d.]+(?:e[-+]?\d+)?%?/gi)!
             .map((channel, i) =>
                 channel.includes("%")
                     ? (parseFloat(channel) * (i > 2 ? 1 : range)) / 100
