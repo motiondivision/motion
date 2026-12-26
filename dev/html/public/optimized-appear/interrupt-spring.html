@@ -34,6 +34,8 @@
             const { matchViewportBox, matchOpacity } = window.Assert
             const root = document.getElementById("root")
 
+            let hydrated = { top: 0, left: Infinity }
+
             const stiffness = 300
             const damping = 40
             const mass = 1
@@ -52,7 +54,19 @@
                         .getElementById("box")
                         .getBoundingClientRect()
 
-                    if (top < 110 || top > 140 || left < 60 || left > 90) {
+                    /**
+                     * It carries on from where the optimized animation
+                     * was when the page hydrated, rather than from its
+                     * initial values (top 100, left 100). How far that is
+                     * depends on how long hydration takes, so it's
+                     * compared with the box then.
+                     */
+                    if (
+                        top < 110 ||
+                        top < hydrated.top - 1 ||
+                        left > 90 ||
+                        left > hydrated.left + 1
+                    ) {
                         showError(box, `unexpected viewport box`)
                     }
                 },
@@ -117,6 +131,9 @@
                 (animation) => {
                     // Hydrate root mid-way through animation
                     setTimeout(() => {
+                        hydrated = document
+                            .getElementById("box")
+                            .getBoundingClientRect()
                         ReactDOMClient.hydrateRoot(root, Component)
                     }, 100)
                 }

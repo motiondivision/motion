@@ -4,6 +4,7 @@ import {
     type VisualElement,
 } from "motion-dom"
 import { noop } from "motion-utils"
+import { earlyPress } from "./early-press"
 
 export class DragGesture extends Feature<HTMLElement> {
     controls: VisualElementDragControls
@@ -26,6 +27,15 @@ export class DragGesture extends Feature<HTMLElement> {
         }
 
         this.removeListeners = this.controls.addListeners() || noop
+
+        /**
+         * A press on the element that's still held from before this
+         * feature's code arrived.
+         */
+        const { current } = this.node
+        if (earlyPress && current?.contains(earlyPress.target as Node)) {
+            this.controls.press(earlyPress)
+        }
     }
 
     update() {

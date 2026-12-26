@@ -56,6 +56,10 @@ Get started with [Motion for React](https://motion.dev/docs/react).
 
 **Note:** Framer Motion is now Motion. Import from `motion/react` instead of `framer-motion`.
 
+When loading features asynchronously with `LazyMotion`, import `useAnimationControls` from `motion/react-m` to keep the animation engine in the deferred chunk. Pass the controls to an `m` component's `animate` prop. Calls made before the component subscribes are ignored. For manual subscribers without an animation feature, use the hook from `motion/react`.
+
+If you use esbuild and only need hooks, try `import { useInView } from "motion/react-sync"`. This avoids shared layout and drag chunks that esbuild can include even with code splitting. For apps using `motion` components, `motion/react` lets the browser load those features on demand.
+
 #### View transitions
 
 `AnimateView` is available from a separate entry point and requires React and React DOM 19.3 or later. Other Motion React APIs continue to support React 18.
@@ -162,12 +166,6 @@ Motion powers the animations for all websites built with Framer, the web builder
 
 <a href="https://framer.link/FlnUbQY">
   <img alt="Framer" src="https://github.com/user-attachments/assets/22a79be7-672e-4336-bfb7-5d55d1deb917" width="250px" height="150px">
-</a>
-
-Motion drives the animations on the Cursor homepage, and is working with Cursor to bring powerful AI workflows to the Motion examples and docs.
-
-<a href="https://cursor.com">
-  <img alt="Cursor" src="https://github.com/user-attachments/assets/81c482d3-c2c2-4b35-bbcf-933b28d5b448" width="250px" height="150px" />
 </a>
 
 Motion collaborates with Figma to ensure code export stability.

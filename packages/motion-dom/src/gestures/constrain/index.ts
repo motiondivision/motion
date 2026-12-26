@@ -1,5 +1,5 @@
 import type { BoundingBox, Point } from "motion-utils"
-import type { Transition } from "../../animation/types"
+import type { ValueAnimationTransition } from "../../animation/types"
 import { eachAxis } from "../../projection/utils/each-axis"
 import type { VisualElement } from "../../render/VisualElement"
 import type { MotionValue } from "../../value"
@@ -181,8 +181,7 @@ export interface DragHost {
     getAxisMotionValue(axis: "x" | "y"): MotionValue<number>
     startAxisValueAnimation(
         axis: "x" | "y",
-        transition: Transition,
-        target?: number
+        transition: ValueAnimationTransition<number>
     ): Promise<void>
 }
 
@@ -330,18 +329,30 @@ export function createBounds(
             bounds.limit(drag)
             if (drag.point) return false
 
+            /**
+             * An axis that doesn't move stays where the drag started it,
+             * which drag has converted to pixels, so a CSS value like
+             * "20px" never enters the calculation.
+             */
             const point = { x: 0, y: 0 }
             eachAxis((axis) => {
-                point[axis] = moves(drag, axis)
-                    ? drag.originPoint[axis] + offset[axis]
-                    : drag.getAxisMotionValue(axis).get()
+                point[axis] =
+                    drag.originPoint[axis] +
+                    (moves(drag, axis) ? offset[axis] : 0)
             })
-            const shown = bounds.constrain(
-                point,
-                transformOf(drag),
-                drag.elastic
+            const transform = transformOf(drag)
+            const shown = bounds.constrain(point, transform, drag.elastic)
+
+            /**
+             * Leave an axis that doesn't move alone, unless limits along a
+             * rotated element's own axes move both together.
+             */
+            const joint = !!bounds.region(transform).sin
+            eachAxis(
+                (axis) =>
+                    (joint || moves(drag, axis)) &&
+                    drag.getAxisMotionValue(axis).set(shown[axis])
             )
-            eachAxis((axis) => drag.getAxisMotionValue(axis).set(shown[axis]))
             return true
         },
         release(drag, velocity, snapToOrigin) {
@@ -358,20 +369,21 @@ export function createBounds(
             })
             const target = bounds.constrain(point, transform)
 
+            /**
+             * Drag releases with inertia: with both limits at the target,
+             * it springs straight there.
+             */
             return Promise.all(
                 eachAxis((axis) =>
-                    drag.startAxisValueAnimation(
-                        axis,
-                        {
-                            type: "spring",
-                            stiffness: 200,
-                            damping: 40,
-                            restDelta: 1,
-                            restSpeed: 10,
-                            velocity: velocity(axis),
-                        },
-                        target[axis]
-                    )
+                    drag.startAxisValueAnimation(axis, {
+                        type: "inertia",
+                        min: target[axis],
+                        max: target[axis],
+                        power: 0,
+                        bounceStiffness: 200,
+                        bounceDamping: 40,
+                        velocity: velocity(axis),
+                    })
                 )
             )
         },
@@ -622,9 +634,10 @@ constraintsHooks.sync = (drag) => {
     if (dragConstraints === drag.ownConstraints) return
     drag.ownConstraints = dragConstraints
 
+    const element = drag.visualElement.current
+
     // A point constraint only applies to drag
     if (dragConstraints && typeof dragConstraints !== "function") {
-        const element = drag.visualElement.current
         setElementConstraints(
             element,
             drag,
@@ -637,5 +650,8 @@ constraintsHooks.sync = (drag) => {
                   ])
                 : undefined
         )
+    } else {
+        // Without shared constraints, stop sharing those it set before
+        removeElementConstraints(element, drag)
     }
 }

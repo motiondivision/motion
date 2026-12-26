@@ -19,7 +19,8 @@ import { time } from "./sync-time"
  * `motion/mini`, view transitions and optimized appear animations, and
  * colours only the browser can mix, like `oklch()`, which jump to their end.
  *
- * Ignored when called inside a frame.
+ * Ignored when called inside a frame. An error thrown by a frame callback
+ * is reported in a microtask, rather than thrown out of this call.
  */
 export const processFrame = (timestamp = time.now()) => {
     if (frameData.isProcessing) return
