@@ -2,19 +2,22 @@ import type { DynamicOption } from "../types"
 import type { VisualElement } from "../../render/VisualElement"
 
 /**
- * Each child's index in document order. Sorting compares DOM positions, so
- * a parent's dispatch works it out once for all its children.
+ * Children in document order. Sorting compares DOM positions, which is slow
+ * with many siblings, so children that ask in the same task share one order.
+ * It's dropped straight after, and when a parent dispatches a variant, as
+ * elements can move.
  */
-export const getChildOrder = (children: Set<VisualElement>) =>
-    Array.from(children).sort((a, b) => a.sortNodePosition(b))
+export const childOrders = /* @__PURE__ */ new WeakMap<
+    Set<VisualElement>,
+    VisualElement[]
+>()
 
 export function calcChildStagger(
     children: Set<VisualElement>,
     child: VisualElement,
     delayChildren?: number | DynamicOption<number>,
     staggerChildren: number = 0,
-    staggerDirection: number = 1,
-    order?: VisualElement[]
+    staggerDirection: number = 1
 ): number {
     const isFunction = typeof delayChildren === "function"
 
@@ -24,8 +27,19 @@ export function calcChildStagger(
      */
     if (!isFunction && !staggerChildren) return 0
 
-    const index = (order || getChildOrder(children)).indexOf(child)
     const numChildren = children.size
+    let order = childOrders.get(children)
+
+    /**
+     * Children can mount and unmount between two that ask.
+     */
+    if (order?.length !== numChildren || !order.includes(child)) {
+        order = Array.from(children).sort((a, b) => a.sortNodePosition(b))
+        childOrders.set(children, order)
+        queueMicrotask(() => childOrders.delete(children))
+    }
+
+    const index = order.indexOf(child)
 
     return isFunction
         ? delayChildren(index, numChildren)
