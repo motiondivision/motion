@@ -51,7 +51,7 @@
     "Reorder (all chunks)": 57100,
     "Reorder(m)+LazyMotion": 12050,
     "useMotionValue": 2100,
-    "useTransform": 4800,
+    "useTransform": 4840,
     "useMotionTemplate": 2300,
     "useSpring": 5050,
     "useFollowValue": 6150,
