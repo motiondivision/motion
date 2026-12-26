@@ -46,6 +46,7 @@
     "devDependencies": {
         "concurrently": "^7.3.0",
         "jest": "^29.7.0",
+        "magic-string": "^0.30.5",
         "rollup": "4.59.0",
         "typescript": "5.4.3"
     }
