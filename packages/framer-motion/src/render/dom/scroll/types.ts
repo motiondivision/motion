@@ -37,7 +37,7 @@ export type OnScrollInfo = (info: ScrollInfo) => void
 
 export interface OnScrollHandler {
     measure: (containerInfo: ScrollInfo) => void
-    notify: (containerInfo: ScrollInfo) => void
+    notify: VoidFunction
 }
 
 export type SupportedEdgeUnit = "px" | "vw" | "vh" | "%"
