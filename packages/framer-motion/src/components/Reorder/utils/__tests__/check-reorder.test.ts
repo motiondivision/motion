@@ -34,6 +34,20 @@ describe("Reorder layout utils", () => {
         expect(detectAxis(wrapped.map(({ layout }) => layout))).toBe("xy")
     })
 
+    test("detects the axis when an item has no size", () => {
+        const at = (x: number, y: number, size: number) => ({
+            x: { min: x, max: x + size },
+            y: { min: y, max: y + size },
+        })
+
+        expect(detectAxis([])).toBe("y")
+        expect(detectAxis([at(0, 0, 0)])).toBe("y")
+        expect(detectAxis([at(0, 0, 0), at(0, 0, 0)])).toBe("xy")
+        expect(detectAxis([at(50, 50, 0), at(0, 0, 100)])).toBe("y")
+        expect(detectAxis([at(0, 0, 100), at(50, 100, 0)])).toBe("y")
+        expect(detectAxis([at(0, 0, 0), at(0, 10, 100)])).toBe("xy")
+    })
+
     test("moves into a wrapped row", () => {
         expect(
             checkReorder(
