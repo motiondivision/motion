@@ -711,6 +711,11 @@ export class Timeline implements AnimationPlaybackControlsWithThen {
         const crossed = (t: number) =>
             isForward ? t > from && t <= to : t < from && t >= to
 
+        // A frame can pass the playTo target and later markers together.
+        if (this.stopAt !== undefined && crossed(this.stopAt)) {
+            to = this.stopAt
+        }
+
         const markers = isForward ? this.markers : [...this.markers].reverse()
         for (const marker of markers) {
             if (!crossed(marker.time)) continue

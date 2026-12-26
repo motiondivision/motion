@@ -1,4 +1,3 @@
-import { setFeatureDefinitions } from "motion-dom"
 import { getInitializedFeatureDefinitions } from "./definitions"
 import { FeaturePackages } from "./types"
 
@@ -11,6 +10,4 @@ export function loadFeatures(features: FeaturePackages) {
             ...features[key as keyof typeof features],
         } as any
     }
-
-    setFeatureDefinitions(featureDefinitions)
 }

@@ -43,6 +43,12 @@ const external = ["react", "react-dom", "react/jsx-runtime", "react-dom/client"]
 const combo = (exports) =>
     `import { motion, ${exports} } from "motion/react"; export const D = motion.div; export { ${exports} }`
 
+// Let the bundler assign shared modules to chunks just as it would in an
+// app. Measuring the initial imports alone misses code the feature shares.
+const lazy = (feature, extra = "") =>
+    `export { m, LazyMotion${extra} } from "motion/react"
+     export const load = () => import("./dev/inc/size-fixtures/${feature}.mjs").then(m => m.default)`
+
 export const scenarios = {
     // Vanilla
     animate: `export { animate } from "motion"`,
@@ -54,10 +60,16 @@ export const scenarios = {
     resize: `export { resize } from "motion"`,
     "hover+press": `export { hover, press } from "motion"`,
     drag: `export { drag } from "motion"`,
+    "drag+animate": `export { drag, animate } from "motion"`,
     pinch: `export { pinch } from "motion"`,
     motionValue: `export { motionValue } from "motion"`,
     styleEffect: `export { styleEffect } from "motion"`,
     animateView: `export { animateView } from "motion"`,
+    animateLayout: `export { animateLayout } from "motion"`,
+    "animateLayout+animate": `export { animateLayout, animate } from "motion"`,
+    animateValue: `export { animateValue } from "motion"`,
+    animateSingleValue: `export { animateSingleValue } from "motion"`,
+    followValue: `export { followValue } from "motion"`,
     stagger: `export { stagger } from "motion"`,
     frame: `export { frame, cancelFrame } from "motion"`,
     mix: `export { mix } from "motion"`,
@@ -74,6 +86,14 @@ export const scenarios = {
     "m+LazyMotion+domMax": `export { m, LazyMotion, domMax } from "motion/react"`,
     "m+LazyMotion+domDrag": `export { m, LazyMotion, domDrag } from "motion/react"`,
     "m+LazyMotion+domLayout": `export { m, LazyMotion, domLayout } from "motion/react"`,
+    "m+LazyMotion+async-domAnimation": lazy("domAnimation"),
+    "m+LazyMotion+async-domMax": lazy("domMax"),
+    "m+LazyMotion+async-controls": lazy(
+        "domAnimation",
+        ", useAnimationControls"
+    ),
+    "m+LazyMotion+async-controls(m)": `${lazy("domAnimation")}
+        export { useAnimationControls } from "motion/react-m"`,
     "LazyMotion-only": `export { LazyMotion } from "motion/react"`,
     "domAnimation-only": `export { domAnimation } from "motion/react"`,
     "domMax-only": `export { domMax } from "motion/react"`,
@@ -88,6 +108,8 @@ export const scenarios = {
     useTransform: `export { useTransform } from "motion/react"`,
     useMotionTemplate: `export { useMotionTemplate } from "motion/react"`,
     useSpring: `export { useSpring } from "motion/react"`,
+    useFollowValue: `export { useFollowValue } from "motion/react"`,
+    "useFollowValue+useScroll": `export { useFollowValue, useScroll } from "motion/react"`,
     useScroll: `export { useScroll } from "motion/react"`,
     useInView: `export { useInView } from "motion/react"`,
     useAnimate: `export { useAnimate } from "motion/react"`,
@@ -97,6 +119,7 @@ export const scenarios = {
     useAnimationFrame: `export { useAnimationFrame } from "motion/react"`,
     useVelocity: `export { useVelocity } from "motion/react"`,
     useAnimationControls: `export { useAnimationControls } from "motion/react"`,
+    "useAnimationControls(m)": `export { useAnimationControls } from "motion/react-m"`,
     // Not `export *`: with a fetched chunk that imports from the first load,
     // Rollup would emit the entry as a second file that repeats every export.
     "react-all": `import * as all from "motion/react"; export { all }`,
@@ -104,6 +127,8 @@ export const scenarios = {
     // Combinations (marginal cost of mixing APIs in one app)
     "motion-div+AnimatePresence": combo("AnimatePresence"),
     "motion-div+useAnimate": combo("useAnimate"),
+    "motion-div+useFollowValue": combo("useFollowValue"),
+    "motion-div+useAnimationControls": combo("useAnimationControls"),
     "motion-div+animate": combo("animate"),
     "motion-div+useInView": combo("useInView"),
     "motion-div+useScroll": combo("useScroll"),
@@ -131,6 +156,25 @@ export const scenarios = {
  * calls to the no-op production `invariant` and `warning`.
  */
 export const canaries = [
+    {
+        scenarios: [
+            "m+LazyMotion+async-domAnimation",
+            "m+LazyMotion+async-domMax",
+            "m+LazyMotion+async-controls(m)",
+        ],
+        forbid: "requestAnimationFrame",
+        why: "The animation scheduler arrived before the lazy features",
+    },
+    {
+        scenarios: [
+            "Reorder(m)+LazyMotion",
+            "useAnimationControls(m)",
+            "followValue",
+            "useFollowValue",
+        ],
+        forbid: "hsla(",
+        why: "A numeric calculation or deferred animation pulled in the colour mixer",
+    },
     {
         scenarios: ["m-div"],
         forbid: "hsla(",

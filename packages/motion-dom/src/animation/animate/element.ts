@@ -11,7 +11,7 @@ import { measureViewportBox } from "../../projection/utils/measure-viewport-box"
 import { nodeStore } from "../../render/store"
 import { isSVGElement } from "../../utils/is-svg-element"
 import { activeScope } from "../../scope/active"
-import { transformGroups } from "../waapi/transforms/groups"
+import { transformGroups } from "../waapi/transforms/registry"
 import { DOMKeyframesResolver } from "../keyframes/DOMKeyframesResolver"
 import { AnimationPlaybackControlsWithThen } from "../types"
 import {

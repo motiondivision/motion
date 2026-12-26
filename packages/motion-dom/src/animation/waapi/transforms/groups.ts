@@ -1,47 +1,8 @@
 import { frame, frameData } from "../../../frameloop"
 import type { MotionValue } from "../../../value"
+import { repaintHook, type TransformGroupHooks } from "./registry"
 
-/**
- * The independent transform (x, scale, rotate etc) animations running on
- * each element, composed into one hardware-accelerated `transform`.
- *
- * Kept apart from the group itself so renderers and projection can tell a
- * group about outside changes without importing the animation code.
- */
-export interface TransformGroupHooks {
-    /**
-     * A transform value may have been set by something other than one of
-     * the group's animations.
-     */
-    check(): void
-
-    /**
-     * Hand every animation in the group back to the main thread, with
-     * up-to-date values, e.g. before layout is measured. Returns true if
-     * this wrote the element's transform. If it can return, it moves back
-     * to the compositor when it next builds.
-     */
-    demote(canReturn?: boolean): true | void
-
-    /**
-     * Rebuild or retime the WAAPI animation.
-     */
-    schedule(needsBuild: boolean): void
-
-    /**
-     * Whether it's on a native scroll timeline. Only the compositor moves
-     * it with the scroll, so it's never held on the main thread.
-     */
-    isScrolling?: boolean
-}
-
-export const transformGroups = new WeakMap<object, TransformGroupHooks>()
-
-/**
- * Set to markRepaint when the first transform could be held, so a
- * renderer can count repaints without importing the frame loop.
- */
-export const repaintHook: { mark?: typeof markRepaint } = {}
+export { transformGroups, type TransformGroupHooks } from "./registry"
 
 /**
  * What runs a transform on the compositor: an element's group, or the
@@ -419,12 +380,13 @@ const nextFrame = () => {
 
     /**
      * Transforms held on the main thread move back to the compositor when
-     * the elements no longer repaint, or are no longer too many. Nothing
-     * is measured until they are again.
+     * the elements no longer repaint, or are no longer too many: on a
+     * computer, that's no more than a phone's limit, however slow the
+     * compositor was with more. Nothing is measured until they are again.
      */
     if (
         isHeavy() &&
-        (isHolding() || (!isTouch() && isOver(layerLimits.touch)))
+        (isOverLimit() || (!isTouch() && isOver(layerLimits.touch)))
     ) {
         judge()
     } else {

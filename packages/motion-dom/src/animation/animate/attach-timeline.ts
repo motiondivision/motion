@@ -53,15 +53,15 @@ function attachTimeline(
         }
         if (native && isNative) {
             watch(native)
-            native.timeline = timeline.timeline as any
             track.isScrolling = true
+            native.timeline = timeline.timeline as any
             timeline.onAttach?.(native)
         }
 
         /**
          * Transforms follow a native timeline on the compositor too.
          */
-        if (track.isTransform) {
+        if (track.composition) {
             isNative && track.canAccelerate
                 ? (track.scrollTimeline = timeline)
                 : track.observe()

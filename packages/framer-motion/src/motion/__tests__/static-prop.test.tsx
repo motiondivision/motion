@@ -1,4 +1,4 @@
-import { motionValue, stagger, globalProjectionState } from "motion-dom"
+import { frame, motionValue, stagger, globalProjectionState } from "motion-dom"
 import { useEffect } from "react"
 import { motion, useMotionValue } from "../.."
 import { MotionConfig } from "../../components/MotionConfig"
@@ -212,14 +212,18 @@ describe("isStatic prop", () => {
             </MotionConfig>
         )
 
-        return new Promise((resolve) => {
-            setTimeout(() => {
-                expect(getByTestId("child") as Element).toHaveStyle(
-                    "transform: translateX(20px)"
-                )
-                resolve(undefined)
-            }, 40)
-        })
+        /**
+         * x's change is rendered by the second frame after mount. Wait for
+         * frames rather than a fixed time, which a slow CI machine can outlast.
+         */
+        const nextFrame = () =>
+            new Promise<void>((resolve) => frame.postRender(() => resolve()))
+        await nextFrame()
+        await nextFrame()
+
+        expect(getByTestId("child") as Element).toHaveStyle(
+            "transform: translateX(20px)"
+        )
     })
 
     test("it does not assign projection id to the node", () => {

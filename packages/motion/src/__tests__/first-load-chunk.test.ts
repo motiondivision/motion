@@ -71,6 +71,20 @@ async function firstLoadModules(code: string, env?: string) {
 }
 
 describe("motion first load", () => {
+    test.each(["animateLayout", "animateValue", "animateSingleValue", "drag"])(
+        "%s doesn't need to compose element transforms",
+        async (name) => {
+            const { modules } = await firstLoadModules(
+                `export { ${name} } from "motion"`,
+                "production"
+            )
+            expect(modules.length).toBeGreaterThan(0)
+            expect(
+                modules.filter((id) => id.includes("/TransformAnimation."))
+            ).toEqual([])
+        }
+    )
+
     test.each([
         `import { motion } from "motion/react"; export const D = motion.div`,
         `import * as motion from "motion/react-client"; export const D = motion.div`,
