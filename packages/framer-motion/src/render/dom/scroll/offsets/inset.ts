@@ -27,15 +27,7 @@ export function calcInset(element: Element, container: Element) {
             inset.x += x
             inset.y += y
 
-            let svg: SVGElement | null = null
-            let parent: SVGElement = current.parentNode as SVGElement
-            while (!svg) {
-                if (parent.tagName === "svg") {
-                    svg = parent
-                }
-                parent = current.parentNode as SVGElement
-            }
-            current = svg
+            current = current.ownerSVGElement
         } else {
             break
         }
