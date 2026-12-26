@@ -77,7 +77,7 @@ export function getElementNode(element: StyleSubject): MotionNode {
          * styleEffect() and pinch() only write styles, so a node they made
          * for an SVG element has no way to write its attributes.
          */
-        node.bind = effect.bind
+        node.bind = effect.bindValue
     }
 
     return node
