@@ -60,6 +60,42 @@ describe("Reorder layout utils", () => {
         ).toEqual(["b", "c", "d", "a"])
     })
 
+    test("moves into the row above, unless that's already its place", () => {
+        const drag = (value: string, x: number) =>
+            checkReorder(wrapped, value, { x, y: -100 }, { x: 0, y: -1 }, "xy")
+
+        expect(
+            drag("d", -100)
+                .map(({ value }) => value)
+                .join("")
+        ).toBe("adbc")
+        expect(
+            drag("c", 0)
+                .map(({ value }) => value)
+                .join("")
+        ).toBe("acbd")
+        expect(drag("c", 200)).toBe(wrapped)
+    })
+
+    test("stays put while as near its own place as another", () => {
+        const edge = { x: 50, y: 0 }
+        expect(checkReorder(wrapped, "a", edge, edge, "xy")).toBe(wrapped)
+        expect(checkReorder(wrapped, "b", { x: -50, y: 0 }, edge, "xy")).toBe(
+            wrapped
+        )
+    })
+
+    test("only moves towards the drag's velocity on a single axis", () => {
+        const row = wrapped.slice(0, 2)
+        const drag = (x: number, velocity: number) =>
+            checkReorder(row, "a", { x, y: 0 }, { x: velocity, y: 0 }, "x")
+
+        expect(drag(100, 0)).toBe(row)
+        expect(drag(100, -1)).toBe(row)
+        expect(drag(50, 1)).toBe(row)
+        expect(drag(51, 1)).not.toBe(row)
+    })
+
     test("waits until the dragged center crosses a large gap", () => {
         const spaced = [
             wrapped[0],
