@@ -3,7 +3,6 @@ import { FollowAnimation } from "../../animation/FollowAnimation"
 import type {
     AnyResolvedKeyframe,
     GeneratorFactory,
-    ValueAnimationOptions,
 } from "../../animation/types"
 import type { FollowValueOptions } from "../follow-value"
 import { asNumber } from "./as-number"
@@ -32,7 +31,9 @@ export function follow<T extends AnyResolvedKeyframe>(
             ? initialValue.replace(/[\d.-]+(?:e[-+]?\d+)?/gi, "")
             : undefined
 
-    const onUpdate = (v: number) => set((unit ? v + unit : v) as T)
+    const addUnit = (v: AnyResolvedKeyframe) => (unit ? v + unit : v) as T
+
+    const onUpdate = (v: number) => set(addUnit(v))
 
     const onPlay = () => value["events"]?.animationStart?.notify()
 
@@ -69,17 +70,13 @@ export function follow<T extends AnyResolvedKeyframe>(
         // Don't animate if we're already at the target
         if (current === target) return
 
-        const animationOptions: ValueAnimationOptions<number> = {
+        const animation = (activeAnimation = new FollowAnimation({
             keyframes: [current, target],
             velocity,
             restDelta: 0.001,
             restSpeed: 0.01,
             ...options,
             onUpdate,
-        }
-
-        const animation = (activeAnimation = new FollowAnimation({
-            ...animationOptions,
             onPlay,
         }))
 
@@ -100,9 +97,9 @@ export function follow<T extends AnyResolvedKeyframe>(
         const onSourceChange = (v: T) => {
             if (skipNextAnimation) {
                 skipNextAnimation = false
-                value.jump(parseValue(v, unit) as T, false)
+                value.jump(addUnit(v), false)
             } else {
-                value.set(parseValue(v, unit) as T)
+                value.set(addUnit(v))
             }
         }
 
@@ -133,8 +130,4 @@ export function follow<T extends AnyResolvedKeyframe>(
     }
 
     return stopAnimation
-}
-
-function parseValue(v: AnyResolvedKeyframe, unit?: string) {
-    return unit ? v + unit : v
 }
