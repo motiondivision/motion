@@ -1468,8 +1468,10 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         /**
          * Values on a native scroll timeline follow it from JS instead.
+         * One without playback controls is a scroll-linked transform
+         * whose element writes it from JS instead.
          */
-        tracks.forEach((track) => track.scrollTimeline && track.observe())
+        tracks.forEach((track) => track.scrollTimeline && track.observe?.())
 
         return true
     }

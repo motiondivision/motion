@@ -5,7 +5,7 @@ import type {
     VariantLabels,
 } from "../node/types"
 import type { AnyResolvedKeyframe, Transition } from "../animation/types"
-import type { MotionValue } from "../value"
+import type { BindAccelerated, MotionValue } from "../value"
 import type { Axis, Box, TransformPoint } from "motion-utils"
 
 // Re-export types for convenience
@@ -185,6 +185,13 @@ export interface FeatureDefinition {
      * for components that mounted before the layout feature arrived.
      */
     Lifecycle?: any
+
+    /**
+     * Plays a transform that follows a timeline, like a `y` from useScroll,
+     * as part of the element's transform animation. The animation feature
+     * carries it, as it needs the animation engine.
+     */
+    bindTransform?: BindAccelerated
 }
 
 export type FeatureDefinitions = {
