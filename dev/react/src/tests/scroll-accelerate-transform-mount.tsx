@@ -3,8 +3,7 @@ import * as React from "react"
 
 /**
  * The first scroll-linked transform on a page, mounted while the page is
- * already scrolled, so it's written from JS while what plays it on the
- * timeline is fetched, then moves there.
+ * already scrolled.
  */
 export const App = () => {
     const [isShown, setIsShown] = React.useState(false)

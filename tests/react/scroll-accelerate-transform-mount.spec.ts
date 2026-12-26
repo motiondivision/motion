@@ -1,15 +1,14 @@
 import { expect, test } from "@playwright/test"
 
 /**
- * The first scroll-linked transform is written from JS while what plays it
- * on a native scroll timeline is fetched, then hands over to the timeline
- * without showing a wrong position.
+ * A scroll-linked transform mounted on a scrolled page moves onto a native
+ * scroll timeline without showing a wrong position.
  */
-test("the first scroll-linked transform hands over to the timeline", async ({
+test("a transform mounted on a scrolled page joins the timeline", async ({
     page,
 }) => {
     await page.setViewportSize({ width: 800, height: 600 })
-    await page.goto("?test=scroll-accelerate-transform-lazy")
+    await page.goto("?test=scroll-accelerate-transform-mount")
     await page.waitForTimeout(300)
 
     const maxScroll = await page.evaluate(

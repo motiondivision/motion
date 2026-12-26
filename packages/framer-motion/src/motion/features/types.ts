@@ -24,10 +24,10 @@ export interface HydratedFeatureDefinition {
     Lifecycle?: typeof MeasureLayoutWithContext
 
     /**
-     * Fetches what plays a transform that follows a timeline, like a `y`
-     * from useScroll, on the element's transform animation.
+     * Plays a transform that follows a timeline, like a `y` from useScroll,
+     * on the element's transform animation.
      */
-    loadTransformBinder?: () => Promise<BindAccelerated>
+    bindTransform?: BindAccelerated
 }
 
 export interface HydratedFeatureDefinitions {
@@ -49,7 +49,7 @@ export interface FeatureDefinition {
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
     Lifecycle?: HydratedFeatureDefinition["Lifecycle"]
-    loadTransformBinder?: HydratedFeatureDefinition["loadTransformBinder"]
+    bindTransform?: HydratedFeatureDefinition["bindTransform"]
 }
 
 export type FeatureDefinitions = {
@@ -66,7 +66,7 @@ export interface FeaturePackage {
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
     Lifecycle?: HydratedFeatureDefinition["Lifecycle"]
-    loadTransformBinder?: HydratedFeatureDefinition["loadTransformBinder"]
+    bindTransform?: HydratedFeatureDefinition["bindTransform"]
 }
 
 export type FeaturePackages = {

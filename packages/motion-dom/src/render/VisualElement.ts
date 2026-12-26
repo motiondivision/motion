@@ -20,7 +20,6 @@ import { getAnimatableNone } from "../value/types/utils/animatable-none"
 import { isMotionValue } from "../value/utils/is-motion-value"
 import { Feature } from "./Feature"
 import { featureDefinitions } from "./feature-definitions"
-import { getTransformBinder } from "./utils/transform-binder"
 import { nodeStore } from "./store"
 import {
     FeatureDefinitions,
@@ -508,16 +507,7 @@ export abstract class VisualElement<
                 ? accelerate?.bind
                 : transformProps.has(key) &&
                   accelerate &&
-                  getTransformBinder(() => {
-                      /**
-                       * Written from JS while the binder was fetched, it
-                       * moves to the timeline now.
-                       */
-                      const current = this.bindings[key]
-                      current?.value === value &&
-                          !current.accelerate &&
-                          this.bindValue(key, value)
-                  }))
+                  featureDefinitions.animation?.bindTransform)
         const binding: NodeBinding = {}
 
         /**
@@ -539,6 +529,28 @@ export abstract class VisualElement<
             binding.value = value
             binding.accelerate = accelerate
             this.bindings[key] = binding
+
+            /**
+             * Nothing's written as it changes, but it's kept, for what
+             * reads it, like a transform written while it's moved off
+             * the timeline. Given a new config, as when a useTransform
+             * range changes, it's played again from that.
+             */
+            const { latestValues } = this
+            const check = () =>
+                this.bindings[key] === binding &&
+                value!.accelerate !== accelerate &&
+                this.bindValue(key, value)
+            value!.addChangeSubscriber(
+                (binding.onChange = (v: AnyResolvedKeyframe) => {
+                    latestValues[key] = v
+                    /**
+                     * Checked later, as useTransform sets the value before
+                     * it gives it the config that goes with it.
+                     */
+                    frame.preRender(check)
+                })
+            )
             return
         }
 
@@ -754,21 +766,6 @@ export abstract class VisualElement<
             this.scrapeMotionValuesFromProps(props, this.prevProps || {}, this),
             this.prevMotionValues
         )
-
-        /**
-         * A value played from an accelerate config, like useTransform's,
-         * is played again from a new one, as when its range changes.
-         */
-        for (const key in this.bindings) {
-            const binding = this.bindings[key]
-            if (
-                binding?.accelerate &&
-                binding.accelerate !== binding.value!.accelerate
-            ) {
-                this.bindValue(key, binding.value)
-                this.scheduleRender()
-            }
-        }
 
         this.handleChildMotionValue?.()
     }
