@@ -1,5 +1,6 @@
 import type { BoundingBox } from "motion-utils"
 import type { InertiaOptions } from "../../animation/types"
+import { addPointerEvent } from "../../events/add-pointer-event"
 import type { MotionNodeOptions } from "../../node/types"
 import { visualElementStore } from "../../render/store"
 import type { VisualElement } from "../../render/VisualElement"
@@ -283,13 +284,17 @@ export function drag(
 
         /**
          * Start the drag from the surface. Each element dragged from it
-         * moves together.
+         * moves together. Only a primary pointer starts it: a second
+         * finger is a pinch, not another drag.
          */
-        const start = (event: Event) => controls.start(event as PointerEvent)
-        surface?.addEventListener("pointerdown", start)
+        const stopSurface =
+            surface &&
+            addPointerEvent(surface, "pointerdown", (event) =>
+                controls.start(event)
+            )
 
         return () => {
-            surface?.removeEventListener("pointerdown", start)
+            stopSurface?.()
             removeStyles()
             removeListeners?.()
             controls.cancel()

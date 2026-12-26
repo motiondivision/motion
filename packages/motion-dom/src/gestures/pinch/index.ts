@@ -18,6 +18,7 @@ import {
     setElementConstraints,
     settleTransforms,
     type Constraints,
+    unbindConstraints,
 } from "../constrain"
 import { setDragLock } from "../drag/state/set-active"
 import { applyConstraints, defaultElastic } from "../drag/utils/constraints"
@@ -378,6 +379,7 @@ export function addPinchListeners(
     const syncConstraints = () => {
         const { constraints } = getEnabledOptions() || {}
         if (constraints === ownConstraints) return
+        unbindConstraints(element, ownConstraints)
         ownConstraints = constraints
 
         constraints &&
@@ -1007,6 +1009,7 @@ export function addPinchListeners(
         stopSnap()
         pointers.clear()
         release()
+        unbindConstraints(element, ownConstraints)
         removeElementConstraints(element, getValues)
     }
 }

@@ -305,9 +305,7 @@ describe("drag() and animateLayout()", () => {
 
         const parentNode = isolatedStore.get(parent)!.projection!
         expect((parentNode as any).upgrade).toBeUndefined()
-        expect(builder.acquireProjectionNode(child)[0].parent).toBe(
-            parentNode
-        )
+        expect(builder.acquireProjectionNode(child)[0].parent).toBe(parentNode)
 
         // Stopping drag() releases the node it owns, as before
         stop()

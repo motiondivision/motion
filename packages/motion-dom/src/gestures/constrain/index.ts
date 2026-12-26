@@ -236,6 +236,12 @@ export interface Bounds extends Constraints {
      */
     bind(element: Element, getXY: () => [unknown, unknown]): Bounds
 
+    /**
+     * A gesture on `element` has stopped using these constraints. The
+     * copy for it is dropped once none use it.
+     */
+    unbind(element: Element): void
+
     unconstrain(
         point: Point,
         transform: Partial<ConstraintsTransform>,
@@ -272,6 +278,7 @@ export function createBounds(
      * Without an element, a copy for each element a gesture uses them on.
      */
     const copies = new Map<Element, Bounds>()
+    const users = new Map<Element, number>()
 
     /**
      * Without an element, the one copy queries apply to.
@@ -394,14 +401,30 @@ export function createBounds(
                 copy = createBounds(el, target, type, xy, align)
                 copies.set(el, copy)
             }
+            users.set(el, (users.get(el) || 0) + 1)
             return copy
+        },
+        unbind(el) {
+            const count = (users.get(el) || 0) - 1
+            if (count > 0) return void users.set(el, count)
+            users.delete(el)
+            copies.delete(el)
         },
         for(el) {
             if (element) return bounds
-            return bounds.bind(el, () => {
-                const [, , x, y] = getElementValues(el)
-                return [x.get(), y.get()]
-            })
+            return (
+                copies.get(el) ||
+                createBounds(
+                    el,
+                    target,
+                    type,
+                    () => {
+                        const [, , x, y] = getElementValues(el)
+                        return [x.get(), y.get()]
+                    },
+                    align
+                )
+            )
         },
         measure() {
             const constraint = resolveTarget()
@@ -626,15 +649,25 @@ constraintsHooks.get = (drag) => {
     return element && elementConstraints.get(element)?.bounds
 }
 
-constraintsHooks.remove = (drag) =>
-    removeElementConstraints(drag.visualElement.current, drag)
+/**
+ * Stop using constraints a gesture on `element` used.
+ */
+export const unbindConstraints = (element: Element, constraints: unknown) =>
+    isConstraints(constraints) && constraints.unbind(element)
+
+constraintsHooks.remove = (drag) => {
+    const element = drag.visualElement.current
+    unbindConstraints(element, drag.ownConstraints)
+    drag.ownConstraints = undefined
+    removeElementConstraints(element, drag)
+}
 
 constraintsHooks.sync = (drag) => {
     const { dragConstraints } = drag.readProps()
     if (dragConstraints === drag.ownConstraints) return
-    drag.ownConstraints = dragConstraints
-
     const element = drag.visualElement.current
+    unbindConstraints(element, drag.ownConstraints)
+    drag.ownConstraints = dragConstraints
 
     // A point constraint only applies to drag
     if (dragConstraints && typeof dragConstraints !== "function") {

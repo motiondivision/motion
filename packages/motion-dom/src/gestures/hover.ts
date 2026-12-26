@@ -114,10 +114,7 @@ export function hover(
 
             deferredHoverEnd = false
 
-            const onHoverEnd = onHoverStart(
-                element as Element,
-                enterEvent
-            )
+            const onHoverEnd = onHoverStart(element as Element, enterEvent)
 
             if (typeof onHoverEnd !== "function") return
 
