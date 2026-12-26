@@ -1,5 +1,6 @@
 import { getMixer } from "./complex"
-import { mixNumber as mixNumberImmediate, mixSanitized } from "./number"
+import { sanitize } from "../../value/types/utils/sanitize"
+import { mixNumber as mixNumberImmediate } from "./number"
 import { Mixer } from "./types"
 
 /**
@@ -16,8 +17,10 @@ const unitValue = /^-?(?:\d+(?:\.\d*)?|\.\d+)([a-z%]*)$/iu
 function mixUnit(from: string, to: string): Mixer<string> | undefined {
     const target = unitValue.test(from) && unitValue.exec(to)
     if (target) {
-        const mixer = mixSanitized(parseFloat(from), parseFloat(to))
-        return (p: number) => mixer(p) + target[1]
+        const a = parseFloat(from)
+        const b = parseFloat(to)
+        const unit = target[1]
+        return (p: number) => sanitize(mixNumberImmediate(a, b, p)) + unit
     }
 }
 
