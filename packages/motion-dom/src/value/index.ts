@@ -197,10 +197,11 @@ export class MotionValue<V = any> {
         /**
          * Declare the fields most values gain when they're set, bound or
          * animated. Values gain them in different orders, and reading
-         * objects of many shapes is several times slower.
+         * objects of many shapes is several times slower. `prev` is left
+         * out: once it has held undefined, every number written to it
+         * needs its own allocation.
          */
-        this.prev =
-            this.prevFrameValue =
+        this.prevFrameValue =
             this.changeSubscriber =
             this.animation =
             this.events =
