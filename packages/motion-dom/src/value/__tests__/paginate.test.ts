@@ -297,7 +297,11 @@ describe("paginate() with gestures", () => {
     test("a swipe past the threshold moves one page, and momentum nothing", async () => {
         const element = viewport()
         const pages = paginate(0, { count: 11 })
-        stops.push(wheel(element, { x: pages, distance: -width, idle: 50 }))
+        /**
+         * An idle longer than any gap a slow test run can leave between
+         * events, so the momentum stays one gesture.
+         */
+        stops.push(wheel(element, { x: pages, distance: -width, idle: 400 }))
 
         // A fast swipe, then decaying momentum
         for (const d of [40, 50, 60, 50, 40, 30, 20, 10, 5, 2]) {
