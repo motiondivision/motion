@@ -169,6 +169,13 @@ export const groupSupport: {
 } = {}
 
 /**
+ * An easing as WAAPI runs it, or a function that traces one WAAPI doesn't
+ * have. A trace samples the whole curve, and keyframes that are sampled
+ * don't use it, so it's only made when it's read.
+ */
+export type NativeEasing = string | (() => string)
+
+/**
  * How an animation runs as WAAPI keyframes: [start, duration, iterations,
  * direction, speed, offsets, values, easings].
  */
@@ -180,7 +187,7 @@ export type NativeKeyframes = [
     speed: number,
     offsets: number[],
     values: AnyResolvedKeyframe[],
-    easings: string[]
+    easings: NativeEasing[]
 ]
 
 export type Composed = [
@@ -256,15 +263,21 @@ const trace = (ease: EasingFunction, samples: number) => {
  * cubic-bezier approximations of JS math easings), a bezier by its
  * values, and anything else traced into linear().
  */
-const easingAsString = (ease: Easing, samples: number) => {
+const toNativeEasing = (ease: Easing, samples: number): NativeEasing => {
     if (isBezierDefinition(ease)) return cubicBezierAsString(ease)
     const native =
         typeof ease === "string" &&
         supportedWaapiEasing[ease as keyof typeof supportedWaapiEasing]
-    return native && native[0] !== "c"
-        ? native
-        : trace(easingDefinitionToFunction(ease), samples)
+    if (native && native[0] !== "c") return native
+    const easing = easingDefinitionToFunction(ease)
+    return () => trace(easing, samples)
 }
+
+const readEasing = (ease?: NativeEasing) =>
+    typeof ease === "function" ? ease() : ease
+
+const isSameEasing = (a: NativeEasing, b?: NativeEasing) =>
+    a === b || readEasing(a) === readEasing(b)
 
 const byTime = (a: number, b: number) => a - b
 
@@ -388,7 +401,7 @@ function nativeOf(track: TransformMember): NativeKeyframes | undefined {
     )
     let { ease, times } = options
     let offsets = times || defaultOffset(keyframes)
-    let easings: string[]
+    let easings: NativeEasing[]
 
     if (
         !(resolvedDuration < Infinity) ||
@@ -407,7 +420,7 @@ function nativeOf(track: TransformMember): NativeKeyframes | undefined {
         easings = offsets
             .slice(1)
             .map((_, i) =>
-                easingAsString(
+                toNativeEasing(
                     isEasingArray(ease!) ? ease[i] || "linear" : ease!,
                     samples
                 )
@@ -424,20 +437,22 @@ function nativeOf(track: TransformMember): NativeKeyframes | undefined {
         if (!(Math.abs(range) > 0)) return
 
         offsets = [0, 1]
+        let curve: string | undefined
         easings = [
-            generateLinearEasing(
-                (p) =>
-                    (parseFloat(
-                        track.sampleTime_(
-                            delay! + p * calculatedDuration,
-                            true
-                        ) as string
-                    ) -
-                        from) /
-                    range,
-                samples + 1,
-                1
-            ),
+            () =>
+                (curve ||= generateLinearEasing(
+                    (p) =>
+                        (parseFloat(
+                            track.sampleTime_(
+                                delay! + p * calculatedDuration,
+                                true
+                            ) as string
+                        ) -
+                            from) /
+                        range,
+                    samples + 1,
+                    1
+                )),
         ]
     }
 
@@ -808,18 +823,19 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * move over it, if they agree.
          */
         if (list.every((keyframes) => keyframes[5].length === offsets.length)) {
-            const easing: string[] = []
+            const easing: NativeEasing[] = []
             const props = listsFor()
             let fits = true
             for (let i = 0; i < offsets.length; i++) {
                 const values: ResolvedValues = {}
-                let ease: string | undefined
+                let ease: NativeEasing | undefined
                 for (const key of all) {
                     const keyframes = natives[key]
                     const value = keyframes ? keyframes[6][i] : statics[key]!
-                    if (keyframes && value !== keyframes[6][i + 1]) {
-                        if (ease && ease !== keyframes[7][i]) fits = false
-                        ease = keyframes[7][i]
+                    const own = keyframes?.[7][i]
+                    if (own && value !== keyframes[6][i + 1]) {
+                        if (ease && !isSameEasing(ease, own)) fits = false
+                        ease = own
                     }
                     props[key] ? props[key].push(value) : (values[key] = value)
                 }
@@ -835,7 +851,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                     speed,
                     offsets,
                     props,
-                    easing,
+                    easing.map(readEasing) as string[],
                 ]
             }
         }
@@ -870,9 +886,8 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * easing on the main thread.
          */
         const eases = offsets.slice(1).map((end, i) => {
-            let ease = "linear"
-            let found: string | undefined
-            let isExact = true
+            let ease: NativeEasing | undefined = "linear"
+            let found: NativeEasing | undefined
             for (const key in natives) {
                 const { 5: kfOffsets, 6: kfValues, 7: kfEases } = natives[key]
                 const index = indexAt(kfOffsets, offsets[i])
@@ -882,13 +897,17 @@ function createGroup(owner: TransformOwner): TransformGroup {
                     ((kfOffsets[index] !== offsets[i] ||
                         kfOffsets[index + 1] !== end) &&
                         (fit || own !== "linear")) ||
-                    (found && found !== own)
+                    (found && !isSameEasing(found, own))
                 ) {
-                    isExact = false
+                    return
                 }
+                /**
+                 * Undefined if it shares the curve of a value with fewer
+                 * keyframes, so it's sampled.
+                 */
                 ease = found = own
             }
-            if (isExact) return ease
+            return ease
         })
 
         /**
@@ -956,7 +975,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         if (add(o, i, true)) return
                     }
                 }
-                easing.push(ease || "linear")
+                easing.push(readEasing(ease || "linear")!)
             }
         }
 

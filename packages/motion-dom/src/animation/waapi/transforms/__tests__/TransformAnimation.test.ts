@@ -983,6 +983,24 @@ describe("independent transform acceleration", () => {
         expect(options.easing).toMatch(/^linear\(/)
     })
 
+    it("samples a span the easing of a shared spring doesn't reach", async () => {
+        const element = document.createElement("div")
+
+        // rotate rests last, so x follows its easing, which is a span short.
+        animateElement(
+            element,
+            { x: [0, 30, 1, 0], rotate: [0, 300, 300] },
+            { type: "spring", stiffness: 300, damping: 10 }
+        )
+        await nextFrame()
+
+        const [{ keyframes }] = running(element)
+        const { offset, easing } = keyframes as any
+        const inLastSpan = offset.filter((o: number) => o > 0.67 && o < 1)
+        expect(inLastSpan.length).toBeGreaterThan(1)
+        expect(easing).toBe(undefined)
+    })
+
     it("samples few keyframes when values have different transitions", async () => {
         const element = document.createElement("div")
 
