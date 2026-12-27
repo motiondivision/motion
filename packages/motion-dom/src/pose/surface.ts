@@ -54,14 +54,29 @@ export interface Surface {
  * Where a point on item `index`'s face, `[u, v]` from its centre, is
  * shown for candidate `values`, in the parent's pixels.
  */
-export const facePoint =
-    (layout: PoseLayout, index: number, u = 0, v = 0, shown = true) =>
-    (values: number[]) => {
-        const p = shown ? layout.shown(index, values) : layout.at(index, values)
-        return p
-            ? project(placePoint(p, layout.slot(index), u, v), layout.camera())
-            : null
+export const facePoint = (
+    layout: PoseLayout,
+    index: number,
+    u = 0,
+    v = 0,
+    shown = true
+) => {
+    /**
+     * Follow the item, not its place in `elements`: `layout.items()` can
+     * reorder the items or move a window under a held pointer. An item
+     * that left the window keeps its index in the whole collection.
+     */
+    const el = layout.elements[index]
+    const item = index + layout.first
+    return (values: number[]) => {
+        const { elements } = layout
+        let i = elements[index] === el ? index : elements.indexOf(el)
+        if (i < 0) i = item - layout.first
+        const p = shown ? layout.shown(i, values) : layout.at(i, values)
+        const slot = layout.slot(Math.max(0, Math.min(elements.length - 1, i)))
+        return p ? project(placePoint(p, slot, u, v), layout.camera()) : null
     }
+}
 
 /**
  * The item whose centre is shown nearest `point`.

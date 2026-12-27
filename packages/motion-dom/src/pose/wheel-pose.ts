@@ -9,13 +9,17 @@ import type { PoseLayout } from "./pose"
 import { facePoint } from "./surface"
 
 /**
- * How many pixels the item at the front moves on screen when the value
+ * How many pixels the item at the front (the item at the value, with
+ * a count of one item a page) moves on screen when the value
  * changes by `1`, measured along its path at the current value. Negative,
  * as content scrolled by the wheel follows it.
  */
 export function pixelsPerUnit(layout: PoseLayout) {
     const [v] = layout.read()
-    const i = Math.max(0, Math.min(layout.elements.length - 1, Math.round(v)))
+    const i = Math.max(
+        0,
+        Math.min(layout.elements.length - 1, Math.round(v) - layout.first)
+    )
     const sample = facePoint(layout, i, 0, 0, false)
     const h = 0.01
     const a = sample([v - h])

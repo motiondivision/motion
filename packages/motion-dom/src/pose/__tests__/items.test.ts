@@ -3,6 +3,14 @@ import { motionValue } from "../../value"
 import { paginate } from "../../value/paginate"
 import { animateLayoutWithPoses as animateLayout } from "../layout-hook"
 import { pose, type Arrangement } from "../pose"
+import { dragPose as drag } from "../drag-pose"
+import { pixelsPerUnit } from "../wheel-pose"
+
+const pointer = (type: string, on: EventTarget, clientX: number) => {
+    const e = new Event(type, { bubbles: true, cancelable: true })
+    Object.assign(e, { isPrimary: true, button: 0, pointerId: 1, clientX, clientY: 0 })
+    on.dispatchEvent(e)
+}
 
 const nextFrame = () =>
     new Promise<void>((resolve) => frame.postRender(() => resolve()))
@@ -278,4 +286,55 @@ describe("layout.items()", () => {
         layout.stop()
         expect(cards[1].isConnected).toBe(false)
     })
+
+    test("a drag keeps hold of its item while a window moves under it", () => {
+        const { parent, cards } = collection(5)
+        const pages = paginate(2, { count: 1000 })
+        const layout = pose(cards, row(pages))
+        stops.push(layout.stop, drag(layout, { momentum: false }))
+        let first = 0
+        const extra = () => {
+            const el = document.createElement("div")
+            el.id = "x" + Math.random()
+            return el
+        }
+        // Keep five cards around the page, as a virtual list would.
+        pages.on("change", (v) => {
+            const start = Math.max(0, Math.round(v) - 2)
+            if (start === first) return
+            const next = layout.elements.slice(start - first)
+            while (next.length < 5) next.push(extra())
+            first = start
+            layout.items(next.slice(0, 5), { first: start })
+        })
+        // Grab the card in view (index 2, at the slot) and drag left.
+        pointer("pointerdown", cards[2], 0)
+        const seen: number[] = []
+        for (let x = -10; x >= -600; x -= 10) {
+            pointer("pointermove", window, x)
+            seen.push(pages.get())
+        }
+        pointer("pointerup", window, -600)
+        // 10 px moves 0.1 page, and never more.
+        for (let i = 1; i < seen.length; i++) {
+            expect(Math.abs(seen[i] - seen[i - 1])).toBeLessThan(0.15)
+        }
+        expect(pages.get()).toBeCloseTo(8, 1)
+        expect(parent.children.length).toBe(5)
+    })
+
+    test("wheel measures the item in view, not one by local index", () => {
+        const { cards } = collection(3)
+        const pages = paginate(500, { count: 1000 })
+        const layout = pose(cards, {
+            value: pages,
+            // Only items near the page are shown.
+            at: (i, p) => (Math.abs(i - p) > 0.7 ? null : { x: (i - p) * 100 }),
+        })
+        stops.push(layout.stop)
+        layout.items(cards, { first: 499 })
+        pages.jump(499.6)
+        expect(pixelsPerUnit(layout)).toBeCloseTo(-100, 3)
+    })
 })
+
