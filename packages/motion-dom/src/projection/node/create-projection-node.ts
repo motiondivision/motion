@@ -50,7 +50,7 @@ import {
     isRepainting,
     transformGroups,
 } from "../../animation/waapi/transforms/groups"
-import { copyAxisDeltaInto, copyAxisInto, copyBoxInto } from "../geometry/copy"
+import { copyAxisInto, copyBoxInto } from "../geometry/copy"
 import {
     applyBoxDelta,
     applyTreeDeltas,
@@ -1170,14 +1170,13 @@ export function createProjectionNode<I>({
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
             this.nodes!.forEach(calcProjection)
-            this.nodes!.forEach(cleanDirtyNodes)
 
             /**
              * Give the nodes that start to move a layer each, if they fit
              * the layer budget.
              */
             layers = compositorLayers
-            this.nodes!.forEach(countLayer)
+            this.nodes!.forEach(finishFrame)
             if (starting.length) {
                 const { x, y } = this.scroll?.offset || { x: 0, y: 0 }
                 const { innerWidth, innerHeight } = window
@@ -1615,7 +1614,15 @@ export function createProjectionNode<I>({
 
             this.resolvedRelativeTargetAt = frameData.timestamp
 
-            const relativeParent = this.getClosestProjectingParent()
+            /**
+             * Only looked up when it's used below, as it can walk far up
+             * the tree. Once an animation has started, it isn't.
+             */
+            const relativeParent =
+                this.attemptToResolveRelativeTarget ||
+                !(this.targetDelta || this.relativeTarget)
+                    ? this.getClosestProjectingParent()
+                    : undefined
 
             /**
              * If we don't have a targetDelta but do have a layout, we can attempt to resolve
@@ -1908,16 +1915,15 @@ export function createProjectionNode<I>({
 
             if (!this.projectionDelta || !this.prevProjectionDelta) {
                 this.createProjectionDeltas()
-            } else {
-                copyAxisDeltaInto(
-                    this.prevProjectionDelta.x,
-                    this.projectionDelta.x
-                )
-                copyAxisDeltaInto(
-                    this.prevProjectionDelta.y,
-                    this.projectionDelta.y
-                )
             }
+
+            /**
+             * Swap the two deltas, to keep the last frame's to compare with
+             * and write over the one before.
+             */
+            const prevDelta = this.projectionDelta!
+            const delta = (this.projectionDelta = this.prevProjectionDelta!)
+            this.prevProjectionDelta = prevDelta
 
             /**
              * Update the delta between the corrected box and the target box before user-set transforms were applied.
@@ -1928,24 +1934,13 @@ export function createProjectionNode<I>({
              * to allow people to choose whether these styles are corrected based on just the
              * layout reprojection or the final bounding box.
              */
-            calcBoxDelta(
-                this.projectionDelta!,
-                this.layoutCorrected,
-                target,
-                this.latestValues
-            )
+            calcBoxDelta(delta, this.layoutCorrected, target, this.latestValues)
 
             if (
                 this.treeScale.x !== prevTreeScaleX ||
                 this.treeScale.y !== prevTreeScaleY ||
-                !axisDeltaEquals(
-                    this.projectionDelta!.x,
-                    this.prevProjectionDelta!.x
-                ) ||
-                !axisDeltaEquals(
-                    this.projectionDelta!.y,
-                    this.prevProjectionDelta!.y
-                )
+                !axisDeltaEquals(delta.x, prevDelta.x) ||
+                !axisDeltaEquals(delta.y, prevDelta.y)
             ) {
                 this.hasProjected = true
                 this.scheduleRender()
@@ -3013,7 +3008,8 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      */
     statsBuffer.countProjection?.(0) // nodes
 
-    if (!node.parent) return
+    const { parent } = node
+    if (!parent) return
 
     /**
      * If this node isn't projecting, propagate isProjectionDirty. It will have
@@ -3021,8 +3017,11 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      * but *isn't* dirty to just check its parent to see if *any* ancestor needs
      * correcting.
      */
-    if (!node.isProjecting()) {
-        node.isProjectionDirty = node.parent.isProjectionDirty
+    if (
+        node.isProjectionDirty !== parent.isProjectionDirty &&
+        !node.isProjecting()
+    ) {
+        node.isProjectionDirty = parent.isProjectionDirty
     }
 
     /**
@@ -3032,11 +3031,11 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      */
     node.isSharedProjectionDirty ||= !!(
         node.isProjectionDirty ||
-        node.parent.isProjectionDirty ||
-        node.parent.isSharedProjectionDirty
+        parent.isProjectionDirty ||
+        parent.isSharedProjectionDirty
     )
 
-    node.isTransformDirty ||= node.parent.isTransformDirty
+    node.isTransformDirty ||= parent.isTransformDirty
 }
 
 export function cleanDirtyNodes(node: IProjectionNode) {
@@ -3044,6 +3043,11 @@ export function cleanDirtyNodes(node: IProjectionNode) {
         node.isSharedProjectionDirty =
         node.isTransformDirty =
             false
+}
+
+function finishFrame(node: IProjectionNode) {
+    cleanDirtyNodes(node)
+    countLayer(node)
 }
 
 function clearSnapshot(node: IProjectionNode) {
