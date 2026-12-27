@@ -1,6 +1,6 @@
 import type { BoundingBox, Point } from "motion-utils"
 import { draggedElements } from "./dragged"
-import { localPoint } from "../../pose/local"
+import { localPoint } from "../../geometry/plane"
 import type { PanInfo } from "../pan/types"
 import type { InertiaOptions } from "../../animation/types"
 import { addPointerEvent } from "../../events/add-pointer-event"

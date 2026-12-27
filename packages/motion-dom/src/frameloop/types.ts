@@ -10,6 +10,7 @@ export interface Step {
     schedule: Schedule
     cancel: (process: Process) => void
     process: (data: FrameData) => void
+    caught?: Set<Process>
 }
 
 export type StepId =

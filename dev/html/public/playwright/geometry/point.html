@@ -493,15 +493,19 @@
                 },
 
                 /**
-                 * destroy() removes the probes it added.
+                 * Following adds nothing to the DOM, and destroy() stops
+                 * it: a later move leaves the value where it was.
                  */
                 async cleanup() {
                     const $ = html(`<div id="el" class="box" style="left:10px;top:10px;transform:rotate(5deg)"></div>`)
                     const el = $("el")
                     const p = point(el, [1, 0], { relativeTo: "viewport" })
                     const during = el.childElementCount
+                    const before = p.get()
                     p.destroy()
-                    return { during, after: el.childElementCount }
+                    el.style.left = "200px"
+                    await frames(3)
+                    return { during, moved: p.get().x - before.x }
                 },
             }
             window.ready = true

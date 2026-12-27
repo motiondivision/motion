@@ -1,6 +1,6 @@
 import { cancelFrame, frame } from "../frameloop"
-import { localPoint } from "../pose/local"
-import { facePoint } from "../geometry/face"
+import { localPoint } from "../geometry/plane"
+import { quadOf } from "../geometry/rendered"
 import type { Point2 } from "../pose/math"
 import type { PoseLayout } from "../pose/pose"
 import { addToScope } from "../scope/active"
@@ -38,51 +38,6 @@ export interface PoseHit {
     cause: "press" | "pointer" | "layout"
 }
 
-/**
- * The four corners of item `index` as shown now, including a running
- * transition, in the pose parent's pixels: top left, top right, bottom
- * right, bottom left. Nothing if it's hidden or behind the camera.
- *
- * Reads only the pose, so it's cheap to call every frame.
- *
- * @public
- */
-export function corners(
-    layout: PoseLayout,
-    index: number
-): Point2[] | undefined {
-    const shown = layout.shown(index)
-    if (!shown || shown.opacity === 0) return
-    const points: Point2[] = []
-    for (const [u, v] of [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-    ]) {
-        const p = facePoint(layout, index, u, v)
-        if (!p) return
-        points.push(p)
-    }
-    return points
-}
-
-function write(layout: PoseLayout, index: number, out: Float64Array) {
-    const points = corners(layout, index)
-    if (!points) return false
-    for (let i = 0; i < 4; i++) {
-        out[i * 2] = points[i].x
-        out[i * 2 + 1] = points[i].y
-    }
-    return true
-}
-
-interface Target {
-    previous: Float64Array
-    current: Float64Array
-    valid: boolean
-}
-
 interface CheckOptions {
     press?: boolean
     moving?: boolean
@@ -91,28 +46,38 @@ interface CheckOptions {
 
 /**
  * A detector of entries into the items of a pose, for consecutive
- * movements of one pointer. Remembers each item's corners from the last
- * movement, so a movement that continues it also catches items moving
- * through the pointer.
+ * movements of one pointer. Remembers each item's corners, and where
+ * the pointer was in the parent, from the last movement, so a movement
+ * that continues it also catches items, or the parent, moving through
+ * the pointer.
+ *
+ * Corners come from the shared rendered geometry: each item's are
+ * computed once per render, however many segments are tested. Items
+ * are followed by element, so ones `layout.items()` adds are tested too.
  */
-function detector(layout: PoseLayout, element?: HTMLElement) {
-    const targets: Target[] = layout.elements.map(() => ({
-        previous: new Float64Array(8),
-        current: new Float64Array(8),
-        valid: false,
-    }))
+function detector(layout: PoseLayout) {
+    let quads = new Map<HTMLElement, Float64Array>()
+    let next = new Map<HTMLElement, Float64Array>()
     const entries = sweep()
     let last: PointerSample | undefined
+    let lastPoint: Point2 | undefined
 
     /**
-     * Samples are in the stream element's pixels. Detection is in the
-     * pose parent's, so convert unless they're the same element.
+     * Samples are converted into the pose parent's pixels from their
+     * viewport position, measured once per task: one event's coalesced
+     * samples share it.
      */
-    const local =
-        element === layout.parent ? undefined : localPoint(layout.parent)
+    const local = localPoint(layout.parent)
+    let convert: ((p: Point2) => Point2) | undefined
+    const measure = () => {
+        if (!convert) {
+            convert = local.measure()
+            queueMicrotask(() => (convert = undefined))
+        }
+        return convert
+    }
 
     return {
-        stop: () => local?.stop(),
         hits(
             { from, to }: PointerSegment,
             { press, moving = true, startTime = from.time }: CheckOptions = {}
@@ -127,50 +92,63 @@ function detector(layout: PoseLayout, element?: HTMLElement) {
                 last.pointerId === from.pointerId
             last = to
 
-            let a: Point2 = from
-            let b: Point2 = to
-            if (local) {
-                const convert = local.measure()
-                a = convert({ x: from.clientX, y: from.clientY })
-                b = convert({ x: to.clientX, y: to.clientY })
-            }
+            const toLocal = measure()
+            const a =
+                (continuous && lastPoint) ||
+                toLocal({ x: from.clientX, y: from.clientY })
+            const b = toLocal({ x: to.clientX, y: to.clientY })
+            lastPoint = b
+
+            const minX = Math.min(a.x, b.x)
+            const maxX = Math.max(a.x, b.x)
+            const minY = Math.min(a.y, b.y)
+            const maxY = Math.max(a.y, b.y)
 
             const found: Omit<PoseHit, "cause">[] = []
-            for (let index = 0; index < targets.length; index++) {
-                const target = targets[index]
-                const { previous, current } = target
-                const start = continuous && target.valid ? previous : current
-                target.valid = write(layout, index, current)
-                if (target.valid) {
-                    for (const fraction of entries(
-                        start,
-                        current,
-                        a,
-                        b,
-                        press
-                    )) {
-                        found.push({
-                            element: layout.elements[index],
-                            index,
-                            fraction,
-                            time: startTime + (to.time - startTime) * fraction,
-                            x: a.x + (b.x - a.x) * fraction,
-                            y: a.y + (b.y - a.y) * fraction,
-                            clientX:
-                                from.clientX +
-                                (to.clientX - from.clientX) * fraction,
-                            clientY:
-                                from.clientY +
-                                (to.clientY - from.clientY) * fraction,
-                        })
-                    }
-                }
+            const { elements } = layout
+            for (let index = 0; index < elements.length; index++) {
+                const element = elements[index]
+                const current = quadOf(layout, index)
+                if (!current) continue
+                next.set(element, current)
+                const start = (continuous && quads.get(element)) || current
+
                 /**
-                 * Swap, so `previous` holds this movement's corners.
+                 * Skip items whose corners, at both ends of the step,
+                 * are all to one side of the movement.
                  */
-                target.previous = current
-                target.current = previous
+                let left = Infinity,
+                    right = -Infinity,
+                    top = Infinity,
+                    bottom = -Infinity
+                for (let i = 0; i < 8; i += 2) {
+                    left = Math.min(left, start[i], current[i])
+                    right = Math.max(right, start[i], current[i])
+                    top = Math.min(top, start[i + 1], current[i + 1])
+                    bottom = Math.max(bottom, start[i + 1], current[i + 1])
+                }
+                if (left > maxX || right < minX || top > maxY || bottom < minY)
+                    continue
+
+                for (const fraction of entries(start, current, a, b, press)) {
+                    found.push({
+                        element,
+                        index,
+                        fraction,
+                        time: startTime + (to.time - startTime) * fraction,
+                        x: a.x + (b.x - a.x) * fraction,
+                        y: a.y + (b.y - a.y) * fraction,
+                        clientX: from.clientX + (to.clientX - from.clientX) * fraction,
+                        clientY: from.clientY + (to.clientY - from.clientY) * fraction,
+                    })
+                }
             }
+            /**
+             * Swap, so `quads` holds this movement's corners, and items
+             * that left are forgotten.
+             */
+            ;[quads, next] = [next, quads]
+            next.clear()
             return found.sort((a, b) => a.fraction - b.fraction)
         },
     }
@@ -194,7 +172,7 @@ export function trackHits(layout: PoseLayout) {
             ...hit,
             cause: "pointer" as const,
         }))
-    query.stop = source.stop
+    query.stop = () => {}
     return query
 }
 
@@ -211,7 +189,7 @@ export function observeHits(
     stream: PointerStream,
     callback: (hit: PoseHit) => void
 ): VoidFunction {
-    const source = detector(layout, stream.element)
+    const source = detector(layout)
     let latest: PointerSample | undefined
     let stopped = false
 
@@ -232,8 +210,8 @@ export function observeHits(
     }
 
     /**
-     * After the pose renders, test the held pointer against where the
-     * items moved. Nothing runs while both are still.
+     * Each frame of a press, after the frame's writes, test the held
+     * pointer against where the items, and the parent, moved.
      */
     const moved = ({
         timestamp,
@@ -242,7 +220,7 @@ export function observeHits(
         timestamp: number
         delta: number
     }) => {
-        if (!stream.pressed || !latest) return
+        if (!stream.pressed || !latest) return cancelFrame(moved)
         const time = Math.max(timestamp, latest.time)
         /**
          * The pointer may have been still for seconds, but the items
@@ -257,7 +235,10 @@ export function observeHits(
     }
 
     const offs = [
-        stream.on("start", (p) => check(p, p, "press")),
+        stream.on("start", (p) => {
+            check(p, p, "press")
+            frame.postRender(moved, true)
+        }),
         stream.on("segment", ({ from, to }) => {
             /**
              * A frame may have tested this position since the sample,
@@ -268,9 +249,6 @@ export function observeHits(
                 if (to.time < from.time) to = { ...to, time: from.time }
             }
             check(from, to, "pointer")
-        }),
-        layout.on("render", () => {
-            if (stream.pressed) frame.postRender(moved)
         }),
         stream.on("stop", () => stop()),
         layout.on("set", (_next, _previous, isStopped) => {
@@ -283,7 +261,6 @@ export function observeHits(
         stopped = true
         cancelFrame(moved)
         offs.forEach((off) => off())
-        source.stop()
     }
 
     return addToScope(stop)

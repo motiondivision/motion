@@ -1,9 +1,15 @@
 import { frame } from "../../frameloop"
-import { pose } from "../../pose/pose"
+import { pose, type PoseLayout } from "../../pose/pose"
 import { motionValue } from "../../value"
 import { hits, intersects, sweep } from "../hits"
-import { corners, trackHits, type PoseHit } from "../observe-hits"
-import { pointer, type PointerSample, type PointerSegment } from "../pointer"
+import { trackHits, type PoseHit } from "../observe-hits"
+import { corners } from "../../geometry/rendered"
+import {
+    pointer,
+    type PointerSample,
+    type PointerSegment,
+    type PointerStream,
+} from "../pointer"
 
 const nextFrame = () =>
     new Promise<void>((resolve) => frame.postRender(() => resolve()))
@@ -417,5 +423,16 @@ describe('layout.on("hit", pointer)', () => {
             [0, 1]
         )
         query.stop()
+    })
+})
+
+describe("layout.on types", () => {
+    test("only accepts hit sources for hit", () => {
+        const check = (layout: PoseLayout, stream: PointerStream) => {
+            layout.on("hit", stream, (hit) => hit.element)
+            // @ts-expect-error: only "hit" takes a source
+            layout.on("hti", stream, () => {})
+        }
+        expect(typeof check).toBe("function")
     })
 })

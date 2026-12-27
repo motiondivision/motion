@@ -7,7 +7,7 @@ import {
 } from "../utils/resolve-elements"
 import type { MotionValue } from "../value"
 import { holdValue } from "../value/hold"
-import { localPoint } from "./local"
+import { localPoint } from "../geometry/plane"
 import type { Point2 } from "./math"
 import type { Arrangement, PoseLayout } from "./pose"
 import { releaseValue, type ReleaseOptions } from "./release"

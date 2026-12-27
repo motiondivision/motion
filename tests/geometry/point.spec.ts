@@ -90,8 +90,10 @@ test("follows animateLayout() every frame", async ({ page }) => {
     within(error, 0.5)
 })
 
-test("destroy() removes its probes", async ({ page }) => {
-    const { during, after } = await run(page, "cleanup")
-    expect(during).toBe(4)
-    expect(after).toBe(0)
+test("adds nothing to the DOM, and destroy() stops following", async ({
+    page,
+}) => {
+    const { during, moved } = await run(page, "cleanup")
+    expect(during).toBe(0)
+    expect(moved).toBe(0)
 })

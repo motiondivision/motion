@@ -61,6 +61,18 @@ export function createRenderStep(runNextFrame: () => void): Step {
          * Schedule a process to run on the next frame.
          */
         schedule: (callback, keepAlive = false, immediate = false) => {
+            /**
+             * While a change is caught up (see `catchUp`), one-off work it
+             * schedules runs straight away instead of next frame.
+             * Persistent callbacks keep their once-a-frame rhythm.
+             */
+            const caught = step.caught
+            if (caught && !keepAlive && !toKeepAlive.has(callback)) {
+                nextFrame.delete(callback)
+                caught.add(callback)
+                return callback
+            }
+
             const addToCurrentFrame = immediate && isProcessing
             const queue = addToCurrentFrame ? thisFrame : nextFrame
 

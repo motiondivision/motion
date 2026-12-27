@@ -1,5 +1,6 @@
-import { localPoint } from "../pose/local"
-import { observeHits } from "./observe-hits"
+import { localPoint } from "../geometry/plane"
+import { observeHits, type PoseHit } from "./observe-hits"
+import type { PoseLayout } from "../pose/pose"
 import { addToScope } from "../scope/active"
 import {
     resolveElements,
@@ -78,11 +79,12 @@ export interface PointerStream {
     /**
      * Used by `layout.on("hit", stream, callback)`. The stream brings
      * the detector, so a pose that's only dragged carries none of it.
+     * A stream made for this alone stops when its last observer does.
      */
     observe(
-        name: string,
-        target: any,
-        callback: (...args: any[]) => void
+        name: "hit",
+        layout: PoseLayout,
+        callback: (hit: PoseHit) => void
     ): VoidFunction
     stop(): void
 }
@@ -138,18 +140,19 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
     let id: number | undefined
     let stroke: PointerSample[] | undefined
     let previous: PointerSample | undefined
-    let local: ReturnType<typeof localPoint> | undefined
+    const local = localPoint(element)
+    /**
+     * Whether anything subscribed directly. A stream made inline for
+     * `layout.on("hit", pointer(stage), fn)` stops with its observers.
+     */
+    let held = false
+    let observers = 0
 
     /**
      * Touch would scroll the page and cancel the press.
      */
     const touchAction = element.style.touchAction
     if (!touchAction) element.style.touchAction = "none"
-
-    function release() {
-        local?.stop()
-        local = undefined
-    }
 
     function sample(event: PointerEvent) {
         if (!event.isPrimary || (id !== undefined && id !== event.pointerId))
@@ -158,7 +161,6 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
         /**
          * One measurement of the element's plane for the whole batch.
          */
-        if (!local) local = localPoint(element)
         const convert = local.measure()
         const batch = event.getCoalescedEvents?.()
         const { pointerId } = event
@@ -204,45 +206,56 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
         }
     }
 
-    const listen = <K extends keyof HTMLElementEventMap>(
+    const listen = <K extends keyof WindowEventMap>(
+        target: EventTarget,
         type: K,
-        callback: (event: HTMLElementEventMap[K]) => void
-    ) => element.addEventListener(type, callback, { signal })
+        callback: (event: WindowEventMap[K]) => void,
+        options?: AddEventListenerOptions
+    ) =>
+        target.addEventListener(type, callback as EventListener, {
+            signal,
+            ...options,
+        })
 
-    listen("pointerdown", (event) => {
+    /**
+     * A press is followed on the window until it ends, so a stroke
+     * continues outside the element. The pointer isn't captured: capture
+     * would retarget the press's click away from buttons in the element.
+     */
+    let press: AbortController | undefined
+
+    listen(element, "pointerdown", (event) => {
         if (!event.isPrimary || id !== undefined || event.button !== 0) return
         previous = undefined
         id = event.pointerId
         stroke = []
-        element.setPointerCapture?.(id)
+        press = new AbortController()
+        const options = { signal: press.signal, capture: true }
+        listen(window, "pointermove", sample, options)
+        listen(window, "pointerup", finish, options)
+        listen(window, "pointercancel", finish, options)
         sample(event)
     })
-    listen("pointermove", sample)
-    listen("pointerleave", (event) => {
-        if (id !== undefined) return
-        if (event.pointerId === previous?.pointerId) previous = undefined
-        release()
+    listen(element, "pointermove", (event) => id === undefined && sample(event))
+    listen(element, "pointerleave", (event) => {
+        if (id === undefined && event.pointerId === previous?.pointerId) {
+            previous = undefined
+        }
     })
 
     function finish(event: PointerEvent) {
-        if (event.pointerId !== id) {
-            if (event.pointerId === previous?.pointerId) previous = undefined
-            return
-        }
+        if (event.pointerId !== id) return
         const complete = event.type === "pointerup"
         if (complete) sample(event)
         const points = stroke!
-        id = stroke = previous = undefined
+        end()
         if (complete) send("end", points)
-        /**
-         * Hovering on after the press keeps measuring; otherwise let go
-         * of the probes.
-         */
-        if (!element.matches(":hover")) release()
     }
-    listen("pointerup", finish)
-    listen("pointercancel", finish)
-    listen("lostpointercapture", finish)
+
+    function end() {
+        press?.abort()
+        id = stroke = previous = press = undefined
+    }
 
     const stream: PointerStream = {
         element,
@@ -254,6 +267,7 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
         },
         on(name, callback) {
             if (signal.aborted) return () => {}
+            held = true
             listeners[name].add(callback as any)
             return () => {
                 listeners[name].delete(callback as any)
@@ -262,20 +276,29 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
                 }
             }
         },
-        observe(name, target, callback) {
+        observe(name, layout, callback) {
             if (name !== "hit") {
                 throw new TypeError(`Unknown pointer event: ${name}`)
             }
-            return observeHits(target, stream, callback)
+            observers++
+            /**
+             * The detector's own subscriptions don't hold the stream.
+             */
+            const wasHeld = held
+            const off = observeHits(layout, stream, callback)
+            held = wasHeld
+            let done = false
+            return () => {
+                if (done) return
+                done = true
+                off()
+                if (!--observers && !held) stream.stop()
+            }
         },
         stop() {
             if (signal.aborted) return
             events.abort()
-            if (id !== undefined && element.hasPointerCapture?.(id)) {
-                element.releasePointerCapture(id)
-            }
-            id = stroke = previous = undefined
-            release()
+            end()
             if (!touchAction) element.style.touchAction = ""
             send("stop")
             for (const name in listeners) {
