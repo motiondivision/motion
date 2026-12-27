@@ -25,7 +25,11 @@ export function localPoint(element: HTMLElement) {
         return probe
     })
 
-    const convert = (point: Point2): Point2 => {
+    /**
+     * Measure where the plane is now, and return a pure conversion for
+     * that measurement, so a batch of points costs one measurement.
+     */
+    const measure = (): ((point: Point2) => Point2) => {
         const [a, b, c, d] = probes.map((p) => p.getBoundingClientRect())
         const box = host || document.documentElement
         const w = box.clientWidth
@@ -43,7 +47,7 @@ export function localPoint(element: HTMLElement) {
         const k = dx1 * dy2 - dx2 * dy1
         if (!w || !h || Math.abs(k) < 1e-9) {
             const r = element.getBoundingClientRect()
-            return { x: point.x - r.left, y: point.y - r.top }
+            return (point) => ({ x: point.x - r.left, y: point.y - r.top })
         }
         const g = (dx3 * dy2 - dx2 * dy3) / k
         const hh = (dx1 * dy3 - dx3 * dy1) / k
@@ -52,19 +56,23 @@ export function localPoint(element: HTMLElement) {
         const D = b.y - a.y + g * b.y,
             E = d.y - a.y + hh * d.y
 
-        const m11 = A - g * point.x,
-            m12 = B - hh * point.x
-        const m21 = D - g * point.y,
-            m22 = E - hh * point.y
-        const rx = point.x - a.x,
-            ry = point.y - a.y
-        const det = m11 * m22 - m12 * m21
-        return {
-            x: ((rx * m22 - m12 * ry) / det) * w,
-            y: ((m11 * ry - rx * m21) / det) * h,
+        return (point) => {
+            const m11 = A - g * point.x,
+                m12 = B - hh * point.x
+            const m21 = D - g * point.y,
+                m22 = E - hh * point.y
+            const rx = point.x - a.x,
+                ry = point.y - a.y
+            const det = m11 * m22 - m12 * m21
+            return {
+                x: ((rx * m22 - m12 * ry) / det) * w,
+                y: ((m11 * ry - rx * m21) / det) * h,
+            }
         }
     }
 
+    const convert = (point: Point2) => measure()(point)
+    convert.measure = measure
     convert.stop = () => probes.forEach((p) => p.remove())
     return convert
 }
