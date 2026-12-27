@@ -631,7 +631,7 @@ export function createProjectionNode<I>({
         /**
          *
          */
-        eventHandlers = new Map<LayoutEvents, SubscriptionManager<any>>()
+        declare eventHandlers?: Map<LayoutEvents, SubscriptionManager<any>>
 
         nodes?: FlatTree
 
@@ -673,23 +673,32 @@ export function createProjectionNode<I>({
                 this.path[i].shouldResetTransform = true
             }
 
-            if (this.root === this) this.nodes = new FlatTree()
+            /**
+             * There's a node for every motion component, so what only the
+             * root uses is only made for it.
+             */
+            if (this.root === this) {
+                this.nodes = new FlatTree()
+                this.sharedNodes = new Map()
+                this.updateProjection = this.updateProjection.bind(this)
+            }
         }
 
         addEventListener(name: LayoutEvents, handler: any) {
-            if (!this.eventHandlers.has(name)) {
-                this.eventHandlers.set(name, new SubscriptionManager())
+            const handlers = (this.eventHandlers ||= new Map())
+            if (!handlers.has(name)) {
+                handlers.set(name, new SubscriptionManager())
             }
 
-            return this.eventHandlers.get(name)!.add(handler)
+            return handlers.get(name)!.add(handler)
         }
 
         notifyListeners(name: LayoutEvents, ...args: any) {
-            this.eventHandlers.get(name)?.notify(...args)
+            this.eventHandlers?.get(name)?.notify(...args)
         }
 
         hasListeners(name: LayoutEvents) {
-            return this.eventHandlers.has(name)
+            return !!this.eventHandlers?.has(name)
         }
 
         /**
@@ -885,10 +894,10 @@ export function createProjectionNode<I>({
             this.getStack()?.remove(this)
             this.parent?.children.delete(this)
             this.instance = undefined
-            this.eventHandlers.clear()
+            this.eventHandlers?.clear()
             this.hasLayoutListener = false
 
-            cancelFrame(this.updateProjection)
+            this.root === this && cancelFrame(this.updateProjection)
         }
 
         // only on the root
@@ -1094,12 +1103,10 @@ export function createProjectionNode<I>({
             flushFrame()
         }
 
-        scheduleUpdate = () => this.update()
-
         didUpdate() {
             if (!this.updateScheduled) {
                 this.updateScheduled = true
-                microtask.read(this.scheduleUpdate)
+                microtask.read(() => this.update())
             }
         }
 
@@ -1152,7 +1159,7 @@ export function createProjectionNode<I>({
             })
         }
 
-        checkUpdateFailed = () => {
+        checkUpdateFailed() {
             if (this.isUpdating) {
                 this.isUpdating = false
                 this.clearAllSnapshots()
@@ -1164,7 +1171,7 @@ export function createProjectionNode<I>({
          * are sorted by depth order, so we need to resolve the entire tree before moving to
          * the next step.
          */
-        updateProjection = () => {
+        updateProjection() {
             this.projectionUpdateScheduled = false
 
             this.nodes!.forEach(propagateDirtyNodes)
@@ -2470,8 +2477,8 @@ export function createProjectionNode<I>({
         /**
          * Shared layout
          */
-        // TODO Only running on root node
-        sharedNodes: Map<string, NodeStack> = new Map()
+        // Only on the root node
+        declare sharedNodes: Map<string, NodeStack>
 
         /**
          * Counts the changes to the root's sharedNodes, so each node can
