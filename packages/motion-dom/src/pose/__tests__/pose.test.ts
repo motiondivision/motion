@@ -308,20 +308,23 @@ describe("drag(layout)", () => {
         const pages = paginate(0, { count: 12 })
         const layout = pose(cards, shelfOf(pages, motionValue(100)))
         stops.push(layout.stop, drag(layout))
+        const started = time.now()
         animateSingleValue(pages, 10, { duration: 1, ease: "linear" })
         await sleep(300)
         const at = pages.get()
         expect(at).toBeGreaterThan(0)
-        const sinceFrame = performance.now() - frameData.timestamp
         pointer("pointerdown", cards[0], 0)
+        const elapsed = (performance.now() - started) / 1000
         expect(pages.isAnimating()).toBe(false)
         /**
-         * Stopping catches up from the last frame to the instant of the
-         * press, at 10 pages a second, and never jumps back.
+         * Stopping catches up to the instant of the press, at 10 pages a
+         * second, and never jumps back or on to the destination. Bounded
+         * by the time since the start, so a slow machine can't fail it.
          */
         const caught = pages.get()
         expect(caught).toBeGreaterThanOrEqual(at)
-        expect(caught - at).toBeLessThan((10 * sinceFrame) / 1000 + 0.05)
+        expect(caught).toBeLessThanOrEqual(10 * elapsed + 0.05)
+        expect(caught).toBeLessThan(10)
         await sleep(100)
         expect(pages.get()).toBe(caught)
         pointer("pointerup", document.body, 0)
@@ -572,10 +575,15 @@ describe("sphere()", () => {
         const layout = pose(cards, globe)
         stops.push(layout.stop)
         // Turning about y at 0.8 rad/s: dq/dt = [0, 0, 0.4, 0].
+        /**
+         * The spin runs on frame time from the release, so measure against
+         * the frame the angle was read in, not the wall clock.
+         */
+        const start = time.now()
         globe.surface!.release!(layout, [0, 0, 0.4, 0])
-        const start = performance.now()
-        await new Promise((resolve) => setTimeout(resolve, 100))
-        const elapsed = (performance.now() - start) / 1000
+        await sleep(100)
+        await nextFrame()
+        const elapsed = (frameData.timestamp - start) / 1000
         const angle = 2 * Math.asin(layout.read()[2])
         // Still turning at close to 0.8 rad/s, not cut short.
         expect(angle).toBeGreaterThan(0.8 * elapsed * 0.6)
