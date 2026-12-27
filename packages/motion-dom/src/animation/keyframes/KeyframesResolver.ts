@@ -76,14 +76,14 @@ function measureAllKeyframes() {
         })
 
         // Read
-        resolversToMeasure.forEach((resolver) => resolver.measureEndState())
-
-        // Write
+        let scrollY: number | undefined
         resolversToMeasure.forEach((resolver) => {
-            if (resolver.suspendedScrollY !== undefined) {
-                window.scrollTo(0, resolver.suspendedScrollY)
-            }
+            resolver.measureEndState()
+            scrollY = resolver.suspendedScrollY ?? scrollY
         })
+
+        // Write, once, as each scroll makes the browser lay out the page
+        scrollY === undefined || window.scrollTo(0, scrollY)
     }
 
     anyNeedsMeasurement = false

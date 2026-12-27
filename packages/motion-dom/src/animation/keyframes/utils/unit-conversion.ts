@@ -68,23 +68,25 @@ export const boxDependentValues = new Set(["bottom", "right"])
  * transforms. It's "auto" for elements without a layout box (e.g. inline),
  * in which case we fall back to measuring the bounding box.
  */
-function measureDimension(
-    computed: string | undefined,
-    measureBox: () => Box,
-    axis: "x" | "y",
-    paddingStart: string,
-    paddingEnd: string,
-    boxSizing?: string
-) {
-    const px = parseFloat(computed as string)
-    if (!isNaN(px)) return px
+const measureDimension =
+    (
+        dimension: "width" | "height",
+        axis: "x" | "y",
+        paddingStart: "paddingLeft" | "paddingTop",
+        paddingEnd: "paddingRight" | "paddingBottom"
+    ): GetActualMeasurementInPixels =>
+    (computedStyle, measureBox) => {
+        const px = parseFloat(computedStyle[dimension]!)
+        if (!isNaN(px)) return px
 
-    const { min, max } = measureBox()[axis]
-    const size = max - min
-    return boxSizing === "border-box"
-        ? size
-        : size - parseFloat(paddingStart) - parseFloat(paddingEnd)
-}
+        const { min, max } = measureBox()[axis]
+        const size = max - min
+        return computedStyle.boxSizing === "border-box"
+            ? size
+            : size -
+                  parseFloat(computedStyle[paddingStart] ?? "0") -
+                  parseFloat(computedStyle[paddingEnd] ?? "0")
+    }
 
 const transformX: GetActualMeasurementInPixels = ({ transform }) =>
     parseValueFromTransform(transform, "x")
@@ -94,30 +96,18 @@ const transformY: GetActualMeasurementInPixels = ({ transform }) =>
 export const positionalValues: { [key: string]: GetActualMeasurementInPixels } =
     {
         // Dimensions
-        width: (
-            { width, paddingLeft = "0", paddingRight = "0", boxSizing },
-            measureBox
-        ) =>
-            measureDimension(
-                width,
-                measureBox,
-                "x",
-                paddingLeft,
-                paddingRight,
-                boxSizing
-            ),
-        height: (
-            { height, paddingTop = "0", paddingBottom = "0", boxSizing },
-            measureBox
-        ) =>
-            measureDimension(
-                height,
-                measureBox,
-                "y",
-                paddingTop,
-                paddingBottom,
-                boxSizing
-            ),
+        width: /*@__PURE__*/ measureDimension(
+            "width",
+            "x",
+            "paddingLeft",
+            "paddingRight"
+        ),
+        height: /*@__PURE__*/ measureDimension(
+            "height",
+            "y",
+            "paddingTop",
+            "paddingBottom"
+        ),
 
         top: ({ top }) => parseFloat(top as string),
         left: ({ left }) => parseFloat(left as string),
