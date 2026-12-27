@@ -30,31 +30,30 @@ function ownTransform(
     const [ox, oy, oz = 0] = s.transformOrigin.split(" ").map(parseFloat)
     const m = translation(ox, oy, oz)
     if (isSet(translate)) {
-        const size = [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight]
-        const [x, y, z] = translate
-            .split(" ")
-            .map((v, i) =>
-                v.endsWith("%") ? (parseFloat(v) / 100) * size[i] : parseFloat(v)
-            )
-        m.translateSelf(x, y || 0, z || 0)
+        const size = [
+            (e as HTMLElement).offsetWidth,
+            (e as HTMLElement).offsetHeight,
+        ]
+        m.translateSelf(
+            ...translate
+                .split(" ")
+                .map(
+                    (v, i) =>
+                        parseFloat(v) * (v.endsWith("%") ? size[i] / 100 : 1)
+                )
+        )
     }
     if (isSet(rotate)) {
-        const parts = rotate.split(" ")
-        const angle = parseFloat(parts.pop()!)
-        const [x, y, z] =
-            parts.length === 3
-                ? parts.map(parseFloat)
-                : parts[0] === "x"
-                  ? [1, 0, 0]
-                  : parts[0] === "y"
-                    ? [0, 1, 0]
-                    : [0, 0, 1]
-        m.rotateAxisAngleSelf(x, y, z, angle)
+        /**
+         * `45deg`, `y 45deg` or `1 1 0 45deg`.
+         */
+        const [a, b, c, d] = rotate.split(" ")
+        if (d) m.rotateAxisAngleSelf(+a, +b, +c, parseFloat(d))
+        else if (b) {
+            m.rotateAxisAngleSelf(+(a === "x"), +(a === "y"), +(a === "z"), parseFloat(b))
+        } else m.rotateSelf(parseFloat(a))
     }
-    if (isSet(scale)) {
-        const [x, y = x, z = 1] = scale.split(" ").map(parseFloat)
-        m.scaleSelf(x, y, z)
-    }
+    if (isSet(scale)) m.scaleSelf(...scale.split(" ").map(parseFloat))
     if (isSet(transform)) m.multiplySelf(new DOMMatrix(transform))
     return m.translateSelf(-ox, -oy, -oz)
 }
@@ -98,7 +97,7 @@ function position(e: Element) {
  * The offset in its parent of an element without layout offsets (an
  * outer `<svg>`): the one that draws its box where the browser does.
  */
-function drawnOffset(
+export function drawnOffset(
     e: Element,
     above: DOMMatrix,
     own: DOMMatrix | undefined
@@ -157,10 +156,15 @@ const keeps3d = (s: CSSStyleDeclaration) =>
     s.isolation !== "isolate" &&
     s.mixBlendMode === "normal"
 
+type OffsetOf = typeof drawnOffset
+
 /**
  * The 4x4 matrix from `el`'s border box pixels to the viewport.
+ * `offsetOf` places elements without layout offsets (outer `<svg>`s);
+ * without it they're placed at their parent's origin, so callers that
+ * never meet one don't carry it.
  */
-function matrixOf(el: Element): DOMMatrix {
+function matrixOf(el: Element, offsetOf?: OffsetOf): DOMMatrix {
     /**
      * Built from the top down, so each element's offset in its parent
      * can be found once its parent's matrix is known.
@@ -205,7 +209,7 @@ function matrixOf(el: Element): DOMMatrix {
         const above = m.multiply(step)
         let pos = position(e)
         if (!pos) {
-            const [ox, oy] = drawnOffset(e, above, own)
+            const [ox, oy] = offsetOf ? offsetOf(e, above, own) : [0, 0]
             pos = [parentPos[0] + ox, parentPos[1] + oy]
         }
         above.multiplySelf(
@@ -235,9 +239,13 @@ function matrixOf(el: Element): DOMMatrix {
  * children are placed). Nothing when it can't be measured, as without
  * layout.
  */
-export function planeOf(el: Element, padding = false): Homography | undefined {
+export function planeOf(
+    el: Element,
+    padding = false,
+    offsetOf?: OffsetOf
+): Homography | undefined {
     if (typeof DOMMatrix === "undefined" || !el.isConnected) return
-    const m = matrixOf(el)
+    const m = matrixOf(el, offsetOf)
     if (padding) {
         m.translateSelf(
             (el as HTMLElement).clientLeft || 0,

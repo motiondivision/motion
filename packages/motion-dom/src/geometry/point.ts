@@ -8,7 +8,7 @@ import { addToScope } from "../scope/active"
 import { isMotionValue } from "../value/utils/is-motion-value"
 import { motionValue, type MotionValue } from "../value"
 import { apply, invert3, type Homography } from "./homography"
-import { planeOf } from "./plane"
+import { drawnOffset, planeOf } from "./plane"
 import { facePoint } from "./rendered"
 
 /**
@@ -88,9 +88,9 @@ const multiply = (a: Homography, b: Homography): Homography => {
  * element's user units.
  */
 function frameOf(el: Element, padding = false): Homography | undefined {
-    if (!isSVG(el)) return planeOf(el, padding)
+    if (!isSVG(el)) return planeOf(el, padding, drawnOffset)
     const root = svgRoot(el)
-    const m = planeOf(root)
+    const m = planeOf(root, false, drawnOffset)
     const ctm = el.getCTM()
     if (!m || !ctm) return
     /**
