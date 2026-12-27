@@ -178,9 +178,7 @@ export function capturePose(
                 seenBefore &&
                 seenAfter &&
                 seenBefore[index] !== seenAfter[index] &&
-                (seenBefore[index]
-                    ? clamp01(1 - t / 0.5)
-                    : clamp01((t - 0.3) / 0.5))
+                (seenBefore[index] ? 1 - t * t : clamp01(t / 0.7))
 
             if (!p && !a) return p
             const base = p || to[index] || a!
