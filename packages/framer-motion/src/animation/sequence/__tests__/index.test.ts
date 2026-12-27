@@ -1128,4 +1128,32 @@ describe("nested sequences", () => {
 
         expect(info.duration).toBe(3)
     })
+
+    test("Every element of a segment gets the spring it would on its own", () => {
+        const spec = [
+            { x: [0, 100], y: [0, 5], opacity: 1 },
+            {
+                type: "spring",
+                x: { type: "spring", stiffness: 400 },
+                delay: stagger(0.1),
+            },
+        ]
+        const sample = (subjects: Element[], subject: Element) => {
+            const { transition } = createAnimationsFromSequence(
+                [[subjects, ...spec] as any],
+                undefined,
+                undefined,
+                { spring }
+            ).get(subject)!
+            return ["x", "y", "opacity"].map((key) => {
+                const { ease } = transition[key] as any
+                return [0.1, 0.4, 0.8].map(ease[1])
+            })
+        }
+
+        const alone = sample([a], a)
+        expect(alone[0]).not.toEqual(alone[1])
+        expect(sample([a, b, c], a)).toEqual(alone)
+        expect(sample([a, b, c], c)).toEqual(alone)
+    })
 })

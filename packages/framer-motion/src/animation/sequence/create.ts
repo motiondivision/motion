@@ -124,12 +124,21 @@ export function createAnimationsFromSequence(
              */
             let maxDuration = 0
 
+            /**
+             * Each value's spring, the same for every subject.
+             */
+            const springs: Record<
+                string,
+                ReturnType<typeof createGeneratorEasing>
+            > = {}
+
             const resolveValueSequence = (
                 valueKeyframes:
                     | UnresolvedValueKeyframe
                     | UnresolvedValueKeyframe[],
                 valueTransition: Transition | DynamicAnimationOptions,
                 valueSequence: ValueSequence,
+                key: string,
                 elementIndex = 0,
                 numSubjects = 0
             ) => {
@@ -194,11 +203,12 @@ export function createAnimationsFromSequence(
                             secondsToMilliseconds(duration)
                     }
 
-                    const springEasing = createGeneratorEasing(
-                        springTransition,
-                        absoluteDelta,
-                        createGenerator
-                    )
+                    const springEasing = (springs[key] ||=
+                        createGeneratorEasing(
+                            springTransition,
+                            absoluteDelta,
+                            createGenerator
+                        ))
 
                     ease = springEasing.ease
                     duration = springEasing.duration
@@ -347,7 +357,8 @@ export function createAnimationsFromSequence(
                 resolveValueSequence(
                     keyframes as AnyResolvedKeyframe,
                     transition,
-                    getValueSequence("default", subjectSequence)
+                    getValueSequence("default", subjectSequence),
+                    "default"
                 )
             } else {
                 const subjects = resolveSubjects(
@@ -386,6 +397,7 @@ export function createAnimationsFromSequence(
                             ] as UnresolvedValueKeyframe,
                             getValueTransition(transition, key),
                             getValueSequence(key, subjectSequence),
+                            key,
                             subjectIndex,
                             numSubjects
                         )
