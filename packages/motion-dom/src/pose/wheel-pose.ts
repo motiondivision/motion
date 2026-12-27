@@ -1,5 +1,5 @@
 import type { WheelOptions } from "../gestures/wheel"
-import { wheelValue } from "../gestures/wheel"
+import { wheel as wheelValue } from "../gestures/wheel"
 import { addToScope } from "../scope/active"
 import {
     resolveElements,

@@ -41,7 +41,7 @@
         </div>
         <script type="module" src="/src/inc.js"></script>
         <script type="module">
-            const { pose, drag, motionValue } = window.MotionDOM
+            const { pose, drag, motionValue } = window.MotionPose
 
             const params = new URLSearchParams(location.search)
             const turn = Number(params.get("turn") || 0)
@@ -51,7 +51,7 @@
                 at: (i, v) => ({ x: (i - v) * 260, rotateY: i ? 0 : turn }),
             })
             drag(layout)
-            drag("#knob", { momentum: false })
+            window.MotionDOM.drag("#knob", { momentum: false })
 
             window.example = {
                 position: () => p.get(),

@@ -10,8 +10,6 @@ import {
     type ElementOrSelector,
 } from "../utils/resolve-elements"
 import { applyConstraints } from "./drag/utils/constraints"
-import type { PoseLayout } from "../pose/pose"
-import { isPoseLayout, poseHooks } from "../pose/live"
 
 /**
  * @public
@@ -85,26 +83,6 @@ type Direction = 1 | -1
  * @public
  */
 export function wheel(
-    layout: PoseLayout,
-    options?: Omit<WheelOptions, "x" | "y" | "distance"> & {
-        listenOn?: ElementOrSelector
-    }
-): VoidFunction
-export function wheel(
-    elementOrSelector: ElementOrSelector,
-    options: WheelOptions
-): VoidFunction
-export function wheel(
-    elementOrSelector: ElementOrSelector | PoseLayout,
-    options: WheelOptions = {}
-): VoidFunction {
-    if (isPoseLayout(elementOrSelector)) {
-        return poseHooks.wheel!(elementOrSelector, options)
-    }
-    return wheelValue(elementOrSelector, options)
-}
-
-export function wheelValue(
     elementOrSelector: ElementOrSelector,
     {
         x,

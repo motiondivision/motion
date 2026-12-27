@@ -132,6 +132,7 @@ const cjsClient = Object.assign({}, cjs, { input : "lib/react-client.js" })
 const cjsM = Object.assign({}, cjs, { input : "lib/react-m.js" })
 const cjsSync = Object.assign({}, cjs, { input : "lib/react-sync.js" })
 const cjsThree = Object.assign({}, cjs, { input : "lib/three.js" })
+const cjsPose = Object.assign({}, cjs, { input : "lib/pose.js" })
 const cjsVgpu = Object.assign({}, cjs, { input : "lib/vgpu.js" })
 const cjsRemix = Object.assign({}, cjs, { input : "lib/remix.js" })
 
@@ -147,6 +148,7 @@ export const es = Object.assign({}, config, {
         "lib/react-sync.js",
         "lib/debug.js",
         "lib/three.js",
+        "lib/pose.js",
         "lib/vgpu.js",
         "lib/remix.js",
     ],
@@ -247,6 +249,15 @@ const clientTypes = {
     plugins: typePlugins,
 }
 
+const poseTypes = {
+    input: "types/pose.d.ts",
+    output: {
+        format: "es",
+        file: "dist/pose.d.ts",
+    },
+    plugins: typePlugins,
+}
+
 const threeTypes = {
     input: "types/three.d.ts",
     output: {
@@ -287,6 +298,7 @@ export default [
     cjsM,
     cjsSync,
     cjsThree,
+    cjsPose,
     cjsVgpu,
     cjsRemix,
     es,
@@ -300,6 +312,7 @@ export default [
     miniTypes,
     clientTypes,
     threeTypes,
+    poseTypes,
     vgpuTypes,
     remixTypes,
 ]

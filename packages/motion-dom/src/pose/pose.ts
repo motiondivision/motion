@@ -1,8 +1,5 @@
 import { SubscriptionManager } from "motion-utils"
-import { isPoseLayout, liveLayouts, poseHooks } from "./live"
-import { dragPose } from "./drag-pose"
-import { wheelPose } from "./wheel-pose"
-import { poseLayoutHook } from "./layout-hook"
+import { isPoseLayout, liveLayouts } from "./live"
 import { cancelFrame, frame } from "../frameloop"
 import { addToScope } from "../scope/active"
 import {
@@ -378,9 +375,6 @@ export function pose(
     ;(layout as any).measure = measure
 
     liveLayouts.add(layout)
-    poseHooks.drag = dragPose
-    poseHooks.wheel = wheelPose
-    poseHooks.layout = poseLayoutHook
     addToScope(layout.stop)
     if (initial) layout.set(initial)
     else if (parent) measure()

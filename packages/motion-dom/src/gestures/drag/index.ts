@@ -19,9 +19,6 @@ import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
 import { releaseAxis } from "./release"
 import { BaseDragControls } from "./VisualElementDragControls"
-import type { PoseLayout } from "../../pose/pose"
-import { isPoseLayout, poseHooks } from "../../pose/live"
-import type { DragPoseOptions } from "../../pose/drag-pose"
 
 /**
  * @public
@@ -365,23 +362,9 @@ function parentSpace(element: HTMLElement) {
  * @public
  */
 export function drag(
-    layout: PoseLayout,
-    options?: DragPoseOptions
-): VoidFunction
-export function drag(
     elementOrSelector: ElementOrSelector,
-    options?: DragOptions
-): VoidFunction
-export function drag(
-    elementOrSelector: ElementOrSelector | PoseLayout,
     options: DragOptions = {}
 ): VoidFunction {
-    /**
-     * An arrangement from pose(): move its values with the pointer.
-     */
-    if (isPoseLayout(elementOrSelector)) {
-        return poseHooks.drag!(elementOrSelector, options as DragPoseOptions)
-    }
     if (options.listenOn) options = { ...options, surface: options.listenOn }
 
     const props = toProps(options)

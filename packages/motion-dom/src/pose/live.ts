@@ -16,13 +16,10 @@ export interface LayoutOwner {
 }
 
 /**
- * Where `drag()`, `wheel()` and `animateLayout()` reach pose code.
- * `pose()` fills these in, so code that never makes a pose doesn't
- * include it.
+ * Where `animateLayout()` reaches pose code. The `animateLayout` that
+ * the pose entry exports fills it in, so the plain one carries none.
  */
 export const poseHooks: {
-    drag?: (layout: PoseLayout, options?: any) => VoidFunction
-    wheel?: (layout: PoseLayout, options?: any) => VoidFunction
     layout?: <B extends LayoutOwner>(
         builders: B[]
     ) =>

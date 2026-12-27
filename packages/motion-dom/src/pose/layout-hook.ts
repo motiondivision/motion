@@ -1,6 +1,7 @@
 import type { AnimationOptions } from "../animation/types"
 import { capturePose } from "./animate-pose"
-import { liveLayouts, type LayoutOwner } from "./live"
+import { animateLayout as animateLayoutAlone } from "../layout/animate-layout"
+import { liveLayouts, poseHooks, type LayoutOwner } from "./live"
 import type { Pose } from "./math"
 import type { PoseLayout } from "./pose"
 import { captureSpace } from "./shared"
@@ -70,3 +71,15 @@ export function poseLayoutHook<B extends LayoutOwner>(builders: B[]) {
         },
     }
 }
+
+/**
+ * `animateLayout()` that also animates poses: posed items, layout
+ * elements in posed 3D space and shared ids across them. Exported as
+ * `animateLayout` by the pose entry.
+ *
+ * @public
+ */
+export const animateLayoutWithPoses = ((...args: any[]) => {
+    poseHooks.layout = poseLayoutHook
+    return (animateLayoutAlone as any)(...args)
+}) as typeof animateLayoutAlone
