@@ -1782,10 +1782,10 @@ export function createProjectionNode<I>({
         hasProjected: boolean = false
 
         /**
-         * The visibility, opacity, pointerEvents and transformOrigin this
-         * node last wrote, so unchanged ones aren't written again each
-         * frame. Its element's node clears it before any other write
-         * reaches the element, and a new instance starts it afresh.
+         * The styles this node last wrote, other than transform and CSS
+         * variables, so unchanged ones aren't written again each frame.
+         * Its element's node clears it before any other write reaches the
+         * element, and a new instance starts it afresh.
          */
         written: ResolvedValues = {}
 
@@ -2598,34 +2598,7 @@ export function createProjectionNode<I>({
         ) {
             if (!this.instance || this.isSVG) return
 
-            /**
-             * Write a style the projection owns, unless it's what was last
-             * written (see `written`).
-             */
-            const { written } = this
-            const write = (key: string, value: any) => {
-                if (written[key] !== value) {
-                    targetStyle[key] = written[key] = value
-                }
-            }
-
             const lead = this.getLead()
-
-            /**
-             * Give this element a layer while it has a projection
-             * transform (see layerBudget), and take it away after. An
-             * element with a will-change of its own keeps that.
-             */
-            const setLayer = (isLayer?: boolean) => {
-                if (
-                    (isLayer || this.wroteLayer) &&
-                    !styleProp?.willChange &&
-                    !this.latestValues.willChange
-                ) {
-                    this.wroteLayer = isLayer
-                    write("willChange", isLayer ? "transform" : "")
-                }
-            }
 
             /**
              * Without crossfade, a new lead hides the previous one, as it's
@@ -2633,8 +2606,8 @@ export function createProjectionNode<I>({
              * rendering, so only hide nodes that follow another.
              */
             if (!this.isVisible && lead !== this) {
-                write("visibility", "hidden")
-                setLayer()
+                write(this, targetStyle, "visibility", "hidden")
+                setLayer(this, targetStyle, styleProp)
                 return
             }
 
@@ -2643,30 +2616,36 @@ export function createProjectionNode<I>({
             if (this.needsReset) {
                 this.needsReset = false
 
-                write("visibility", "")
-                write("opacity", "")
+                write(this, targetStyle, "visibility", "")
+                write(this, targetStyle, "opacity", "")
                 write(
+                    this,
+                    targetStyle,
                     "pointerEvents",
                     resolveMotionValue(styleProp?.pointerEvents) || ""
                 )
                 targetStyle.transform = transformTemplate
                     ? transformTemplate(this.latestValues, "")
                     : "none"
-                setLayer()
+                setLayer(this, targetStyle, styleProp)
                 return
             }
 
             if (!this.projectionDelta || !this.layout || !lead.target) {
                 if (this.options.layoutId || this.needsShow) {
                     this.needsShow = false
-                    write("visibility", "")
+                    write(this, targetStyle, "visibility", "")
                     write(
+                        this,
+                        targetStyle,
                         "opacity",
                         this.latestValues.opacity !== undefined
                             ? this.latestValues.opacity
                             : 1
                     )
                     write(
+                        this,
+                        targetStyle,
                         "pointerEvents",
                         resolveMotionValue(styleProp?.pointerEvents) || ""
                     )
@@ -2677,12 +2656,12 @@ export function createProjectionNode<I>({
                         : "none"
                     this.hasProjected = false
                 }
-                setLayer()
+                setLayer(this, targetStyle, styleProp)
 
                 return
             }
 
-            write("visibility", "")
+            write(this, targetStyle, "visibility", "")
 
             const valuesToRender = lead.animationValues || lead.latestValues
 
@@ -2705,7 +2684,12 @@ export function createProjectionNode<I>({
                 valuesToRender
             )
 
-            setLayer(transform !== "none" && this.hasLayer)
+            setLayer(
+                this,
+                targetStyle,
+                styleProp,
+                transform !== "none" && this.hasLayer
+            )
 
             if (transformTemplate) {
                 transform = transformTemplate(valuesToRender, transform)
@@ -2714,9 +2698,18 @@ export function createProjectionNode<I>({
             targetStyle.transform = transform
 
             const { x, y } = this.projectionDelta
-            write("transformOrigin", `${x.origin * 100}% ${y.origin * 100}% 0`)
+            write(
+                this,
+                targetStyle,
+                "transformOrigin",
+                x.origin === 0.5 && y.origin === 0.5
+                    ? "50% 50% 0"
+                    : `${x.origin * 100}% ${y.origin * 100}% 0`
+            )
 
             write(
+                this,
+                targetStyle,
                 "opacity",
                 lead.animationValues
                     ? /**
@@ -2763,16 +2756,13 @@ export function createProjectionNode<I>({
                         : correct(valuesToRender[key], lead)
 
                 if (applyTo) {
-                    const num = applyTo.length
-                    for (let i = 0; i < num; i++) {
-                        targetStyle[applyTo[i] as any] = corrected
+                    for (let i = 0; i < applyTo.length; i++) {
+                        targetStyle[applyTo[i]] = corrected
                     }
+                } else if (isCSSVariable) {
+                    targetStyle.setProperty(key, corrected)
                 } else {
-                    if (isCSSVariable) {
-                        targetStyle.setProperty(key, corrected)
-                    } else {
-                        targetStyle[key as any] = corrected
-                    }
+                    targetStyle[key] = corrected
                 }
             }
 
@@ -2783,6 +2773,8 @@ export function createProjectionNode<I>({
              */
             if (this.options.layoutId) {
                 write(
+                    this,
+                    targetStyle,
                     "pointerEvents",
                     lead === this
                         ? resolveMotionValue(styleProp?.pointerEvents) || ""
@@ -3205,6 +3197,40 @@ export function mixAxis(output: Axis, from: Axis, to: Axis, p: number) {
 export function mixBox(output: Box, from: Box, to: Box, p: number) {
     mixAxis(output.x, from.x, to.x, p)
     mixAxis(output.y, from.y, to.y, p)
+}
+
+/**
+ * Write a style the projection owns to a node's element, unless it's what
+ * was last written (see `written`).
+ */
+function write(
+    { written }: IProjectionNode,
+    style: any, // CSSStyleDeclaration - doesn't allow numbers to be assigned to properties
+    key: string,
+    value: any
+) {
+    if (written[key] !== value) style[key] = written[key] = value
+}
+
+/**
+ * Give a node's element a layer while it has a projection transform (see
+ * layerBudget), and take it away after. An element with a will-change of
+ * its own keeps that.
+ */
+function setLayer(
+    node: IProjectionNode,
+    style: any,
+    styleProp?: MotionStyle,
+    isLayer?: boolean
+) {
+    if (
+        (isLayer || node.wroteLayer) &&
+        !styleProp?.willChange &&
+        !node.latestValues.willChange
+    ) {
+        node.wroteLayer = isLayer
+        write(node, style, "willChange", isLayer ? "transform" : "")
+    }
 }
 
 /**

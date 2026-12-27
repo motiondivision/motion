@@ -143,6 +143,10 @@ export interface IProjectionNode<I = unknown> {
      * starts to move in a layout animation. Undefined when it isn't moving.
      */
     hasLayer?: boolean
+    /**
+     * Whether this node's will-change is the one it wrote for its layer.
+     */
+    wroteLayer?: boolean
     animationValues?: ResolvedValues
     currentAnimation?: AnimationPlaybackControlsWithThen
     /**
