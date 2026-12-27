@@ -318,17 +318,12 @@ const read = (owner: TransformOwner, key: string) => {
 }
 
 /**
- * Build a transform keyframe string from values in transformPropOrder.
- * Every key is written, even at its default, so each keyframe has the
- * same list of functions and the browser interpolates them one by one.
+ * A transform's part of a keyframe, added in transformPropOrder. Every key
+ * is written, even at its default, so each keyframe has the same list of
+ * functions and the browser interpolates them one by one.
  */
-const toTransform = (values: ResolvedValues) => {
-    let transform = ""
-    for (const key in values) {
-        transform += transformFunction(key, values[key]) + " "
-    }
-    return transform || "none"
-}
+const toFunction = (key: string, value: AnyResolvedKeyframe) =>
+    transformFunction(key, value) + " "
 
 /**
  * How a value joins its element's group. Only property animations pass
@@ -827,7 +822,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             const props = listsFor()
             let fits = true
             for (let i = 0; i < offsets.length; i++) {
-                const values: ResolvedValues = {}
+                let transform = ""
                 let ease: NativeEasing | undefined
                 for (const key of all) {
                     const keyframes = natives[key]
@@ -837,9 +832,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         if (ease && !isSameEasing(ease, own)) fits = false
                         ease = own
                     }
-                    props[key] ? props[key].push(value) : (values[key] = value)
+                    props[key]
+                        ? props[key].push(value)
+                        : (transform += toFunction(key, value))
                 }
-                props.transform?.push(toTransform(values))
+                props.transform?.push(transform)
                 i < offsets.length - 1 && easing.push(ease || "linear")
             }
             if (fits) {
@@ -872,6 +869,16 @@ function createGroup(owner: TransformOwner): TransformGroup {
                     : last
                 : kfOffsets.findIndex((o) => o > offset) - 1
         }
+        /**
+         * That of each value at each offset, as the samples of a span ask
+         * for the same one.
+         */
+        const indexes: Record<string, number[]> = {}
+        for (const key in natives) {
+            indexes[key] = offsets.map((offset) =>
+                indexAt(natives[key][5], offset)
+            )
+        }
         const isMovingAt = (kfValues: unknown[], index: number) =>
             index >= 0 &&
             index < kfValues.length - 1 &&
@@ -890,7 +897,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
             let found: NativeEasing | undefined
             for (const key in natives) {
                 const { 5: kfOffsets, 6: kfValues, 7: kfEases } = natives[key]
-                const index = indexAt(kfOffsets, offsets[i])
+                const index = indexes[key][i]
                 if (!isMovingAt(kfValues, index)) continue
                 const own = kfEases[index]
                 if (
@@ -939,12 +946,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * true if a sampled value can't join the keyframes.
          */
         const add = (offset: number, i: number, isSample?: boolean) => {
-            const values: ResolvedValues = {}
+            let transform = ""
             for (const key of all) {
                 let value = statics[key]!
                 if (natives[key]) {
                     const { 5: kfOffsets, 6: kfValues } = natives[key]
-                    const index = indexAt(kfOffsets, offsets[i])
+                    const index = indexes[key][i]
                     value = kfValues[Math.max(index, 0)]
                     if (
                         isMovingAt(kfValues, index) &&
@@ -955,9 +962,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         if (typeof value !== typeof own) return true
                     }
                 }
-                props[key] ? props[key].push(value) : (values[key] = value)
+                props[key]
+                    ? props[key].push(value)
+                    : (transform += toFunction(key, value))
             }
-            props.transform?.push(toTransform(values))
+            props.transform?.push(transform)
             keyframeOffsets.push(offset)
         }
 
@@ -1097,9 +1106,9 @@ function createGroup(owner: TransformOwner): TransformGroup {
         }
         const props = listsFor()
         for (const t of times) {
-            const values: ResolvedValues = {}
-            for (const key of keys) values[key] = at(key, t)
-            props.transform?.push(toTransform(values))
+            let transform = ""
+            for (const key of keys) transform += toFunction(key, at(key, t))
+            props.transform?.push(transform)
             for (const key of extras) props[key].push(at(key, t))
         }
 
