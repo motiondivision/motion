@@ -22,6 +22,21 @@ test("mixColor rgba", () => {
     )
 })
 
+test("mixColor with percentage alpha", () => {
+    expect(mixColor("rgb(0 0 0 / 0%)", "rgb(0 0 0 / 50%)")(0.5)).toBe(
+        "rgba(0, 0, 0, 0.25)"
+    )
+    expect(
+        mixColor("hsl(0 100% 50% / 0%)", "hsl(0 100% 50% / 50%)")(0.5)
+    ).toBe("rgba(255, 0, 0, 0.25)")
+})
+
+test("mixColor with percentage channels", () => {
+    const mixer = mixColor("rgb(0% 0% 0%)", "rgb(100% 100% 100%)")
+    expect(mixer(0.5)).toBe(mixColor("#000", "#fff")(0.5))
+    expect(mixer(1)).toBe("rgba(255, 255, 255, 1)")
+})
+
 test("mixColor rgba out of bounds", () => {
     expect(mixColor("rgba(0, 0, 0, 0)", "rgba(255, 255, 255, 1)")(2)).toBe(
         "rgba(255, 255, 255, 1)"

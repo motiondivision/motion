@@ -22,7 +22,7 @@ export const rgbaTransform = ({ red, green, blue, alpha = 1 }: RGBA) =>
     ")"
 
 export const parseRgba = (v: string): RGBA => {
-    const [red, green, blue, alpha = 1] = parseChannels(v)
+    const [red, green, blue, alpha = 1] = parseChannels(v, 255)
     return { red, green, blue, alpha }
 }
 

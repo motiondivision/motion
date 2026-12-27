@@ -96,3 +96,12 @@ test("mixComplex mixes upper case colors and variables", () => {
         "5px VAR(--b)"
     )
 })
+
+test("mixComplex reads percentage alpha in a shadow", () => {
+    expect(
+        mixComplex(
+            "0px 0px 0px rgb(0 0 0 / 0%)",
+            "0px 10px 20px rgb(0 0 0 / 50%)"
+        )(0.5)
+    ).toBe("0px 5px 10px rgba(0, 0, 0, 0.25)")
+})

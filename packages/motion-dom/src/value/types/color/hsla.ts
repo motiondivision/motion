@@ -5,7 +5,7 @@ import { sanitize } from "../utils/sanitize"
 import { isColorString, parseChannels } from "./utils"
 
 export const parseHsla = (v: string): HSLA => {
-    const [hue, saturation, lightness, alpha = 1] = parseChannels(v)
+    const [hue, saturation, lightness, alpha = 1] = parseChannels(v, 100)
     return { hue, saturation, lightness, alpha }
 }
 

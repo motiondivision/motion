@@ -277,6 +277,21 @@ describe("rgba()", () => {
         expect(rgba.parse(red)).toEqual(red)
     })
 
+    it("should read percentages as a share of each channel's range", () => {
+        expect(rgba.parse("rgb(255 0 0 / 50%)")).toEqual({ ...red, alpha: 0.5 })
+        expect(rgba.parse("rgba(255, 0, 0, 12.5%)")).toEqual({
+            ...red,
+            alpha: 0.125,
+        })
+        expect(rgba.parse("rgb(100% 0% 0% / 100%)")).toEqual(red)
+        expect(rgba.parse("rgb(100%, 20%, 50%)")).toEqual({
+            red: 255,
+            green: 51,
+            blue: 127.5,
+            alpha: 1,
+        })
+    })
+
     it("should correctly combine rgba value", () => {
         expect(rgba.transform(red)).toEqual("rgba(255, 0, 0, 1)")
         expect(rgba.transform(redOutOfRange)).toEqual("rgba(255, 0, 0, 1)")
@@ -319,6 +334,12 @@ describe("hsla()", () => {
             alpha: 0.5,
         })
         expect(hsla.parse("hsla(177 37.4978% 76.66804%/0.5)")).toEqual({
+            hue: 177,
+            saturation: 37.4978,
+            lightness: 76.66804,
+            alpha: 0.5,
+        })
+        expect(hsla.parse("hsl(177 37.4978% 76.66804% / 50%)")).toEqual({
             hue: 177,
             saturation: 37.4978,
             lightness: 76.66804,
