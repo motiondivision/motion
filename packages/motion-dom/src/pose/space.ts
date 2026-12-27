@@ -653,3 +653,48 @@ export function moveInSpace(
         onStop: finish,
     } as ValueAnimationTransition)
 }
+
+/**
+ * Keep `follower` over `lead` while a posed lead moves, as an exiting
+ * shared element does: it covers the lead, then fades out at the end.
+ * A follower outside the lead's clipping (a fixed lightbox) keeps the
+ * move visible where the lead is clipped.
+ */
+export function followInSpace(
+    follower: HTMLElement,
+    lead: HTMLElement,
+    transition: ValueAnimationTransition
+) {
+    const fw = follower.offsetWidth || 1
+    const fh = follower.offsetHeight || 1
+    const base = frameMatrix(frameOf(follower, false))
+    const { transform, transformOrigin, opacity } = follower.style
+    const progress = motionValue(0)
+    const render = () => {
+        const t = progress.get()
+        const world = mul(
+            frameMatrix(frameOf(lead)),
+            scale(lead.offsetWidth / fw, lead.offsetHeight / fh)
+        )
+        const local = within(base, world)
+        if (!local) return
+        follower.style.transformOrigin = "0 0"
+        follower.style.transform = css(local)
+        follower.style.opacity = String(1 - Math.max(0, (t - 0.75) / 0.25))
+    }
+    frame.postRender(render, true)
+    const finish = () => {
+        cancelFrame(render)
+        Object.assign(follower.style, { transform, transformOrigin, opacity })
+    }
+    return animateSingleValue(progress, 1, {
+        duration: 0.6,
+        ease: [0.25, 0.1, 0.25, 1],
+        ...transition,
+        onComplete: () => {
+            finish()
+            transition.onComplete?.()
+        },
+        onStop: finish,
+    } as ValueAnimationTransition)
+}

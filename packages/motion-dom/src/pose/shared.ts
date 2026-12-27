@@ -6,6 +6,7 @@ import {
     frameOf,
     inSpace,
     invert,
+    followInSpace,
     moveInSpace,
     mul,
     poseOn,
@@ -126,6 +127,13 @@ export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
                 if (!poses) returning.set(layout, (poses = new Map()))
                 const index = layout.elements.indexOf(lead)
                 poses.set(index, poseFrom(lead, from))
+                /**
+                 * A shared element still shown covers the item on its
+                 * way back, and fades out as it lands.
+                 */
+                if (visible(source) && !posed.has(source)) {
+                    add(followInSpace(source, lead, transition))
+                }
                 return
             }
 
