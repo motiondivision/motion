@@ -706,6 +706,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
      */
     const compose = (
         byKey: Record<string, TransformMember>,
+        now: number,
         fit?: FitTimeline
     ): Composed | null | undefined => {
         const natives: Record<string, NativeKeyframes> = {}
@@ -937,6 +938,20 @@ function createGroup(owner: TransformOwner): TransformGroup {
             (2 * unfitLength) / maxSamples
         )
 
+        /**
+         * One that starts too far ahead for animate() to build yet is
+         * sampled again when it's built. Until then it's only sampled until
+         * a value moves, which tells when that is. Only with numbers, as
+         * whether a value with units can join the keyframes takes every
+         * sample to know.
+         */
+        const isWaiting =
+            unfitLength > 0 &&
+            speed > 0 &&
+            start - now > 2 * buildAhead &&
+            list.every((keyframes) => keyframes[6].every(Number.isFinite))
+        let hasMoved = false
+
         const keyframeOffsets: number[] = []
         const easing: string[] = []
         const props = listsFor()
@@ -960,6 +975,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         const own = value
                         value = byKey[key].sampleAt_(timeAt(offset))
                         if (typeof value !== typeof own) return true
+                        hasMoved ||= isWaiting && value !== own
                     }
                 }
                 props[key]
@@ -972,12 +988,13 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         for (let i = 0; i < offsets.length; i++) {
             if (add(offsets[i], i)) return
+            if (hasMoved) break
             if (i < eases.length) {
                 const ease = eases[i]
                 if (ease === undefined) {
                     for (
                         let o = offsets[i] + step;
-                        o < offsets[i + 1] - step / 2;
+                        o < offsets[i + 1] - step / 2 && !hasMoved;
                         o += step
                     ) {
                         easing.push("linear")
@@ -1034,7 +1051,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         if (lastComposed && isSameList(lastComposed[0], inputs)) {
             ;[, composed, isComposed] = lastComposed
         } else {
-            composed = compose(byKey)
+            composed = compose(byKey, now)
             if (!composed) return composed
             lastComposed || frame.postRender(() => (lastComposed = undefined))
             lastComposed = [inputs, composed, isComposed]
@@ -1355,7 +1372,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 group,
                 timeline,
                 (fit) => {
-                    const composed = compose(readStatics(now), fit)
+                    const composed = compose(readStatics(now), now, fit)
                     stop(false)
                     composed || (composed === null ? commit() : demote(true))
                     return composed

@@ -1443,6 +1443,33 @@ describe("independent transform acceleration", () => {
         ])
     })
 
+    it("waits for sampled values to move before it builds", async () => {
+        const element = document.createElement("div")
+        const hold = (p: number) => (p < 0.5 ? 0 : p)
+        const start = performance.now()
+
+        animateElement(
+            element,
+            { x: [0, 100], scale: [1, 2] },
+            {
+                x: { duration: 1, delay: 0.4, ease: hold },
+                scale: { duration: 1.2, delay: 0.4, ease: hold },
+            }
+        )
+        const [waapi] = await untilRunning(element, 3000)
+
+        // x moves at 900ms, and it's built at most 200ms before.
+        expect(performance.now() - start).toBeGreaterThan(600)
+        expect(waapi.startTime! - start).toBeGreaterThan(800)
+        expect(created(element)).toHaveLength(1)
+
+        // Built whole, to the end of scale.
+        const { transform } = waapi.keyframes
+        expect(transform[transform.length - 1]).toBe(
+            "translateX(100px) scale(2) "
+        )
+    })
+
     it("doesn't share keyframes between staggered elements", async () => {
         const elements = Array.from({ length: 3 }, () =>
             document.createElement("div")
