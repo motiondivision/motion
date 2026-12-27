@@ -1,5 +1,9 @@
 import {
+    BezierDefinition,
+    Easing,
     easingDefinitionToFunction,
+    EasingFunction,
+    isBezierDefinition,
     isEasingArray,
     MotionGlobalConfig,
     secondsToMilliseconds,
@@ -155,14 +159,30 @@ function makePlan(
 }
 
 /**
+ * The last bezier made into a function, by its values. Each component
+ * makes its own plans, so those in a list share it, and with it what it
+ * worked out for the time they're all at.
+ */
+let lastBezier: BezierDefinition | undefined
+let lastBezierEase: EasingFunction
+
+/**
  * The plan's easing as a function, made once for its values on the shared animation.
  */
 function planEase(plan: ValuePlan) {
     if (!("ease" in plan)) {
-        const { ease } = plan.base_
-        plan.ease = isEasingArray(ease)
-            ? ease
-            : easingDefinitionToFunction(ease as any)
+        const ease = plan.base_.ease as Easing | Easing[]
+        if (isBezierDefinition(ease)) {
+            if (!lastBezier?.every((point, i) => point === ease[i])) {
+                lastBezierEase = easingDefinitionToFunction(ease)
+                lastBezier = [...ease]
+            }
+            plan.ease = lastBezierEase
+        } else {
+            plan.ease = isEasingArray(ease)
+                ? ease
+                : easingDefinitionToFunction(ease)
+        }
     }
     return plan.ease
 }
