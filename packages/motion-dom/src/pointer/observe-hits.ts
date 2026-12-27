@@ -67,10 +67,16 @@ function detector(layout: PoseLayout) {
      * viewport position, measured once per task: one event's coalesced
      * samples share it.
      */
-    const local = localPoint(layout.parent)
+    let local: ReturnType<typeof localPoint> | undefined
     let convert: ((p: Point2) => Point2) | undefined
     const measure = () => {
         if (!convert) {
+            /**
+             * An empty pose has a parent once `items()` adds to it.
+             */
+            const { parent } = layout
+            if (!parent) return
+            if (local?.element !== parent) local = localPoint(parent)
             convert = local.measure()
             queueMicrotask(() => (convert = undefined))
         }
@@ -93,6 +99,7 @@ function detector(layout: PoseLayout) {
             last = to
 
             const toLocal = measure()
+            if (!toLocal) return []
             const a =
                 (continuous && lastPoint) ||
                 toLocal({ x: from.clientX, y: from.clientY })
@@ -187,7 +194,8 @@ export function trackHits(layout: PoseLayout) {
 export function observeHits(
     layout: PoseLayout,
     stream: PointerStream,
-    callback: (hit: PoseHit) => void
+    callback: (hit: PoseHit) => void,
+    onStop?: VoidFunction
 ): VoidFunction {
     const source = detector(layout)
     let latest: PointerSample | undefined
@@ -261,6 +269,7 @@ export function observeHits(
         stopped = true
         cancelFrame(moved)
         offs.forEach((off) => off())
+        onStop?.()
     }
 
     return addToScope(stop)

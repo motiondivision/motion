@@ -379,6 +379,7 @@
                     const off = layout.on("hit", pointer(stage), () => {})
                     const during = stage.style.touchAction
                     off()
+                    await Promise.resolve()
                     return { during, after: stage.style.touchAction }
                 },
 
@@ -401,6 +402,64 @@
                         stage: { x: s.left, y: s.top },
                         key: { left: r.left, right: r.right, y: (r.top + r.bottom) / 2 },
                     }
+                },
+
+                /**
+                 * A shape inside a nested <svg>, under a scaled outer one.
+                 */
+                async nestedSvg() {
+                    const $ = html(`
+                        <svg id="outer" viewBox="0 0 200 100" width="400" height="200" style="position:absolute;left:20px;top:30px;transform:rotate(8deg)">
+                            <g transform="translate(30,20)">
+                                <svg x="10" y="5" width="100" height="50" viewBox="0 0 50 25">
+                                    <rect id="r" x="5" y="4" width="10" height="6" />
+                                </svg>
+                            </g>
+                        </svg>`)
+                    const r = $("r")
+                    const p = point(r, [1, 1], { relativeTo: "viewport" })
+                    /**
+                     * The rect's bottom right, worked out: (15, 10) in the
+                     * inner viewBox is (70, 45) in the outer one, (140, 90)
+                     * in the outer svg's box, turned 8deg about its centre.
+                     * (WebKit's getScreenCTM() leaves out CSS transforms.)
+                     */
+                    const a = (8 * Math.PI) / 180
+                    const [dx, dy] = [140 - 200, 90 - 100]
+                    const q = {
+                        x: 20 + 200 + dx * Math.cos(a) - dy * Math.sin(a),
+                        y: 30 + 100 + dx * Math.sin(a) + dy * Math.cos(a),
+                    }
+                    return Math.hypot(p.get().x - q.x, p.get().y - q.y)
+                },
+
+                /**
+                 * Absolute and fixed elements inside scrolled containers
+                 * they don't scroll with.
+                 */
+                async outOfFlowScroll() {
+                    const $ = html(`
+                        <div style="position:relative;left:10px;top:10px;transform:scale(1.1);transform-origin:0 0">
+                            <div id="scroller" style="width:300px;height:150px;overflow:auto">
+                                <div style="height:900px"></div>
+                                <div id="abs" class="box" style="left:20px;top:30px"></div>
+                            </div>
+                        </div>
+                        <div id="scroller2" style="position:absolute;left:400px;top:0;width:200px;height:100px;overflow:auto">
+                            <div style="height:900px"></div>
+                            <div id="fixed" class="box" style="position:fixed;left:450px;top:300px"></div>
+                        </div>`)
+                    $("scroller").scrollTop = 80
+                    $("scroller2").scrollTop = 60
+                    const out = {}
+                    for (const id of ["abs", "fixed"]) {
+                        const real = truth($(id), 0, 0)
+                        out[id] = near(
+                            point($(id), [0, 0], { relativeTo: "viewport" }),
+                            real
+                        )
+                    }
+                    return out
                 },
             }
             window.ready = true

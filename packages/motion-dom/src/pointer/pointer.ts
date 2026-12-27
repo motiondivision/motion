@@ -116,7 +116,7 @@ const align = (timeStamp: number) => {
  * })
  * ```
  *
- * A press captures the pointer, so a stroke continues outside the
+ * A press is followed until it ends, so a stroke continues outside the
  * element. Only the primary pointer is followed.
  *
  * @public
@@ -231,9 +231,10 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
         stroke = []
         press = new AbortController()
         const options = { signal: press.signal, capture: true }
-        listen(window, "pointermove", sample, options)
-        listen(window, "pointerup", finish, options)
-        listen(window, "pointercancel", finish, options)
+        const view = element.ownerDocument.defaultView || window
+        listen(view, "pointermove", sample, options)
+        listen(view, "pointerup", finish, options)
+        listen(view, "pointercancel", finish, options)
         sample(event)
     })
     listen(element, "pointermove", (event) => id === undefined && sample(event))
@@ -281,18 +282,27 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
                 throw new TypeError(`Unknown pointer event: ${name}`)
             }
             observers++
+            let done = false
+            const release = () => {
+                if (done) return
+                done = true
+                /**
+                 * Stopped a task later, so a stream that's observed again
+                 * straight away (a framework effect re-running) lives on.
+                 */
+                if (!--observers && !held) {
+                    queueMicrotask(() => observers || held || stream.stop())
+                }
+            }
             /**
              * The detector's own subscriptions don't hold the stream.
              */
             const wasHeld = held
-            const off = observeHits(layout, stream, callback)
+            const off = observeHits(layout, stream, callback, release)
             held = wasHeld
-            let done = false
             return () => {
-                if (done) return
-                done = true
                 off()
-                if (!--observers && !held) stream.stop()
+                release()
             }
         },
         stop() {

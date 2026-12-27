@@ -302,11 +302,6 @@ function reshapes(transform: string) {
  */
 function parentSpace(element: HTMLElement) {
     let convert: ReturnType<typeof localPoint> | false | undefined
-    const at = (p: Point) =>
-        (convert as ReturnType<typeof localPoint>)({
-            x: p.x - scrollX,
-            y: p.y - scrollY,
-        })
     return {
         map(info: PanInfo): PanInfo {
             if (convert === undefined) {
@@ -325,6 +320,12 @@ function parentSpace(element: HTMLElement) {
                 }
             }
             if (!convert) return info
+            /**
+             * One measurement for the three points.
+             */
+            const measured = convert.measure()
+            const at = (p: Point) =>
+                measured({ x: p.x - scrollX, y: p.y - scrollY })
             const { point, offset, velocity } = info
             const to = at(point)
             const from = at({ x: point.x - offset.x, y: point.y - offset.y })
@@ -343,7 +344,6 @@ function parentSpace(element: HTMLElement) {
             }
         },
         end() {
-            convert && convert.stop()
             convert = undefined
         },
     }

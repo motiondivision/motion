@@ -26,12 +26,14 @@ export function createRenderBatcher(
         const step = (steps[key] = createRenderStep(flagRunNextFrame))
 
         schedule[key] = (process, keepAlive = false, immediate = false) => {
+            step.schedule(process, keepAlive, immediate)
+
             /**
              * Work caught up now needs no frame.
              */
-            if (!runNextFrame && !(step.caught && !keepAlive)) wake()
+            if (!runNextFrame && !step.caught?.queue.has(process)) wake()
 
-            return step.schedule(process, keepAlive, immediate)
+            return process
         }
     }
 

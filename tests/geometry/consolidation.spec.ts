@@ -45,6 +45,17 @@ test.describe("point()", () => {
         for (const k in r) expect(r[k], k).toBeLessThan(0.5)
     })
 
+    test("a shape inside a nested svg", async ({ page }) => {
+        expect(await run(page, "nestedSvg")).toBeLessThan(0.5)
+    })
+
+    test("absolute and fixed elements in containers they don't scroll with", async ({
+        page,
+    }) => {
+        const r = await run(page, "outOfFlowScroll")
+        for (const k in r) expect(r[k], k).toBeLessThan(0.5)
+    })
+
     test("doesn't run other frame callbacks again", async ({ page }) => {
         expect(await run(page, "renderOnce")).toBe(0)
     })

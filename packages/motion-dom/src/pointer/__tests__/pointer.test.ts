@@ -436,3 +436,55 @@ describe("layout.on types", () => {
         expect(typeof check).toBe("function")
     })
 })
+
+describe("hit streams", () => {
+    const setup = () => {
+        const parent = document.createElement("div")
+        document.body.appendChild(parent)
+        const cards = [0, 1].map(() => {
+            const c = document.createElement("div")
+            parent.appendChild(c)
+            return c
+        })
+        return { parent, cards }
+    }
+
+    test("a stream observed again straight away keeps running", async () => {
+        const { parent, cards } = setup()
+        const layout = pose(cards, { value: motionValue(0), at: () => ({}) })
+        const stream = pointer(parent)
+        layout.on("hit", stream, () => {})()
+        layout.on("hit", stream, () => {})
+        await Promise.resolve()
+        expect(stream.stopped).toBe(false)
+        layout.stop()
+        stream.stop()
+    })
+
+    test("an inline stream stops with its last observer, or its layout", async () => {
+        const { parent, cards } = setup()
+        const layout = pose(cards, { value: motionValue(0), at: () => ({}) })
+        const stream = pointer(parent)
+        layout.on("hit", stream, () => {})
+        layout.stop()
+        await Promise.resolve()
+        expect(stream.stopped).toBe(true)
+    })
+
+    test("an empty pose doesn't throw on a press", () => {
+        const { parent } = setup()
+        const layout = pose([])
+        layout.on("hit", pointer(parent), () => {})
+        expect(() =>
+            parent.dispatchEvent(
+                new (window.PointerEvent || MouseEvent)("pointerdown", {
+                    bubbles: true,
+                    button: 0,
+                    isPrimary: true,
+                    pointerId: 1,
+                } as any)
+            )
+        ).not.toThrow()
+        layout.stop()
+    })
+})

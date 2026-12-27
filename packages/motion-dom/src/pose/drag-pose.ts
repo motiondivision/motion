@@ -162,13 +162,12 @@ export function dragPose(
 
     function end(throwIt = true) {
         if (!session) return
-        const { id, values, local } = session
+        const { id, values } = session
         const v = velocity.get()
         const held = values.filter((value) => value.holder === owner)
         let_go(held, throwIt ? v : [])
         session.values.forEach((value) => holdValue(value, owner, false))
         session = undefined
-        local.stop()
         window.removeEventListener("pointermove", onMove)
         window.removeEventListener("pointerup", onUp)
         window.removeEventListener("pointercancel", onUp)
@@ -265,7 +264,6 @@ export function dragPose(
              * come to rest.
              */
             session = undefined
-            local.stop()
             values.forEach((v) => {
                 holdValue(v, owner, false)
                 releaseValue(v, 0, options)

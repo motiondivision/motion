@@ -31,8 +31,8 @@ function ownTransform(
     const m = translation(ox, oy, oz)
     if (isSet(translate)) {
         const size = [
-            (e as HTMLElement).offsetWidth,
-            (e as HTMLElement).offsetHeight,
+            (e as HTMLElement).offsetWidth || 0,
+            (e as HTMLElement).offsetHeight || 0,
         ]
         m.translateSelf(
             ...translate
@@ -60,29 +60,17 @@ function ownTransform(
 
 /**
  * The top left of an element's border box in the page, before any
- * transforms: offsets don't change when an element is transformed.
+ * transforms: offsets don't change when an element is transformed. A
+ * fixed element without an offset parent is in the viewport. One
+ * without offsets, like an outer `<svg>`, has none.
  */
 function position(e: Element) {
-    if (!(e as HTMLElement).offsetParent && e.parentElement) {
-        /**
-         * A fixed element is placed in the viewport. One without offsets,
-         * like an outer `<svg>`, is found from where it's drawn.
-         */
-        if ("offsetLeft" in e) {
-            const h = e as HTMLElement
-            if (getComputedStyle(h).position === "fixed") {
-                const root = document.documentElement
-                return [h.offsetLeft + root.scrollLeft, h.offsetTop + root.scrollTop]
-            }
-        } else {
-            return undefined
-        }
-    }
+    if (!("offsetLeft" in e)) return
     let x = 0,
         y = 0
     for (let n = e as HTMLElement | null; n; ) {
-        x += n.offsetLeft || 0
-        y += n.offsetTop || 0
+        x += n.offsetLeft
+        y += n.offsetTop
         const p = n.offsetParent as HTMLElement | null
         if (p) {
             x += p.clientLeft
@@ -92,6 +80,17 @@ function position(e: Element) {
     }
     return [x, y]
 }
+
+/**
+ * Whether an element is the containing block of absolutely positioned
+ * descendants, or with `fixed`, of fixed ones.
+ */
+const contains = (s: CSSStyleDeclaration, fixed: boolean) =>
+    (!fixed && s.position !== "static") ||
+    [s.transform, s.translate, s.rotate, s.scale, s.perspective, s.filter, (s as any).backdropFilter].some(isSet) ||
+    s.transformStyle === "preserve-3d" ||
+    /transform|perspective|filter/.test(s.willChange) ||
+    /paint|layout|strict|content/.test(s.contain)
 
 /**
  * The offset in its parent of an element without layout offsets (an
@@ -154,7 +153,9 @@ const keeps3d = (s: CSSStyleDeclaration) =>
     !isSet(s.clipPath) &&
     !isSet(s.mask) &&
     s.isolation !== "isolate" &&
-    s.mixBlendMode === "normal"
+    s.mixBlendMode === "normal" &&
+    !isSet((s as any).backdropFilter) &&
+    !/paint|strict|content/.test(s.contain)
 
 type OffsetOf = typeof drawnOffset
 
@@ -171,32 +172,52 @@ function matrixOf(el: Element, offsetOf?: OffsetOf): DOMMatrix {
      */
     const chain: Element[] = []
     for (let e: Element | null = el; e; e = e.parentElement) chain.push(e)
+    const styles = chain.map((e) => getComputedStyle(e))
+    const owns = chain.map((e, i) => ownTransform(e, styles[i]))
+
+    /**
+     * Nothing transformed: where the page draws it, to the subpixel.
+     */
+    if (!owns.some(Boolean) && !styles.some((s) => isSet(s.perspective))) {
+        const r = el.getBoundingClientRect()
+        return translation(r.left, r.top)
+    }
 
     let m = new DOMMatrix()
     let parentPos: number[] = [0, 0]
-    let parentStyle: CSSStyleDeclaration | undefined
-    let parent: Element | undefined
 
     for (let i = chain.length - 1; i >= 0; i--) {
         const e = chain[i]
-        const s = getComputedStyle(e)
-        const own = ownTransform(e, s)
+        const s = styles[i]
+        const own = owns[i]
         let step = new DOMMatrix()
+        const parent = chain[i + 1]
 
-        if (parent && parentStyle) {
+        if (parent) {
+            const ps = styles[i + 1]
             /**
-             * Content scrolls within its parent.
+             * Content scrolls within its parent. Out of flow elements
+             * don't scroll with ancestors below their containing block,
+             * so those are put back.
              */
-            step.translateSelf(-parent.scrollLeft, -parent.scrollTop)
+            let x = -parent.scrollLeft
+            let y = -parent.scrollTop
+            const fixed = s.position === "fixed"
+            if (fixed || s.position === "absolute") {
+                for (let j = i + 1; j < chain.length; j++) {
+                    if (contains(styles[j], fixed)) break
+                    x += chain[j].scrollLeft
+                    y += chain[j].scrollTop
+                }
+            }
+            step.translateSelf(x, y)
 
             /**
              * A parent's perspective applies to its children.
              */
-            const d = parseFloat(parentStyle.perspective)
+            const d = parseFloat(ps.perspective)
             if (d) {
-                const [ox, oy] = parentStyle.perspectiveOrigin
-                    .split(" ")
-                    .map(parseFloat)
+                const [ox, oy] = ps.perspectiveOrigin.split(" ").map(parseFloat)
                 const lens = new DOMMatrix()
                 lens.m34 = -1 / d
                 step = translation(ox, oy)
@@ -226,8 +247,6 @@ function matrixOf(el: Element, offsetOf?: OffsetOf): DOMMatrix {
             m.m31 = m.m32 = m.m33 = m.m34 = 0
         }
 
-        parent = e
-        parentStyle = s
         parentPos = pos
     }
     return m
@@ -279,6 +298,6 @@ export function localPoint(element: Element) {
     }
     const convert = (point: Point2) => measure()(point)
     convert.measure = measure
-    convert.stop = () => {}
+    convert.element = element
     return convert
 }

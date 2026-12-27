@@ -91,11 +91,18 @@ function frameOf(el: Element, padding = false): Homography | undefined {
     if (!isSVG(el)) return planeOf(el, padding, drawnOffset)
     const root = svgRoot(el)
     const m = planeOf(root, false, drawnOffset)
-    const ctm = el.getCTM()
-    if (!m || !ctm) return
     /**
-     * `getCTM()` is in the root's content box.
+     * Into the root's user units through any nested `<svg>`s: both
+     * screen matrices share whatever CSS does above the root, so it
+     * cancels. Then the root's viewBox, into its content box.
      */
+    const viewBox = root.getCTM()
+    const toRoot =
+        el === root
+            ? undefined
+            : root.getScreenCTM()?.inverse().multiply(el.getScreenCTM()!)
+    const ctm = toRoot ? viewBox?.multiply(toRoot) : viewBox
+    if (!m || !ctm) return
     const s = getComputedStyle(root)
     return multiply(m, [
         ctm.a,
@@ -208,7 +215,11 @@ function flush() {
  */
 const flushNow = () => {
     queued = false
-    if (dirty.size) catchUp(flush)
+    /**
+     * What a catch up writes can move other points: settle them too, a
+     * few passes at most.
+     */
+    for (let i = 0; i < 3 && dirty.size; i++) catchUp(flush)
 }
 
 let queued = false
