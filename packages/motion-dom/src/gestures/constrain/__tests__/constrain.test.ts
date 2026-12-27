@@ -1,4 +1,7 @@
+import { MotionGlobalConfig } from "motion-utils"
 import { styleSubjectEffect } from "../../../effects/style"
+import { motionValue } from "../../../value"
+import { releaseAxis } from "../../drag/component"
 import { frame } from "../../../frameloop"
 import { visualElementStore } from "../../../render/store"
 import { drag } from "../../drag"
@@ -816,5 +819,67 @@ describe("review fixes", () => {
         props.dragConstraints = () => false
         constraintsHooks.sync!(host)
         expect(elementConstraints.get(element)).toBeUndefined()
+    })
+
+    test("a drag remounted with the same constraints shares them again", () => {
+        const { element } = setup()
+        const props: any = { dragConstraints: constrain({ left: 0, right: 100 }) }
+        const host: any = {
+            readProps: () => props,
+            visualElement: { current: element },
+            getAxisMotionValue: () => ({ get: () => 0 }),
+        }
+
+        constraintsHooks.sync!(host)
+        // As React's StrictMode unmounts and mounts the same controls
+        constraintsHooks.remove!(host)
+        constraintsHooks.sync!(host)
+        expect(elementConstraints.get(element)).toBeDefined()
+        expect(constraintsHooks.get!(host)).toBeDefined()
+    })
+
+    test("a rotated release with animations skipped stays covering", async () => {
+        const { element, frameElement } = setup()
+        stops.push(
+            drag(element, {
+                constraints: constrain(frameElement),
+                elastic: false,
+            })
+        )
+        scaleTo(element, 6)
+        getElementValues(element)[1].set(45)
+
+        MotionGlobalConfig.skipAnimations = true
+        try {
+            await dragTo(element, 400)
+            await nextFrame()
+            await nextFrame()
+        } finally {
+            MotionGlobalConfig.skipAnimations = false
+        }
+        const ve = visualElementStore.get(element)!
+        const x = ve.getValue("x")!.get() as number
+        expect(x).toBeGreaterThan(0)
+    })
+
+    test("a component release moves an axis at 0 to its target", async () => {
+        const value = motionValue(0)
+        releaseAxis(
+            "x",
+            value,
+            {
+                type: "inertia",
+                min: 50,
+                max: 50,
+                power: 0,
+                bounceStiffness: 200,
+                bounceDamping: 40,
+                velocity: 0,
+            },
+            undefined as any,
+            50
+        )
+        await sleep(1500)
+        expect(value.get()).toBeCloseTo(50, 0)
     })
 })

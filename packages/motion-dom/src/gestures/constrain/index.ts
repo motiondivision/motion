@@ -181,7 +181,8 @@ export interface DragHost {
     getAxisMotionValue(axis: "x" | "y"): MotionValue<number>
     startAxisValueAnimation(
         axis: "x" | "y",
-        transition: ValueAnimationTransition<number>
+        transition: ValueAnimationTransition<number>,
+        target?: number
     ): Promise<void>
 }
 
@@ -382,15 +383,19 @@ export function createBounds(
              */
             return Promise.all(
                 eachAxis((axis) =>
-                    drag.startAxisValueAnimation(axis, {
-                        type: "inertia",
-                        min: target[axis],
-                        max: target[axis],
-                        power: 0,
-                        bounceStiffness: 200,
-                        bounceDamping: 40,
-                        velocity: velocity(axis),
-                    })
+                    drag.startAxisValueAnimation(
+                        axis,
+                        {
+                            type: "inertia",
+                            min: target[axis],
+                            max: target[axis],
+                            power: 0,
+                            bounceStiffness: 200,
+                            bounceDamping: 40,
+                            velocity: velocity(axis),
+                        },
+                        target[axis]
+                    )
                 )
             )
         },
