@@ -5,6 +5,7 @@ import { drag } from "../../gestures/drag"
 import { wheel } from "../../gestures/wheel"
 import { motionValue } from ".."
 import { scopeMotion } from "../../scope"
+import { holdValue } from "../hold"
 import { paginate } from "../paginate"
 import { resolveSnap, snap } from "../snap-value"
 
@@ -112,6 +113,51 @@ describe("snap() within constrain()", () => {
         expect(value.destination!(1)).toBe(2)
         expect(value.destination!(0)).toBe(2)
         expect(value.destination!(6.9)).toBe(5)
+    })
+})
+
+describe("snap() and paginate() edges", () => {
+    test("a decimal step rests on max", () => {
+        expect(
+            snap(constrain(0, { min: 0, max: 0.6 }), 0.2).destination!(0.6)
+        ).toBeCloseTo(0.6)
+        expect(
+            snap(constrain(0, { min: -0.3, max: 0 }), 0.1).destination!(-0.3)
+        ).toBeCloseTo(-0.3)
+        expect(
+            paginate(snap(constrain(0, { min: 0, max: 0.6 }), 0.2), {
+                count: 4,
+            }).count
+        ).toBe(4)
+    })
+
+    test("a negative step pages as its size", () => {
+        const pages = paginate(snap(constrain(0, { min: 0, max: 10 }), -2))
+        expect(pages.stops).toEqual([0, 2, 4, 6, 8, 10])
+    })
+
+    test("no stops inside the limits throws", () => {
+        expect(() =>
+            paginate(snap(constrain(3, { min: 1, max: 6 }), [0, 7]))
+        ).toThrow(/no resting points/)
+    })
+
+    test("duplicate points are one page", () => {
+        const pages = paginate(
+            snap(constrain(0, { min: 0, max: 2 }), [0, 1, 1, 2])
+        )
+        expect(pages.stops).toEqual([0, 1, 2])
+    })
+
+    test("inertia from rest targets where the value rests", () => {
+        const pages = paginate(2, { count: 11 })
+        const owner = {}
+        holdValue(pages, owner, true)
+        pages.updateAndNotify(0)
+        expect(pages.target).toBe(2)
+        animateSingleValue(pages, 0, { type: "inertia", velocity: 0 })
+        holdValue(pages, owner, false)
+        expect(pages.target).toBe(0)
     })
 })
 
