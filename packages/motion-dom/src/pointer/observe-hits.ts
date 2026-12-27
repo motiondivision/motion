@@ -1,6 +1,7 @@
 import { cancelFrame, frame } from "../frameloop"
 import { localPoint } from "../pose/local"
-import { placePoint, project, type Point2 } from "../pose/math"
+import { facePoint } from "../geometry/face"
+import type { Point2 } from "../pose/math"
 import type { PoseLayout } from "../pose/pose"
 import { addToScope } from "../scope/active"
 import { sweep } from "./hits"
@@ -52,18 +53,14 @@ export function corners(
 ): Point2[] | undefined {
     const shown = layout.shown(index)
     if (!shown || shown.opacity === 0) return
-    const slot = layout.slot(index)
-    const camera = layout.camera()
-    const w = slot.width / 2
-    const h = slot.height / 2
     const points: Point2[] = []
     for (const [u, v] of [
-        [-w, -h],
-        [w, -h],
-        [w, h],
-        [-w, h],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
     ]) {
-        const p = project(placePoint(shown, slot, u, v), camera)
+        const p = facePoint(layout, index, u, v)
         if (!p) return
         points.push(p)
     }
