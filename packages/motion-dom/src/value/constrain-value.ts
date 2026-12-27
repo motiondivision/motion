@@ -69,10 +69,15 @@ export function constrainValue(
     init: number,
     { min, max, elastic, transition }: ValueConstraintOptions = {}
 ): MotionValue<number> {
-    const limitOf = (v: number) => clamp(min ?? -Infinity, max ?? Infinity, v)
-    const value = motionValue(limitOf(init))
     const resistance = elastic === true ? defaultElastic : +(elastic || 0)
-    const limits = { min, max }
+    /**
+     * Shared with gestures as `value.limits`, and changed in place by
+     * `paginate()` when its count changes.
+     */
+    const limits: ValueLimits = { min, max, elastic: resistance }
+    const limitOf = (v: number) =>
+        clamp(limits.min ?? -Infinity, limits.max ?? Infinity, v)
+    const value = motionValue(limitOf(init))
     const axisElastic = { min: resistance, max: resistance }
 
     /**
@@ -121,7 +126,7 @@ export function constrainValue(
         frame.update(tick, true)
     }
 
-    value.limits = { min, max, elastic: resistance }
+    value.limits = limits
 
     /**
      * An animation can write once more as it stops, to where it was. That

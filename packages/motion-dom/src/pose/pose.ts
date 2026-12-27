@@ -1,4 +1,4 @@
-import { SubscriptionManager } from "motion-utils"
+import { clamp, invariant, SubscriptionManager } from "motion-utils"
 import { isPoseLayout, liveLayouts } from "./live"
 import { cancelFrame, frame } from "../frameloop"
 import { addToScope } from "../scope/active"
@@ -9,6 +9,8 @@ import {
 import { collectMotionValues, type MotionValue } from "../value"
 import type { Camera, Point2, Pose } from "./math"
 import type { Surface } from "./surface"
+import type { Pages } from "../value/paginate"
+import type { Exit, ItemPresence } from "./presence"
 
 /**
  * A description of where every item of a collection is. The only place
@@ -75,6 +77,26 @@ export interface PoseEvents {
 }
 
 /**
+ * Options for `layout.items()`.
+ *
+ * @public
+ */
+export interface ItemsOptions extends ItemPresence {
+    /**
+     * The item to keep in view. With pages from `paginate(number, { count })`,
+     * the page moves with this item. Defaults to the item on the current
+     * page, or the one that takes its place when it leaves.
+     */
+    focus?: Element
+
+    /**
+     * The index of the first item. For a window onto a longer collection,
+     * as when only items near the view are in the DOM.
+     */
+    first?: number
+}
+
+/**
  * A collection placed by an arrangement, from `pose()`.
  *
  * @public
@@ -82,6 +104,11 @@ export interface PoseEvents {
 export interface PoseLayout {
     readonly elements: HTMLElement[]
     readonly parent: HTMLElement
+
+    /**
+     * The index of `elements[0]`: `0` unless `items()` set a window.
+     */
+    readonly first: number
     readonly arrangement?: Arrangement
 
     /**
@@ -93,6 +120,22 @@ export interface PoseLayout {
      * Change the arrangement now. Use `animatePose()` to animate to it.
      */
     set(arrangement: Arrangement): void
+
+    /**
+     * Change the items, in order: add, remove, filter, sort or reorder.
+     * Inside `animateLayout()`, items that stay move to their new places,
+     * new items enter and removed items exit. Otherwise it's immediate.
+     *
+     * ```javascript
+     * animateLayout(() => layout.items(cards.filter(isVisible)))
+     * ```
+     *
+     * Items must be children of the parent, or detached (they're added
+     * to it). The parent's children follow the new order. Removed items
+     * leave the order, gestures and pages at once, and the DOM once
+     * they've exited.
+     */
+    items(elements: ElementOrSelector, options?: ItemsOptions): void
 
     /**
      * Return positioning to CSS. The layout can be `set()` again.
@@ -198,6 +241,12 @@ export function pose(
     let measured = false
     let resize: ResizeObserver | undefined
     let stopped = false
+    let first = 0
+
+    /**
+     * Items that have left and are still shown on their way out.
+     */
+    const exits = new Map<HTMLElement, Exit>()
 
     /**
      * The motion values render read last time, with their subscriptions.
@@ -207,7 +256,9 @@ export function pose(
     const read = () => values.map((v) => v.get())
 
     const at = (index: number, v: number[]) =>
-        arrangement ? arrangement.at(index, position(arrangement, v)) : null
+        arrangement
+            ? arrangement.at(index + first, position(arrangement, v))
+            : null
 
     const shown = (index: number, v = read()) => {
         const p = at(index, v)
@@ -323,19 +374,31 @@ export function pose(
         }
     }
 
+    const note = (el: HTMLElement) =>
+        originals.has(el) ||
+        originals.set(
+            el,
+            props.map((key) => el.style[key])
+        )
+
+    const restore = (el: HTMLElement, style = originals.get(el)) => {
+        style && props.forEach((key, i) => (el.style[key] = style[i]))
+        originals.delete(el)
+    }
+
     function release() {
         cancelFrame(render)
         subscriptions.forEach((unsubscribe) => unsubscribe())
         subscriptions.clear()
-        for (const [el, style] of originals) {
-            props.forEach((key, i) => (el.style[key] = style[i]))
-        }
-        originals.clear()
+        originals.forEach((_, el) => restore(el))
     }
 
     const layout: PoseLayout = {
         elements: items,
         parent,
+        get first() {
+            return first
+        },
         get arrangement() {
             return arrangement
         },
@@ -359,17 +422,122 @@ export function pose(
             layout.transition?.stop()
             arrangement = next
             values = toArray(next.value)
-            if (!originals.size) {
-                for (const el of items) {
-                    originals.set(
-                        el,
-                        props.map((key) => el.style[key])
-                    )
-                }
-            }
+            items.forEach(note)
             measure()
             render()
             set.notify(next, previous)
+        },
+        items(input, { focus, first: nextFirst = 0, ...presence } = {}) {
+            if (stopped) return
+            const next = resolveElements(input) as HTMLElement[]
+            const members = new Set(next)
+            invariant(
+                members.size === next.length,
+                "layout.items(): an element is listed twice."
+            )
+            next.forEach((el) =>
+                invariant(
+                    !el.parentElement || el.parentElement === parent,
+                    "layout.items(): items must be children of the layout's parent, or detached."
+                )
+            )
+            const before = items.slice()
+            const removed = before.filter((el) => !members.has(el))
+            const pending = (layout as any).pending as
+                | {
+                      changed: boolean
+                      presence: ItemPresence
+                      leave(el: HTMLElement, own?: string[]): boolean
+                  }
+                | undefined
+
+            /**
+             * Pages that count the items keep the same item in view, or
+             * the one that takes its place.
+             */
+            const pages =
+                arrangement && !Array.isArray(arrangement.value)
+                    ? (arrangement.value as Pages | undefined)
+                    : undefined
+            const counted =
+                pages?.recount &&
+                pages.count === before.length &&
+                !first &&
+                !nextFirst
+            let page: number | undefined
+            if (counted && next.length) {
+                const latest = pages.held ? pages.get() : pages.target
+                const shown = clamp(0, before.length - 1, Math.round(latest))
+                let index = next.indexOf(
+                    (focus as HTMLElement) || before[shown]
+                )
+                if (index < 0) index = Math.min(shown, next.length - 1)
+                page = index + (pages.held ? latest - shown : 0)
+            }
+
+            const doc = parent.ownerDocument
+            const active = doc.activeElement
+            const lost = removed.find((el) => el.contains(active))
+
+            /**
+             * Items coming back while they exit stop exiting.
+             */
+            next.forEach((el) => exits.get(el)?.restore())
+
+            /**
+             * The parent's children follow the new order, so CSS layout
+             * and focus order agree with it. Only items out of place move.
+             */
+            let cursor: ChildNode | null =
+                [...parent.children].find(
+                    (el) =>
+                        members.has(el as HTMLElement) ||
+                        before.includes(el as HTMLElement)
+                ) || null
+            for (const el of next) {
+                if (el === cursor) cursor = el.nextSibling
+                else parent.insertBefore(el, cursor)
+            }
+            if (
+                active instanceof HTMLElement &&
+                active !== doc.activeElement &&
+                active.isConnected
+            ) {
+                active.focus({ preventScroll: true })
+            }
+
+            items.splice(0, items.length, ...next)
+            first = nextFirst
+            if (arrangement) next.forEach(note)
+
+            if (pending) {
+                pending.changed = true
+                pending.presence = presence
+            }
+            for (const el of removed) {
+                const own = originals.get(el)
+                originals.delete(el)
+                if (pending?.leave(el, own)) continue
+                restore(el, own)
+                el.parentElement === parent && el.remove()
+            }
+
+            if (counted) {
+                pages.recount!(next.length)
+                page !== undefined && pages.jump(page)
+            }
+
+            if (lost) {
+                const target = (focus ||
+                    next[Math.min(before.indexOf(lost), next.length - 1)]) as
+                    | HTMLElement
+                    | undefined
+                target?.focus({ preventScroll: true })
+            }
+
+            measure()
+            render()
+            geometry.notify()
         },
         remove() {
             if (!arrangement) return
@@ -384,6 +552,7 @@ export function pose(
             if (stopped) return
             const previous = arrangement
             layout.remove()
+            exits.forEach((exit) => exit.finish())
             stopped = true
             liveLayouts.delete(layout)
             set.notify(undefined, previous, true)
@@ -410,6 +579,8 @@ export function pose(
      */
     ;(layout as any).render = render
     ;(layout as any).measure = measure
+    ;(layout as any).write = write
+    ;(layout as any).exits = exits
 
     liveLayouts.add(layout)
     addToScope(layout.stop)

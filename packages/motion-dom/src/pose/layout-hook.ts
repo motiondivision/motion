@@ -46,6 +46,12 @@ export function poseLayoutHook<B extends LayoutOwner>(builders: B[]) {
          * Once the DOM has changed, before projection sees new members.
          */
         update() {
+            /**
+             * Items `layout.items()` added are posed too.
+             */
+            poses.forEach(([, layout]) =>
+                layout.elements.forEach((el) => posed.add(el))
+            )
             for (const [space, owner] of spaces) {
                 const started = space.start(
                     (el) => (owner.transitionFor(el) || {}) as any

@@ -105,6 +105,17 @@ export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
                 (e) => e !== lead && shown.has(e)
             )
             const source = earlier[earlier.length - 1]
+            /**
+             * An item that left a layout, replaced by a new item with its
+             * id: the layout's own transition takes over from it.
+             */
+            if (
+                source &&
+                layouts.some((l) => (l as any).exits.has(source)) &&
+                layouts.some((l) => l.elements.includes(lead))
+            ) {
+                return
+            }
             const spatial =
                 inSpace(lead) ||
                 posed.has(lead) ||
