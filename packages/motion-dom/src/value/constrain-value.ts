@@ -103,6 +103,8 @@ export function constrainValue(
         }
         const animation = { stop } as any
         const tick = () => {
+            // Something else took the value, e.g. a drag caught it
+            if (value.animation !== animation) return stop()
             const { value: v, done } = generator.next(time.now() - startTime)
             value.updateAndNotify(v)
             done && stop()
@@ -114,18 +116,33 @@ export function constrainValue(
 
     value.limits = { min, max, elastic: resistance }
 
+    /**
+     * An animation can write once more as it stops, to where it was. That
+     * write was already limited, and whatever stopped it holds the value.
+     */
+    let stopping = false
+    const stopValue = value.stop.bind(value)
+    value.stop = () => {
+        stopping = true
+        stopValue()
+        stopping = false
+    }
+
     value.attach(
         (v, set) => {
             const { animation } = value
 
             // A new write replaces the spring back from an earlier one
-            if (animation && animation === settling) value.stop()
+            if (!stopping && animation && animation === settling) value.stop()
 
             /**
              * A drag's release starts where drag stretched the value, so
              * it isn't stretched again. Hard limits always apply.
              */
-            if (resistance && animation && animation === value.limits!.free) {
+            if (
+                resistance &&
+                (stopping || (animation && animation === value.limits!.free))
+            ) {
                 return set(v)
             }
 

@@ -6,6 +6,7 @@ import { drag } from "../../drag"
 import { BaseDragControls } from "../../drag/VisualElementDragControls"
 import { pinch } from "../../pinch"
 import { constrain } from ".."
+import { constraintsHooks } from "../store"
 
 const nextFrame = () =>
     new Promise<void>((resolve) => frame.postRender(() => resolve()))
@@ -457,5 +458,64 @@ describe("review fixes", () => {
 
         stops.push(drag(other, { constraints: bounds }))
         expect(bounds.at().right).toBe(200)
+    })
+
+    test("catching an elastic value past its limit holds it", async () => {
+        const thumb = document.createElement("div")
+        document.body.appendChild(thumb)
+        const x = constrain(0, { min: 0, max: 100, elastic: true })
+        stops.push(drag(thumb, { axis: "x", x }))
+        const event = (type: string, on: EventTarget, pageX: number) => {
+            const e = new Event(type, { bubbles: true, cancelable: true })
+            Object.assign(e, { isPrimary: true, button: 0, pageX, pageY: 0 })
+            on.dispatchEvent(e)
+        }
+
+        // Flick past the limit and release
+        event("pointerdown", thumb, 0)
+        event("pointermove", document.body, 10)
+        await nextFrame()
+        event("pointermove", document.body, 150)
+        await sleep(10)
+        event("pointermove", document.body, 250)
+        event("pointerup", thumb, 250)
+        await sleep(60)
+        expect(x.get()).toBeGreaterThan(102)
+
+        // Press again and hold the pointer still
+        event("pointerdown", thumb, 300)
+        const caught = x.get()
+        await sleep(300)
+        expect(x.get()).toBeCloseTo(caught, 0)
+
+        // A write while it's held isn't pulled back to the limit
+        x.set(50)
+        await sleep(500)
+        expect(x.get()).toBe(50)
+        event("pointerup", thumb, 300)
+    })
+
+    test("a drag that carries on after its listeners are removed keeps no copy", () => {
+        const viewer = document.createElement("div")
+        const photo = document.createElement("div")
+        viewer.appendChild(photo)
+        document.body.appendChild(viewer)
+        const bounds = constrain(viewer)
+        const props: any = { dragConstraints: bounds }
+        const host: any = {
+            readProps: () => props,
+            visualElement: { current: photo },
+            getAxisMotionValue: () => ({ get: () => 0 }),
+        }
+        constraintsHooks.sync!(host)
+
+        // Unmounted mid-drag, as React can, then the pointer moves
+        constraintsHooks.remove!(host)
+        expect(constraintsHooks.get!(host)).toBeUndefined()
+        expect(() => bounds.at()).toThrow()
+
+        // Mounted again, it shares them again
+        constraintsHooks.sync!(host)
+        expect(constraintsHooks.get!(host)).toBeDefined()
     })
 })

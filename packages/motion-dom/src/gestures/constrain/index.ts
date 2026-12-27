@@ -648,8 +648,14 @@ export function constrain(
 /**
  * A drag's constraints, after sharing its own if they've changed.
  */
+/**
+ * Drags whose listeners were removed. One can carry on (React can unmount
+ * it mid-drag) but mustn't take up constraints again.
+ */
+const removed = new WeakSet<object>()
+
 constraintsHooks.get = (drag) => {
-    constraintsHooks.sync!(drag)
+    removed.has(drag) || constraintsHooks.sync!(drag)
     const element = drag.visualElement.current
     return element && elementConstraints.get(element)?.bounds
 }
@@ -664,10 +670,12 @@ constraintsHooks.remove = (drag) => {
     const element = drag.visualElement.current
     unbindConstraints(element, drag.ownConstraints)
     drag.ownConstraints = undefined
+    removed.add(drag)
     removeElementConstraints(element, drag)
 }
 
 constraintsHooks.sync = (drag) => {
+    removed.delete(drag)
     const { dragConstraints } = drag.readProps()
     if (dragConstraints === drag.ownConstraints) return
     const element = drag.visualElement.current
