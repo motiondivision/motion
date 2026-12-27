@@ -46,10 +46,16 @@ function dragInertia(options: ValueAnimationOptions<number>) {
  * Drag has already converted both axes to pixels. Inertia runs entirely on
  * the main thread, so it can use the same numeric driver as a follower.
  */
-export const releaseAxis: ReleaseAxis = (axis, value, transition, element) => {
+export const releaseAxis: ReleaseAxis = (
+    axis,
+    value,
+    transition,
+    element,
+    target = 0
+) => {
     // The development inspector can pause, scrub and replay a release.
     if (process.env.NODE_ENV !== "production" && isInspected()) {
-        return releaseWithPlayback(axis, value, transition, element)
+        return releaseWithPlayback(axis, value, transition, element, target)
     }
 
     return value.start((complete) => {
@@ -70,7 +76,7 @@ export const releaseAxis: ReleaseAxis = (axis, value, transition, element) => {
             transition.duration === 0
         ) {
             frame.update(() => {
-                onUpdate(0)
+                onUpdate(target)
                 onComplete()
             })
             return

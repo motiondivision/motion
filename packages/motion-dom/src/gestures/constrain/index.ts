@@ -177,7 +177,8 @@ export interface DragHost {
     getAxisMotionValue(axis: "x" | "y"): MotionValue<number>
     startAxisValueAnimation(
         axis: "x" | "y",
-        transition: ValueAnimationTransition<number>
+        transition: ValueAnimationTransition<number>,
+        target?: number
     ): Promise<void>
 }
 
@@ -384,15 +385,19 @@ export function createBounds(
              */
             return Promise.all(
                 eachAxis((axis) =>
-                    drag.startAxisValueAnimation(axis, {
-                        type: "inertia",
-                        min: target[axis],
-                        max: target[axis],
-                        power: 0,
-                        bounceStiffness: 200,
-                        bounceDamping: 40,
-                        velocity: velocity(axis),
-                    })
+                    drag.startAxisValueAnimation(
+                        axis,
+                        {
+                            type: "inertia",
+                            min: target[axis],
+                            max: target[axis],
+                            power: 0,
+                            bounceStiffness: 200,
+                            bounceDamping: 40,
+                            velocity: velocity(axis),
+                        },
+                        target[axis]
+                    )
                 )
             )
         },
@@ -638,8 +643,14 @@ constraintsHooks.get = (drag) => {
     return element && elementConstraints.get(element)?.bounds
 }
 
-constraintsHooks.remove = (drag) =>
+constraintsHooks.remove = (drag) => {
+    /**
+     * Forget them, so the same controls mounting again (as in React's
+     * StrictMode) share them again.
+     */
+    drag.ownConstraints = undefined
     removeElementConstraints(drag.visualElement.current, drag)
+}
 
 constraintsHooks.sync = (drag) => {
     const { dragConstraints } = drag.readProps()
