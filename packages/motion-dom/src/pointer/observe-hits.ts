@@ -63,9 +63,9 @@ function detector(layout: PoseLayout) {
     let lastPoint: Point2 | undefined
 
     /**
-     * Samples are converted into the pose parent's pixels from their
-     * viewport position, measured once per task: one event's coalesced
-     * samples share it.
+     * Samples are converted from their viewport position into the pose
+     * parent's content pixels (adding its scroll), measured once per
+     * task: one event's coalesced samples share it.
      */
     let local: ReturnType<typeof localPoint> | undefined
     let convert: ((p: Point2) => Point2) | undefined
@@ -77,7 +77,17 @@ function detector(layout: PoseLayout) {
             const { parent } = layout
             if (!parent) return
             if (local?.element !== parent) local = localPoint(parent)
-            convert = local.measure()
+            const toBox = local.measure()
+            const x = parent.scrollLeft
+            const y = parent.scrollTop
+            /**
+             * Corners are kept in content pixels, which scroll with the
+             * items.
+             */
+            convert = (p) => {
+                const q = toBox(p)
+                return { x: q.x + x, y: q.y + y }
+            }
             queueMicrotask(() => (convert = undefined))
         }
         return convert

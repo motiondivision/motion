@@ -1,0 +1,347 @@
+<html>
+    <head>
+        <link rel="icon" href="data:," />
+        <style>
+            body {
+                margin: 0;
+                font: 12px sans-serif;
+            }
+            #board {
+                position: absolute;
+                left: 20px;
+                top: 20px;
+                width: 960px;
+                height: 600px;
+                display: flex;
+                gap: 20px;
+                padding: 20px;
+                background: #eee;
+            }
+            .column {
+                position: relative;
+                width: 280px;
+                height: 520px;
+                overflow: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                padding: 10px;
+                background: #ddd;
+            }
+            .card {
+                position: relative;
+                flex: none;
+                height: 80px;
+                background: #fff;
+                border: 2px solid #999;
+            }
+            .card button {
+                position: absolute;
+                right: 6px;
+                bottom: 6px;
+                width: 50px;
+                height: 24px;
+            }
+            .tip {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 0;
+                height: 0;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="board"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const {
+                pose,
+                pointer,
+                point,
+                corners,
+                intersects,
+                animateLayout,
+                motionValue,
+                styleEffect,
+                transformValue,
+            } = window.MotionPose
+            const { animate } = window.Motion
+
+            const board = document.getElementById("board")
+
+            /**
+             * Three columns of cards, each a pose() placed by CSS (no
+             * arrangement), with a click counter on every card's button.
+             */
+            function build(counts = [6, 4, 3]) {
+                board.innerHTML = ""
+                window.clicks = []
+                const columns = counts.map((count, c) => {
+                    const column = document.createElement("div")
+                    column.className = "column"
+                    column.id = "col" + c
+                    board.appendChild(column)
+                    const cards = Array.from({ length: count }, (_, i) => {
+                        const card = document.createElement("div")
+                        card.className = "card"
+                        card.id = `c${c}-${i}`
+                        card.dataset.rank = String((i * 7) % count)
+                        const button = document.createElement("button")
+                        button.textContent = "Edit"
+                        button.addEventListener("click", () =>
+                            window.clicks.push(card.id)
+                        )
+                        card.appendChild(button)
+                        column.appendChild(card)
+                        return card
+                    })
+                    return { column, cards, layout: pose(cards) }
+                })
+                return columns
+            }
+
+            const frames = (n = 2) =>
+                new Promise((resolve) => {
+                    const step = () =>
+                        --n ? requestAnimationFrame(step) : setTimeout(resolve)
+                    requestAnimationFrame(step)
+                })
+            const read = () =>
+                new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+            /**
+             * A tooltip drawn at a point, as an app would, and where it's
+             * drawn.
+             */
+            function tooltip(value) {
+                const tip = document.createElement("div")
+                tip.className = "tip"
+                board.appendChild(tip)
+                styleEffect(tip, {
+                    x: transformValue(() => value.get()?.x ?? -9999),
+                    y: transformValue(() => value.get()?.y ?? -9999),
+                })
+                return () => {
+                    const r = tip.getBoundingClientRect()
+                    return { x: r.left, y: r.top }
+                }
+            }
+
+            /**
+             * The top right of a card's border box as drawn: a probe in
+             * the card (cards are positioned).
+             */
+            function topRight(card) {
+                const dot = document.createElement("i")
+                dot.style.cssText = `position:absolute;width:0;height:0;right:-2px;top:-2px`
+                card.appendChild(dot)
+                return () => {
+                    const r = dot.getBoundingClientRect()
+                    return { x: r.left, y: r.top }
+                }
+            }
+
+            const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+
+            /**
+             * Card corners from corners(), in the viewport, against the
+             * card's drawn box.
+             */
+            function cornerError(layout, index) {
+                const c = corners(layout, index)
+                if (!c) return Infinity
+                const p = layout.parent.getBoundingClientRect()
+                const s = getComputedStyle(layout.parent)
+                const card = layout.elements[index].getBoundingClientRect()
+                const x = p.left + layout.parent.clientLeft
+                const y = p.top + layout.parent.clientTop
+                return Math.max(
+                    Math.abs(c[0].x + x - card.left),
+                    Math.abs(c[0].y + y - card.top),
+                    Math.abs(c[2].x + x - card.right),
+                    Math.abs(c[2].y + y - card.bottom)
+                )
+            }
+
+            window.cases = {
+                /**
+                 * A tooltip on a card follows a filter's layout animation.
+                 */
+                async tooltipDuringFilter() {
+                    const [col] = build()
+                    const card = col.cards[4]
+                    const tip = tooltip(
+                        point(card, [1, 0], { relativeTo: board })
+                    )
+                    const real = topRight(card)
+                    await frames(2)
+                    animateLayout(
+                        () => col.layout.items(col.cards.filter((_, i) => i % 2 === 0)),
+                        { duration: 1, ease: "linear" }
+                    )
+                    let worst = 0
+                    for (let i = 0; i < 20; i++) {
+                        await read()
+                        worst = Math.max(worst, gap(tip(), real()))
+                    }
+                    return worst
+                },
+
+                /**
+                 * A tooltip on a card follows its column sliding (JS
+                 * animation) and its column scrolling.
+                 */
+                async tooltipColumnMoves() {
+                    const [col] = build([12, 2, 2])
+                    const card = col.cards[3]
+                    const tip = tooltip(
+                        point(card, [1, 0], { relativeTo: board })
+                    )
+                    const real = topRight(card)
+                    await frames(2)
+                    const slideBy = animate(
+                        col.column,
+                        { x: 200 },
+                        { duration: 1, ease: "linear" }
+                    )
+                    /**
+                     * Motion runs x natively: on the frame it starts, the
+                     * animation is still pending when point() reads, so
+                     * the first frame is one behind. Every frame after it
+                     * must match.
+                     */
+                    await read()
+                    let slide = 0
+                    for (let i = 0; i < 15; i++) {
+                        await read()
+                        slide = Math.max(slide, gap(tip(), real()))
+                    }
+                    col.column.scrollTop = 120
+                    await read()
+                    const scrollMoving = gap(tip(), real())
+                    slideBy.complete()
+                    await read()
+                    col.column.scrollTop = 200
+                    await read()
+                    const scroll = gap(tip(), real())
+                    return { slide, scroll, scrollMoving }
+                },
+
+                /**
+                 * Buttons in cards click while the board reports hits.
+                 */
+                async buttons() {
+                    const columns = build()
+                    for (const { layout } of columns) {
+                        layout.on("hit", pointer(board), () => {})
+                    }
+                    await frames(2)
+                    const r = columns[1].cards[2]
+                        .querySelector("button")
+                        .getBoundingClientRect()
+                    return { x: r.left + 20, y: r.top + 10 }
+                },
+
+                /**
+                 * Hits follow a sort and a card moving to another column.
+                 */
+                async hitsAfterChanges() {
+                    const columns = build([4, 2, 2])
+                    window.hits = []
+                    const pen = pointer(board)
+                    columns.forEach(({ layout }, c) =>
+                        layout.on("hit", pen, (hit) =>
+                            window.hits.push(hit.element.id)
+                        )
+                    )
+                    const [a, b] = columns
+                    // Sort column 0 by rank, and move its first card to column 1
+                    const moved = a.cards[0]
+                    a.layout.items(
+                        a.cards
+                            .slice(1)
+                            .sort((x, y) => x.dataset.rank - y.dataset.rank)
+                    )
+                    b.layout.items([moved, ...b.cards])
+                    await frames(2)
+                    const x0 = a.column.getBoundingClientRect()
+                    const x1 = b.column.getBoundingClientRect()
+                    return {
+                        order: a.layout.elements.map((el) => el.id),
+                        columnA: { x: x0.left + 140, top: x0.top + 5, bottom: x0.bottom - 5 },
+                        columnB: { x: x1.left + 140, top: x1.top + 5, bottom: x1.bottom - 5 },
+                        moved: moved.id,
+                        columnBOrder: b.layout.elements.map((el) => el.id),
+                    }
+                },
+
+                /**
+                 * Hits in a scrolled column land on the cards drawn under
+                 * the pointer.
+                 */
+                async hitsScrolled() {
+                    const [col] = build([12, 2, 2])
+                    window.hits = []
+                    col.layout.on("hit", pointer(board), (hit) =>
+                        window.hits.push(hit.element.id)
+                    )
+                    col.column.scrollTop = 270
+                    await frames(2)
+                    const r = col.cards[5].getBoundingClientRect()
+                    return { x: r.left + 40, top: r.top - 5, bottom: r.bottom + 5 }
+                },
+
+                /**
+                 * corners() of CSS placed cards: still, after the column
+                 * scrolls, and in the middle of a filter animation.
+                 */
+                async cornersOfCssCards() {
+                    const [col] = build([12, 2, 2])
+                    await frames(2)
+                    const still = cornerError(col.layout, 2)
+                    col.column.scrollTop = 100
+                    await read()
+                    const scrolled = cornerError(col.layout, 2)
+                    col.column.scrollTop = 0
+                    await read()
+                    animateLayout(
+                        () => col.layout.items(col.cards.filter((_, i) => i !== 0 && i !== 1)),
+                        { duration: 1, ease: "linear" }
+                    )
+                    await wait(500)
+                    await read()
+                    // cards[2] is now index 0, moving up
+                    const animating = cornerError(col.layout, 0)
+                    return { still, scrolled, animating }
+                },
+
+                /**
+                 * A selection rectangle over column 0 selects the cards it
+                 * covers, from corners().
+                 */
+                async marquee() {
+                    const [col] = build()
+                    await frames(2)
+                    const p = col.column.getBoundingClientRect()
+                    const c1 = col.cards[1].getBoundingClientRect()
+                    const c3 = col.cards[3].getBoundingClientRect()
+                    // A box from the middle of card 1 to the middle of card 3, in the column's pixels
+                    const y0 = (c1.top + c1.bottom) / 2 - p.top
+                    const y1 = (c3.top + c3.bottom) / 2 - p.top
+                    const box = [
+                        { x: 20, y: y0 },
+                        { x: 200, y: y0 },
+                        { x: 200, y: y1 },
+                        { x: 20, y: y1 },
+                    ]
+                    return col.layout.elements
+                        .map((el, i) => (intersects(corners(col.layout, i) || [], box) ? el.id : null))
+                        .filter(Boolean)
+                },
+            }
+            window.ready = true
+        </script>
+    </body>
+</html>
