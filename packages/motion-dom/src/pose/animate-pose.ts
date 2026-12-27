@@ -52,6 +52,12 @@ function isVisible(layout: PoseLayout, index: number, values: number[]) {
     return c.x + r > 0 && c.x - r < w && c.y + r > 0 && c.y - r < h
 }
 
+/**
+ * The arrangement that holds items while they travel back to CSS. A
+ * change that interrupts the travel still means CSS.
+ */
+const cssHold: Arrangement = { at: () => ({}) }
+
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
 
 /**
@@ -224,8 +230,9 @@ export function capturePose(
          * To CSS: hold each item where it was while it travels to its slot,
          * with an arrangement that places nothing, then hand back to CSS.
          */
+        if (arrangement === cssHold) arrangement = null
         const toCSS = !arrangement
-        layout.set(arrangement || { at: () => ({}) })
+        layout.set(arrangement || cssHold)
 
         const progress = motionValue(0)
         if (prefersReducedMotion()) {

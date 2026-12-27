@@ -64,6 +64,18 @@ describe("layout.items()", () => {
         expect(x(c)).toBe(300)
     })
 
+    test("tells subscribers about new members", () => {
+        const { cards } = collection(3)
+        const layout = pose(cards, row())
+        stops.push(layout.stop)
+        const calls: [HTMLElement[], HTMLElement[]][] = []
+        layout.on("items", (next, previous) => calls.push([next, previous]))
+        layout.items([...cards])
+        expect(calls.length).toBe(0)
+        layout.items([cards[2], cards[0]])
+        expect(calls).toEqual([[[cards[2], cards[0]], cards]])
+    })
+
     test("removes at once: out of the DOM, styles given back", () => {
         const { parent, cards } = collection()
         cards[1].style.opacity = "0.5"
@@ -335,6 +347,75 @@ describe("layout.items()", () => {
         layout.items(cards, { first: 499 })
         pages.jump(499.6)
         expect(pixelsPerUnit(layout)).toBeCloseTo(-100, 3)
+    })
+
+    test("the same members during a page change don't stop it", async () => {
+        const { cards } = collection(5)
+        const pages = paginate(0, { count: 5 })
+        const layout = pose(cards, row(pages))
+        stops.push(layout.stop)
+        pages.goTo(4, { duration: 0.3, ease: "linear" })
+        await sleep(100)
+        const before = pages.get()
+        expect(before).toBeGreaterThan(0.2)
+        layout.items([...cards])
+        expect(pages.get()).toBeCloseTo(before, 5)
+        expect(pages.isAnimating()).toBe(true)
+        await sleep(300)
+        expect(pages.get()).toBe(4)
+    })
+
+    test("a reorder during a page change carries the page on", async () => {
+        const { cards } = collection(5)
+        const pages = paginate(0, { count: 5 })
+        const layout = pose(cards, row(pages))
+        stops.push(layout.stop)
+        const [a, b, c, d, e] = cards
+        pages.goTo(3, { duration: 0.3, ease: "linear" })
+        await sleep(100)
+        const before = pages.get()
+        // Heading for d: move a new card in front, d is now at 4.
+        layout.items([e, a, b, c, d])
+        expect(pages.get()).toBeCloseTo(before + 1, 5)
+        expect(pages.isAnimating()).toBe(true)
+        await sleep(800)
+        expect(pages.get()).toBe(4)
+        expect(layout.elements[4]).toBe(d)
+    })
+
+    test("an empty pose fills with items()", async () => {
+        const { parent, cards } = collection(3)
+        const pages = paginate(0, { count: 1 })
+        const layout = pose([], row(pages))
+        stops.push(layout.stop)
+        expect(layout.elements).toEqual([])
+        layout.items(cards)
+        expect(layout.parent).toBe(parent)
+        expect(pages.count).toBe(3)
+        expect(x(cards[2])).toBe(200)
+    })
+
+    test("detached items into an empty pose need a parent", () => {
+        const layout = pose([], row())
+        stops.push(layout.stop)
+        expect(() => layout.items([document.createElement("div")])).toThrow()
+    })
+
+    test("undo during a CSS layout animation hands back to CSS", async () => {
+        const { cards } = collection(3)
+        const layout = pose(cards)
+        stops.push(layout.stop)
+        animateLayout(() => layout.items([cards[0], cards[2]]), { duration: 0.3 })
+        await sleep(100)
+        await animateLayout(() => layout.items(cards), { duration: 0.2 })
+        await sleep(400)
+        await nextFrame()
+        expect(layout.arrangement).toBeUndefined()
+        cards.forEach((c) => {
+            expect(c.style.transform).toBe("")
+            expect(c.style.opacity).toBe("")
+            expect(c.isConnected).toBe(true)
+        })
     })
 })
 

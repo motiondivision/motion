@@ -1,4 +1,5 @@
 import { clamp, invariant, SubscriptionManager } from "motion-utils"
+import { animateSingleValue } from "../animation/animate/single-value"
 import { isPoseLayout, liveLayouts } from "./live"
 import { cancelFrame, frame } from "../frameloop"
 import { addToScope } from "../scope/active"
@@ -74,6 +75,11 @@ export interface Slot extends Point2 {
 export interface PoseEvents {
     set: (next?: Arrangement, previous?: Arrangement, stopped?: boolean) => void
     geometry: () => void
+    /**
+     * `items()` changed the members or their order. Follow items by
+     * element: their indexes change.
+     */
+    items: (next: HTMLElement[], previous: HTMLElement[]) => void
 }
 
 /**
@@ -215,7 +221,10 @@ export function pose(
     initial?: Arrangement
 ): PoseLayout {
     const items = resolveElements(elements) as HTMLElement[]
-    const parent = items[0]?.parentElement as HTMLElement
+    /**
+     * An empty layout takes the parent of the items `items()` first adds.
+     */
+    let parent = items[0]?.parentElement as HTMLElement
     /**
      * Listeners can remove themselves (a gesture's cleanup on stop), so
      * each notification runs over a copy.
@@ -231,6 +240,7 @@ export function pose(
         clear: () => setListeners.clear(),
     }
     const geometry = new SubscriptionManager<PoseEvents["geometry"]>()
+    const membership = new SubscriptionManager<PoseEvents["items"]>()
     const originals = new Map<HTMLElement, string[]>()
     const props = ["transform", "opacity", "zIndex", "pointerEvents"] as const
 
@@ -400,7 +410,9 @@ export function pose(
 
     const layout: PoseLayout = {
         elements: items,
-        parent,
+        get parent() {
+            return parent
+        },
         get first() {
             return first
         },
@@ -441,6 +453,26 @@ export function pose(
                 members.size === next.length,
                 "layout.items(): an element is listed twice."
             )
+            /**
+             * The same items in the same order: nothing to do. Frameworks
+             * hand over equal lists on every render.
+             */
+            if (
+                nextFirst === first &&
+                next.length === items.length &&
+                next.every((el, i) => el === items[i])
+            ) {
+                return
+            }
+            if (!parent) {
+                parent = next.find((el) => el.parentElement)
+                    ?.parentElement as HTMLElement
+                invariant(
+                    !!parent || !next.length,
+                    "layout.items(): an empty pose() takes its parent from the items, so at least one must be in the DOM."
+                )
+                if (parent) observe()
+            }
             next.forEach((el) =>
                 invariant(
                     !el.parentElement || el.parentElement === parent,
@@ -466,20 +498,29 @@ export function pose(
                 counting && !Array.isArray(counting.value)
                     ? (counting.value as Pages | undefined)
                     : undefined
+            /**
+             * An empty layout can't have a count of zero pages yet:
+             * `paginate(0, { count: 1 })` counts its items too.
+             */
             const counted =
                 pages?.recount &&
-                pages.count === before.length &&
+                (pages.count === before.length ||
+                    (!before.length && pages.count === 1)) &&
                 !first &&
                 !nextFirst
-            let page: number | undefined
-            if (counted && next.length) {
+            /**
+             * How far the item in view, or the one a page change is
+             * heading for, moves in the order.
+             */
+            let shift = 0
+            if (counted && next.length && before.length) {
                 const latest = pages.held ? pages.get() : pages.target
                 const shown = clamp(0, before.length - 1, Math.round(latest))
                 let index = next.indexOf(
                     (focus as HTMLElement) || before[shown]
                 )
                 if (index < 0) index = Math.min(shown, next.length - 1)
-                page = index + (pages.held ? latest - shown : 0)
+                shift = index - shown
             }
 
             const doc = parent.ownerDocument
@@ -530,8 +571,25 @@ export function pose(
             }
 
             if (counted) {
+                /**
+                 * Move the page with its item, and carry on any page
+                 * change from there, at the speed it was going.
+                 */
+                const moving = pages.isAnimating() && !pages.held
+                const velocity = pages.getVelocity()
+                const target = pages.target + shift
+                const latest = pages.get()
+                if (shift || moving) pages.stop()
                 pages.recount!(next.length)
-                page !== undefined && pages.jump(page)
+                if (shift) pages.jump(latest + shift)
+                if (moving) {
+                    animateSingleValue(pages, pages.resolve(target), {
+                        type: "spring",
+                        visualDuration: 0.4,
+                        bounce: 0,
+                        velocity,
+                    })
+                }
             }
 
             if (lost) {
@@ -544,6 +602,7 @@ export function pose(
 
             measure()
             render()
+            membership.notify(next, before)
             geometry.notify()
         },
         remove() {
@@ -566,12 +625,19 @@ export function pose(
             resize?.disconnect()
             set.clear()
             geometry.clear()
+            membership.clear()
         },
         on: (name, callback) =>
-            (name === "set" ? set : geometry).add(callback as any),
+            (name === "set"
+                ? set
+                : name === "items"
+                ? membership
+                : geometry
+            ).add(callback as any),
     }
 
-    if (typeof ResizeObserver !== "undefined" && parent) {
+    function observe() {
+        if (typeof ResizeObserver === "undefined" || !parent) return
         resize = new ResizeObserver(() => {
             measure()
             if (!arrangement) return
@@ -580,6 +646,7 @@ export function pose(
         })
         resize.observe(parent)
     }
+    observe()
 
     /**
      * Transitions call this to render a frame between arrangements.
