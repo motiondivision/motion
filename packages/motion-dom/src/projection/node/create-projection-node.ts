@@ -2481,7 +2481,8 @@ export function createProjectionNode<I>({
          */
         stacksChanged = 0
         stack?: NodeStack
-        stackFor?: string
+        stackId?: string
+        stackVersion?: number
 
         registerSharedNode(layoutId: string, node: IProjectionNode) {
             if (!this.sharedNodes.has(layoutId)) {
@@ -2518,10 +2519,13 @@ export function createProjectionNode<I>({
             const { layoutId } = this.options
             if (!layoutId) return
             const { root } = this
-            const key = root.stacksChanged + ":" + layoutId
-            if (this.stackFor !== key) {
+            if (
+                this.stackId !== layoutId ||
+                this.stackVersion !== root.stacksChanged
+            ) {
                 this.stack = root.sharedNodes.get(layoutId)
-                this.stackFor = key
+                this.stackId = layoutId
+                this.stackVersion = root.stacksChanged
             }
             return this.stack
         }
