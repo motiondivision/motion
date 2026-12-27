@@ -395,6 +395,30 @@ describe("layout.items()", () => {
         expect(x(cards[2])).toBe(200)
     })
 
+    test("pose() and pose(arrangement) start empty", () => {
+        const { parent, cards } = collection(2)
+        const bare = pose()
+        stops.push(bare.stop)
+        expect(bare.elements).toEqual([])
+        bare.items(cards)
+        expect(bare.parent).toBe(parent)
+        expect(bare.arrangement).toBeUndefined()
+
+        const other = collection(2)
+        const pages = paginate(0, { count: 1 })
+        const shelf = pose(row(pages))
+        stops.push(shelf.stop)
+        shelf.items(other.cards)
+        expect(pages.count).toBe(2)
+        expect(x(other.cards[1])).toBe(100)
+
+        // A selector is still elements.
+        other.parent.id = "sel"
+        const selected = pose("#sel > div")
+        stops.push(selected.stop)
+        expect(selected.elements.length).toBe(2)
+    })
+
     test("detached items into an empty pose need a parent", () => {
         const layout = pose([], row())
         stops.push(layout.stop)
