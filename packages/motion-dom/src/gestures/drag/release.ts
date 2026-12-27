@@ -47,18 +47,24 @@ function dragInertia(options: ValueAnimationOptions<number>) {
  * Drag has already converted both axes to pixels. Inertia runs entirely on
  * the main thread, so it can use the same numeric driver as a follower.
  */
-export const releaseAxis: ReleaseAxis = (axis, value, transition, element) => {
+export const releaseAxis: ReleaseAxis = (
+    axis,
+    value,
+    transition,
+    element,
+    target = 0
+) => {
     /**
      * A value with resting points, like paginate()'s pages, lands on one.
      */
     const { destination } = value
     if (destination) {
-        transition = aimFor(value, destination, 0, transition)[1]
+        transition = aimFor(value, destination, target, transition)[1]
     }
 
     // The development inspector can pause, scrub and replay a release.
     if (process.env.NODE_ENV !== "production" && isInspected()) {
-        return releaseWithPlayback(axis, value, transition, element)
+        return releaseWithPlayback(axis, value, transition, element, target)
     }
 
     return value.start((complete) => {
@@ -79,7 +85,7 @@ export const releaseAxis: ReleaseAxis = (axis, value, transition, element) => {
             transition.duration === 0
         ) {
             frame.update(() => {
-                onUpdate(0)
+                onUpdate(destination ? destination(value.get()) : target)
                 onComplete()
             })
             return

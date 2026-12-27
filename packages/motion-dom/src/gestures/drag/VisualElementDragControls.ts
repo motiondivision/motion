@@ -95,7 +95,13 @@ export type ReleaseAxis = (
     axis: DragDirection,
     value: MotionValue<number>,
     transition: ValueAnimationTransition<number>,
-    element: VisualElement<HTMLElement>
+    element: VisualElement<HTMLElement>,
+    /**
+     * Where the release rests if animations are skipped, and the target
+     * that decides whether it runs at all. Inertia otherwise finds its
+     * own.
+     */
+    target?: number
 ) => Promise<void>
 
 export class BaseDragControls {
@@ -659,7 +665,8 @@ export class BaseDragControls {
      */
     startAxisValueAnimation(
         axis: DragDirection,
-        transition: ValueAnimationTransition<number>
+        transition: ValueAnimationTransition<number>,
+        target?: number
     ) {
         const value = this.getAxisMotionValue(axis)
         addValueToWillChange(this.visualElement, axis)
@@ -667,7 +674,8 @@ export class BaseDragControls {
             axis,
             value,
             transition,
-            this.visualElement
+            this.visualElement,
+            target
         )
 
         /**
