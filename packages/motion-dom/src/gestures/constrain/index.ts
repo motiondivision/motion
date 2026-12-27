@@ -181,7 +181,8 @@ export interface DragHost {
     getAxisMotionValue(axis: "x" | "y"): MotionValue<number>
     startAxisValueAnimation(
         axis: "x" | "y",
-        transition: ValueAnimationTransition<number>
+        transition: ValueAnimationTransition<number>,
+        target?: number
     ): Promise<void>
 }
 
@@ -382,15 +383,19 @@ export function createBounds(
              */
             return Promise.all(
                 eachAxis((axis) =>
-                    drag.startAxisValueAnimation(axis, {
-                        type: "inertia",
-                        min: target[axis],
-                        max: target[axis],
-                        power: 0,
-                        bounceStiffness: 200,
-                        bounceDamping: 40,
-                        velocity: velocity(axis),
-                    })
+                    drag.startAxisValueAnimation(
+                        axis,
+                        {
+                            type: "inertia",
+                            min: target[axis],
+                            max: target[axis],
+                            power: 0,
+                            bounceStiffness: 200,
+                            bounceDamping: 40,
+                            velocity: velocity(axis),
+                        },
+                        target[axis]
+                    )
                 )
             )
         },
@@ -643,8 +648,14 @@ export function constrain(
 /**
  * A drag's constraints, after sharing its own if they've changed.
  */
+/**
+ * Drags whose listeners were removed. One can carry on (React can unmount
+ * it mid-drag) but mustn't take up constraints again.
+ */
+const removed = new WeakSet<object>()
+
 constraintsHooks.get = (drag) => {
-    constraintsHooks.sync!(drag)
+    removed.has(drag) || constraintsHooks.sync!(drag)
     const element = drag.visualElement.current
     return element && elementConstraints.get(element)?.bounds
 }
@@ -659,10 +670,12 @@ constraintsHooks.remove = (drag) => {
     const element = drag.visualElement.current
     unbindConstraints(element, drag.ownConstraints)
     drag.ownConstraints = undefined
+    removed.add(drag)
     removeElementConstraints(element, drag)
 }
 
 constraintsHooks.sync = (drag) => {
+    removed.delete(drag)
     const { dragConstraints } = drag.readProps()
     if (dragConstraints === drag.ownConstraints) return
     const element = drag.visualElement.current
