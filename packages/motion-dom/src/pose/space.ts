@@ -204,6 +204,24 @@ export const frameMatrix = ({ pre, lens, post }: Frame) =>
  * includes the element's own pose, when it has one.
  */
 export function frameOf(el: HTMLElement, ownPose = true): Frame {
+    /**
+     * Outside any posed space, where the page shows it: this keeps CSS
+     * `translate` and `scale`, which apply on top of the transforms
+     * written here.
+     */
+    if (!inSpace(el)) {
+        const r = el.getBoundingClientRect()
+        return {
+            pre: identity(),
+            post: mul(
+                translate(r.left, r.top),
+                scale(
+                    r.width / (el.offsetWidth || 1) || 1,
+                    r.height / (el.offsetHeight || 1) || 1
+                )
+            ),
+        }
+    }
     const parent = el.offsetParent as HTMLElement | null
     const own = ownPose && poseOn(el)
     const local = chain(
@@ -522,8 +540,17 @@ export function moveInSpace(
      * parent can move at the same time.
      */
     const mix = mixFrames(start, target, w / 2, h / 2)
-    const at = (t: number) =>
-        within(frameMatrix(frameOf(el)), mix(t)) || identity()
+    /**
+     * Frames of elements outside posed space don't move: measure them
+     * once, before this writes to them.
+     */
+    const frameNow = (e: HTMLElement, own?: boolean) => {
+        const f = frameMatrix(frameOf(e, own))
+        return inSpace(e) ? () => frameMatrix(frameOf(e, own)) : () => f
+    }
+    const elFrame = frameNow(el)
+    const followerFrames = followers.map((f) => frameNow(f, false))
+    const at = (t: number) => within(elFrame(), mix(t)) || identity()
 
     const radiusTo = getComputedStyle(el).borderTopLeftRadius
     const states = [el, ...followers].map((e) => ({
@@ -578,11 +605,11 @@ export function moveInSpace(
         if (fade) el.style.opacity = String(t)
         if (!followers.length) return
         const world = mix(t)
-        for (const f of followers) {
+        for (const [i, f] of followers.entries()) {
             const fw = f.offsetWidth || 1
             const fh = f.offsetHeight || 1
             const local = within(
-                frameMatrix(frameOf(f, false)),
+                followerFrames[i](),
                 mul(world, scale(w / fw, h / fh))
             )
             if (local) place(f, local, fw, fh)
