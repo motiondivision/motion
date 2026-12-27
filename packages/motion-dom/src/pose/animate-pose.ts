@@ -169,25 +169,18 @@ export function capturePose(
             const a = from[index]
             const end = read(p, "opacity")
 
-            if (
+            /**
+             * Arriving or leaving the view: travel like the rest, fading
+             * in or out on the way, so a card leaves in the direction it's
+             * going without crossing the whole view.
+             */
+            const fade =
                 seenBefore &&
                 seenAfter &&
-                seenBefore[index] !== seenAfter[index]
-            ) {
-                /**
-                 * Arriving: fade in where it's going. Leaving: fade out where
-                 * it was, then return where it's going, unseen.
-                 */
-                if (!seenBefore[index]) {
-                    return p && { ...p, opacity: end * clamp01(t / 0.6) }
-                }
-                return t < 0.5
-                    ? a && {
-                          ...a,
-                          opacity: read(a, "opacity") * clamp01(1 - t / 0.45),
-                      }
-                    : p && { ...p, opacity: end * clamp01((t - 0.55) / 0.45) }
-            }
+                seenBefore[index] !== seenAfter[index] &&
+                (seenBefore[index]
+                    ? clamp01(1 - t / 0.5)
+                    : clamp01((t - 0.3) / 0.5))
 
             if (!p && !a) return p
             const base = p || to[index] || a!
@@ -198,6 +191,7 @@ export function capturePose(
             })
             const start = read(a, "opacity")
             shown.opacity = start + (end - start) * t
+            if (fade !== false) shown.opacity *= fade as number
             return shown
         }
 
