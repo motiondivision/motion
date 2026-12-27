@@ -28,10 +28,16 @@ export function resolveSnap(
     v = clamp(min, max, v)
     if (typeof points === "function") return clamp(min, max, points(v))
     if (typeof points === "number") {
-        let point = Math.round(v / points) * points
-        if (point > max) point = Math.floor(max / points) * points
-        if (point < min) point = Math.ceil(min / points) * points
-        return point > max ? v : point
+        const step = Math.abs(points)
+        /**
+         * Allow for float error, so a step of 0.2 still rests on a max
+         * of 0.6 (3 * 0.2 = 0.6000000000000001).
+         */
+        const error = step * 1e-9
+        let point = Math.round(v / step) * step
+        if (point - max > error) point = Math.floor(max / step) * step
+        if (min - point > error) point = Math.ceil(min / step) * step
+        return point - max > error ? v : clamp(min, max, point)
     }
 
     const inside = points.filter((p) => p >= min && p <= max)

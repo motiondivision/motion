@@ -148,7 +148,7 @@ export function paginate(
 
     const points = snapPoints.get(value)
     const list = Array.isArray(points) && points
-    const step = typeof points === "number" ? points : 1
+    const step = typeof points === "number" ? Math.abs(points) : 1
     const first = value.limits?.min ?? (list ? Math.min(...list) : 0)
     const last =
         value.limits?.max ??
@@ -173,7 +173,9 @@ export function paginate(
      * is sampled finely to find its resting points.
      */
     const stops: number[] = list
-        ? list.filter((p) => p >= first && p <= last).sort((a, b) => a - b)
+        ? [...new Set(list)]
+              .filter((p) => p >= first && p <= last)
+              .sort((a, b) => a - b)
         : []
     if (!list) {
         const increment =
@@ -184,6 +186,10 @@ export function paginate(
         }
     }
 
+    invariant(
+        stops.length > 0,
+        `paginate(): snap() has no resting points from ${first} to ${last}, the limits from constrain().`
+    )
     invariant(
         count === undefined || count === stops.length,
         `paginate(): count ${count} disagrees with the ${stops.length} resting points from ${first} to ${last} that constrain() and snap() give. Give one: the limits, or the count.`
