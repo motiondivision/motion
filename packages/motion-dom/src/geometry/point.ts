@@ -149,11 +149,15 @@ function probesOf(host: Element) {
             let node: Element
             if (svg) {
                 node = document.createElementNS(host.namespaceURI, "rect")
+                /**
+                 * WebKit puts a zero-size shape at the svg's origin, so
+                 * this is a tiny square, read at its centre.
+                 */
                 for (const [k, v] of Object.entries({
-                    x,
-                    y,
-                    width: 0,
-                    height: 0,
+                    x: x - 0.005,
+                    y: y - 0.005,
+                    width: 0.01,
+                    height: 0.01,
                     fill: "none",
                 })) {
                     node.setAttribute(k, String(v))
@@ -192,7 +196,7 @@ function planeOf(host: Element): Homography | undefined {
     if (planes.has(host)) return planes.get(host)
     const quad = probesOf(host).nodes.map((n) => {
         const r = n.getBoundingClientRect()
-        return { x: r.left, y: r.top }
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
     })
     const m = squareTo(quad, S)
     planes.set(host, m)

@@ -373,7 +373,7 @@
                             <svg id="svg" width="400" height="300" viewBox="0 0 200 150" style="transform:rotateY(30deg) rotate(10deg)">
                                 <g transform="translate(20 10) rotate(15)">
                                     <path id="path" d="M 0 0 C 50 100 150 -50 170 80" fill="none" stroke="black"/>
-                                    <circle id="check" r="0"/>
+                                    <circle id="check" r="0.005"/>
                                 </g>
                             </svg>
                         </div>`)
@@ -390,7 +390,10 @@
                     const real = () => {
                         at()
                         const r = $("check").getBoundingClientRect()
-                        return { x: r.left, y: r.top }
+                        return {
+                            x: r.left + r.width / 2,
+                            y: r.top + r.height / 2,
+                        }
                     }
                     const viewport = point(path, progress, {
                         relativeTo: "viewport",
@@ -427,7 +430,7 @@
                     const $ = html(`
                         <svg width="400" height="300" style="position:absolute;left:50px;top:50px">
                             <path id="path" d="M 0 0 L 100 0" stroke="black"/>
-                            <circle id="check" r="0"/>
+                            <circle id="check" r="0.005"/>
                         </svg>`)
                     const path = $("path")
                     const p = point(path, 1, { relativeTo: "viewport" })
