@@ -242,6 +242,11 @@ export function pose(
     let resize: ResizeObserver | undefined
     let stopped = false
     let first = 0
+    /**
+     * The latest arrangement, also once CSS places the items, so pages
+     * keep counting the items while they're in a CSS layout.
+     */
+    let latest: Arrangement | undefined
 
     /**
      * Items that have left and are still shown on their way out.
@@ -421,6 +426,7 @@ export function pose(
             const previous = arrangement
             layout.transition?.stop()
             arrangement = next
+            if (next.value) latest = next
             values = toArray(next.value)
             items.forEach(note)
             measure()
@@ -455,9 +461,10 @@ export function pose(
              * Pages that count the items keep the same item in view, or
              * the one that takes its place.
              */
+            const counting = arrangement?.value ? arrangement : latest
             const pages =
-                arrangement && !Array.isArray(arrangement.value)
-                    ? (arrangement.value as Pages | undefined)
+                counting && !Array.isArray(counting.value)
+                    ? (counting.value as Pages | undefined)
                     : undefined
             const counted =
                 pages?.recount &&

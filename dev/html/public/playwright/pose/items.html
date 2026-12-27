@@ -1,0 +1,103 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            #grid {
+                position: relative;
+                width: 440px;
+                display: grid;
+                grid-template-columns: repeat(4, 100px);
+                gap: 10px;
+            }
+
+            #grid > div,
+            #shelf > div {
+                height: 100px;
+                background: #f05;
+            }
+
+            #shelf {
+                position: relative;
+                width: 600px;
+                height: 200px;
+                margin-top: 40px;
+            }
+
+            #shelf > div {
+                position: absolute;
+                left: 250px;
+                top: 50px;
+                width: 100px;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="grid"></div>
+        <div id="shelf"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { pose, animateLayout } = window.MotionPose
+            const { paginate } = window.MotionPose
+
+            const make = (parent, count) =>
+                Array.from({ length: count }, (_, i) => {
+                    const el = document.createElement("div")
+                    el.id = parent.id + i
+                    parent.appendChild(el)
+                    return el
+                })
+
+            const grid = document.getElementById("grid")
+            const tiles = make(grid, 8)
+            // Placed by CSS grid.
+            const tileLayout = pose(tiles)
+
+            const shelf = document.getElementById("shelf")
+            const cards = make(shelf, 5)
+            const pages = paginate(2, { count: 5 })
+            const cardLayout = pose(cards, {
+                value: pages,
+                at: (i, p) => ({ x: (i - p) * 120 }),
+            })
+
+            const box = (el) => {
+                const r = el.getBoundingClientRect()
+                return { x: r.left, y: r.top, width: r.width, height: r.height }
+            }
+
+            window.example = {
+                tiles,
+                cards,
+                pages,
+                box: (id) => box(document.getElementById(id)),
+                opacity: (id) =>
+                    +getComputedStyle(document.getElementById(id)).opacity,
+                connected: (id) => !!document.getElementById(id),
+                order: (parent) =>
+                    [...document.getElementById(parent).children].map(
+                        (el) => el.id
+                    ),
+                filterTiles: (keep, duration) =>
+                    animateLayout(
+                        () => tileLayout.items(keep.map((i) => tiles[i])),
+                        { duration, ease: "linear" }
+                    ),
+                removeCard: (i, duration) =>
+                    animateLayout(
+                        () =>
+                            cardLayout.items(
+                                cardLayout.elements.filter(
+                                    (c) => c !== cards[i]
+                                )
+                            ),
+                        { duration, ease: "linear" }
+                    ),
+                reorderTiles: (order) =>
+                    tileLayout.items(order.map((i) => tiles[i])),
+            }
+        </script>
+    </body>
+</html>
