@@ -80,7 +80,11 @@ test.describe("pointer() and layout hits", () => {
         await page.evaluate(() => (window as any).example.offset.set(240))
         await frames(page, 3)
         const found = await hits(page)
-        expect(found.map((h) => h.cause)).toEqual(["layout", "layout", "layout"])
+        expect(found.map((h) => h.cause)).toEqual([
+            "layout",
+            "layout",
+            "layout",
+        ])
         // Key 3 is nearest, so it arrives first
         expect(found.map((h) => h.index)).toEqual([3, 2, 1])
         await page.mouse.up()
@@ -112,8 +116,8 @@ test.describe("pointer() and layout hits", () => {
         await page.mouse.move(centre.x, centre.y)
         await page.mouse.down()
         await frames(page, 1)
-        const [x, y] = await page.evaluate(
-            () => (window as any).example.points.at(-1)
+        const [x, y] = await page.evaluate(() =>
+            (window as any).example.points.at(-1)
         )
         expect(x).toBeCloseTo(450, 0)
         expect(y).toBeCloseTo(200, 0)
@@ -136,7 +140,9 @@ test.describe("pointer() and layout hits", () => {
             const { corners, rects } = await page.evaluate(() => {
                 const e = (window as any).example
                 return {
-                    corners: e.rects().map((_: unknown, i: number) => e.corners(i)),
+                    corners: e
+                        .rects()
+                        .map((_: unknown, i: number) => e.corners(i)),
                     rects: e.rects(),
                 }
             })

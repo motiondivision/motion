@@ -285,7 +285,7 @@ describe("pointer()", () => {
 })
 
 describe('layout.on("hit", pointer)', () => {
-    function row(stage: HTMLElement, keys: HTMLElement[]) {
+    function row(keys: HTMLElement[]) {
         const offset = motionValue(0)
         const layout = pose(keys, {
             value: offset,
@@ -297,8 +297,8 @@ describe('layout.on("hit", pointer)', () => {
     }
 
     test("corners() reads the shown pose", () => {
-        const { stage, keys } = keyboard()
-        const { layout } = row(stage, keys)
+        const { keys } = keyboard()
+        const { layout } = row(keys)
         expect(corners(layout, 1)).toEqual([
             { x: 50, y: 0 },
             { x: 90, y: 0 },
@@ -309,7 +309,7 @@ describe('layout.on("hit", pointer)', () => {
 
     test("a fast sweep enters every key it crosses, in order", () => {
         const { stage, keys } = keyboard()
-        const { layout } = row(stage, keys)
+        const { layout } = row(keys)
         const pen = pointer(stage)
         stops.push(pen.stop)
         const found: PoseHit[] = []
@@ -329,7 +329,7 @@ describe('layout.on("hit", pointer)', () => {
 
     test("an out-and-back inside one event enters twice", () => {
         const { stage, keys } = keyboard()
-        const { layout } = row(stage, keys)
+        const { layout } = row(keys)
         const pen = pointer(stage)
         stops.push(pen.stop)
         const found: number[] = []
@@ -348,7 +348,7 @@ describe('layout.on("hit", pointer)', () => {
 
     test("a press on a key is a press", () => {
         const { stage, keys } = keyboard()
-        const { layout } = row(stage, keys)
+        const { layout } = row(keys)
         const pen = pointer(stage)
         stops.push(pen.stop)
         const found: PoseHit[] = []
@@ -359,7 +359,7 @@ describe('layout.on("hit", pointer)', () => {
 
     test("keys moving under a held, still pointer are hits", async () => {
         const { stage, keys } = keyboard()
-        const { layout, offset } = row(stage, keys)
+        const { layout, offset } = row(keys)
         const pen = pointer(stage)
         stops.push(pen.stop)
         const found: PoseHit[] = []
@@ -396,7 +396,7 @@ describe('layout.on("hit", pointer)', () => {
 
     test("unsubscribing and stopping the stream end detection", () => {
         const { stage, keys } = keyboard()
-        const { layout } = row(stage, keys)
+        const { layout } = row(keys)
         const pen = pointer(stage)
         const found: number[] = []
         const off = layout.on("hit", pen, (hit: PoseHit) =>
@@ -410,8 +410,8 @@ describe('layout.on("hit", pointer)', () => {
     })
 
     test("trackHits() answers recorded segments", () => {
-        const { stage, keys } = keyboard()
-        const { layout } = row(stage, keys)
+        const { keys } = keyboard()
+        const { layout } = row(keys)
         const query = trackHits(layout)
         expect(query(segment([-10, 50], [60, 50])).map((h) => h.index)).toEqual(
             [0, 1]

@@ -60,19 +60,6 @@ export interface PointerEvents {
 }
 
 /**
- * A source of events that can be observed against something else, like
- * a pose's items for `"hit"`. The source brings the detector, so a pose
- * that's only dragged carries none of it.
- */
-export interface Observable {
-    observe(
-        name: string,
-        target: any,
-        callback: (...args: any[]) => void
-    ): VoidFunction
-}
-
-/**
  * A stream of samples from the pointer over an element, from `pointer()`.
  *
  * @public
@@ -87,6 +74,15 @@ export interface PointerStream {
     on<K extends keyof PointerEvents>(
         name: K,
         callback: PointerEvents[K]
+    ): VoidFunction
+    /**
+     * Used by `layout.on("hit", stream, callback)`. The stream brings
+     * the detector, so a pose that's only dragged carries none of it.
+     */
+    observe(
+        name: string,
+        target: any,
+        callback: (...args: any[]) => void
     ): VoidFunction
     stop(): void
 }
@@ -248,7 +244,7 @@ export function pointer(elementOrSelector: ElementOrSelector): PointerStream {
     listen("pointercancel", finish)
     listen("lostpointercapture", finish)
 
-    const stream: PointerStream & Observable = {
+    const stream: PointerStream = {
         element,
         get pressed() {
             return id !== undefined ? previous : undefined
