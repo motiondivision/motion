@@ -442,6 +442,22 @@
                 },
 
                 /**
+                 * A path with no d yet has no point, until it's drawn.
+                 */
+                async emptyPath() {
+                    const $ = html(`
+                        <svg width="400" height="300" style="position:absolute;left:50px;top:50px">
+                            <path id="path" stroke="black"/>
+                        </svg>`)
+                    const path = $("path")
+                    const p = point(path, 0.5, { relativeTo: "viewport" })
+                    const before = p.get()
+                    path.setAttribute("d", "M 0 0 L 200 0")
+                    await frames()
+                    return { before, after: p.get() }
+                },
+
+                /**
                  * animateLayout() of an ordinary element: the point
                  * follows the visible box, not the new layout.
                  */

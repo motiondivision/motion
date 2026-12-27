@@ -329,11 +329,18 @@ function anchorPoint(el: Element, anchor: PointAnchor): Point2 | null {
     const a = isMotionValue(anchor) ? anchor.get() : anchor
     if (typeof a === "number") {
         const shape = el as SVGGeometryElement
-        if (!shape.getPointAtLength) return null
-        const p = shape.getPointAtLength(
-            Math.min(1, Math.max(0, a)) * shape.getTotalLength()
-        )
-        return { x: p.x, y: p.y }
+        /**
+         * An empty shape (a path whose `d` an effect hasn't written yet)
+         * throws: no point until it has one.
+         */
+        try {
+            const p = shape.getPointAtLength(
+                Math.min(1, Math.max(0, a)) * shape.getTotalLength()
+            )
+            return { x: p.x, y: p.y }
+        } catch {
+            return null
+        }
     }
     const [u, v] = a
     if (isSVG(el)) {

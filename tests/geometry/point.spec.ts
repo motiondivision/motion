@@ -76,6 +76,13 @@ test("follows a morphing path", async ({ page }) => {
     within(await run(page, "morph"), 0.5)
 })
 
+test("a path without d has no point until it's drawn", async ({ page }) => {
+    const { before, after } = await run(page, "emptyPath")
+    expect(before).toBeNull()
+    expect(after.x).toBeCloseTo(150, 1)
+    expect(after.y).toBeCloseTo(50, 1)
+})
+
 test("follows animateLayout() every frame", async ({ page }) => {
     within(await run(page, "layoutAnimation"), 0.5)
 })
