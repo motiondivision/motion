@@ -215,11 +215,28 @@ const toArray = (value?: MotionValue<number> | MotionValue<number>[]) =>
  *
  * @public
  */
+export function pose(initial?: Arrangement): PoseLayout
 export function pose(
     elements: ElementOrSelector,
     initial?: Arrangement
+): PoseLayout
+export function pose(
+    elements?: ElementOrSelector | Arrangement,
+    initial?: Arrangement
 ): PoseLayout {
-    const items = resolveElements(elements) as HTMLElement[]
+    /**
+     * `pose()` or `pose(arrangement)`: no items yet, `items()` adds them.
+     */
+    if (
+        typeof elements === "object" &&
+        elements &&
+        typeof (elements as Arrangement).at === "function" &&
+        !("length" in (elements as object))
+    ) {
+        initial = elements as Arrangement
+        elements = undefined
+    }
+    const items = resolveElements(elements as ElementOrSelector) as HTMLElement[]
     /**
      * An empty layout takes the parent of the items `items()` first adds.
      */
