@@ -1,6 +1,8 @@
 import { frame, supportsFlags } from "motion-dom"
 import { useRef } from "react"
 import { render } from "../../jest.setup"
+import { animate } from "../../animation/animate"
+import { drive } from "../../animation/drive"
 import { useScroll } from "../use-scroll"
 import { useTransform } from "../use-transform"
 
@@ -8,6 +10,33 @@ describe("useScroll accelerate", () => {
     afterEach(() => {
         supportsFlags.scrollTimeline = undefined
         supportsFlags.viewTimeline = undefined
+    })
+
+    test("drive() keeps a useTransform mapping of scroll progress", async () => {
+        supportsFlags.scrollTimeline = true
+
+        let reversed: any
+        const Component = () => {
+            const { scrollYProgress } = useScroll()
+            reversed = useTransform(scrollYProgress, [0, 1], [1, 0])
+            return null
+        }
+        render(<Component />)
+
+        const element = document.createElement("div")
+        drive(
+            animate(
+                element,
+                { opacity: [0, 1] },
+                { duration: 1, ease: "linear" }
+            ),
+            reversed
+        )
+
+        await new Promise<void>((resolve) => frame.postRender(() => resolve()))
+        await new Promise<void>((resolve) => frame.postRender(() => resolve()))
+        expect(reversed.get()).toBe(1)
+        expect(parseFloat(element.style.opacity)).toBeCloseTo(1)
     })
 
     test("sets accelerate on progress values when ScrollTimeline is supported and no target", () => {

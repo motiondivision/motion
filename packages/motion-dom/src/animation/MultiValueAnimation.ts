@@ -468,6 +468,14 @@ export class MultiValueAnimation
     unfollow?: VoidFunction
 
     /**
+     * The time in ms a timeline it's attached to spans: the whole
+     * animation, delays and repeats included.
+     *
+     * @internal
+     */
+    scrollSpan?: number
+
+    /**
      * This method is bound to the instance to fix a pattern where
      * animation.stop is returned as a reference from a useEffect.
      */

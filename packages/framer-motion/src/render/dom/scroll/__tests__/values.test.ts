@@ -154,36 +154,6 @@ describe("drive", () => {
         expect(parseFloat(element.style.opacity)).toBeCloseTo(0.5)
     })
 
-    test("A transformed progress isn't linked to the raw timeline", async () => {
-        const element = document.createElement("div")
-        const factory = jest.fn(() => () => {})
-
-        /**
-         * As useTransform(scrollYProgress, [0, 1], [1, 0]) makes it.
-         */
-        const reversed = motionValue(0.75)
-        reversed.accelerate = {
-            factory,
-            times: [0, 0, 1, 1],
-            keyframes: [1, 1, 0, 0],
-            duration: 1,
-            isTransformed: true,
-        } as any
-
-        drive(
-            animate(
-                element,
-                { opacity: [0, 1] },
-                { duration: 1, ease: "linear" }
-            ),
-            reversed
-        )
-
-        await nextFrame()
-        expect(factory).not.toHaveBeenCalled()
-        expect(parseFloat(element.style.opacity)).toBeCloseTo(0.75)
-    })
-
     test("Stops driving when the returned function is called", async () => {
         const element = document.createElement("div")
         const progress = motionValue(0)

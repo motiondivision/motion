@@ -82,6 +82,7 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     },
 
     get iterationDuration() {
+        if (this.scrollSpan) return millisecondsToSeconds(this.scrollSpan)
         this.numPending && flushKeyframeResolvers()
         let max = 0
         for (const { calculatedDuration, options } of this.tracks) {

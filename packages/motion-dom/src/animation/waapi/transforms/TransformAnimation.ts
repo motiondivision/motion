@@ -334,13 +334,10 @@ function canAccelerateTransform(options: ValueAnimationOptions<any>) {
 
 /**
  * The time in ms a scroll timeline spans: the whole animation the track
- * belongs to, delays included, so a stagger keeps its timing.
+ * belongs to, delays and repeats included, so a stagger keeps its timing.
  */
 const scrollSpan = (track: TransformMember) =>
-    Math.max(
-        track.parent.iterationDuration * 1000,
-        (track.options.delay || 0) + track.totalDuration
-    )
+    track.parent.scrollSpan || (track.options.delay || 0) + track.totalDuration
 
 /**
  * This animation as WAAPI keyframes, if WAAPI can run it: keyframes
@@ -891,7 +888,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 if (
                     ((kfOffsets[index] !== offsets[i] ||
                         kfOffsets[index + 1] !== end) &&
-                        (isScroll || own !== "linear")) ||
+                        own !== "linear") ||
                     (found && found !== own)
                 ) {
                     isExact = false
@@ -942,7 +939,14 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         (isSample || kfOffsets[index] !== offset)
                     ) {
                         const own = value
-                        value = byKey[key].sampleAt(timeAt(offset))
+                        const track = byKey[key]
+                        /**
+                         * Over a scroll timeline, an offset is a share of
+                         * the time the timeline spans.
+                         */
+                        value = isScroll
+                            ? track.sampleTime(offset * scrollSpan(track), true)
+                            : track.sampleAt(timeAt(offset))
                         if (typeof value !== typeof own) return true
                     }
                 }

@@ -4,6 +4,17 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## Unreleased
+
+### Added
+
+-   `drive`: Drive an animation with a progress value. Scroll progress runs on a native scroll timeline where supported.
+-   `scroll`: Called with options, returns `scrollX`, `scrollY`, `scrollXProgress` and `scrollYProgress` motion values.
+
+### Changed
+
+-   `scroll`: Staggered animations, and values with different durations, keep their timing over the scroll instead of each spanning all of it.
+
 ## [15.0.3] 2026-12-11
 
 ### Changed
