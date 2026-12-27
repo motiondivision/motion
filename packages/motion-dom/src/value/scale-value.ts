@@ -23,7 +23,14 @@ export function scaleValue(
     let d = measure()
 
     const view = motionValue(0)
-    const write = (v: number) => value.updateAndNotify(v / d)
+    /**
+     * A distance of zero (nothing moves on screen) can't map pixels back
+     * to the value, so those writes are dropped.
+     */
+    const write = (v: number) => {
+        const next = v / d
+        Number.isFinite(next) && value.updateAndNotify(next)
+    }
 
     view.get = () => value.get() * d
     view.getVelocity = () => value.getVelocity() * d

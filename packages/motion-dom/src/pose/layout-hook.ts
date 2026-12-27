@@ -47,7 +47,9 @@ export function poseLayoutHook<B extends LayoutOwner>(builders: B[]) {
          */
         update() {
             for (const [space, owner] of spaces) {
-                const started = space.start(options(owner) as any)
+                const started = space.start(
+                    (el) => (owner.transitionFor(el) || {}) as any
+                )
                 space.skip.forEach((el) => posed.add(el))
                 started.animations.forEach((a) => add(owner, a))
                 started.returning.forEach((v, k) => returning.set(k, v))
@@ -58,14 +60,13 @@ export function poseLayoutHook<B extends LayoutOwner>(builders: B[]) {
          */
         start() {
             for (const [start, layout, owner] of poses) {
-                add(
-                    owner,
-                    start(
-                        layout.arrangement || null,
-                        options(owner) as any,
-                        returning.get(layout)
-                    )
+                const animation = start(
+                    layout.arrangement || null,
+                    options(owner) as any,
+                    returning.get(layout),
+                    true
                 )
+                animation && add(owner, animation)
             }
             return animations
         },

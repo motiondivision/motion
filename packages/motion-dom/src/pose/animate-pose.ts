@@ -1,9 +1,13 @@
 import { animateSingleValue } from "../animation/animate/single-value"
-import type { ValueAnimationTransition } from "../animation/types"
+import type {
+    AnimationPlaybackControlsWithThen,
+    ValueAnimationTransition,
+} from "../animation/types"
+import { GroupAnimationWithThen } from "../animation/GroupAnimationWithThen"
 import { motionValue } from "../value"
 import { facePoint } from "./surface"
 import type { Pose } from "./math"
-import type { Arrangement, PoseLayout } from "./pose"
+import type { Arrangement, PoseLayout, Slot } from "./pose"
 import { prefersReducedMotion } from "./release"
 
 export interface PoseAnimationOptions extends ValueAnimationTransition {
@@ -64,6 +68,12 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
  *
  * @public
  */
+/**
+ * Controls for an animation that has already finished.
+ */
+const done = (): AnimationPlaybackControlsWithThen =>
+    new GroupAnimationWithThen([])
+
 export function animatePose(
     layout: PoseLayout,
     arrangement: Arrangement | null | (() => Arrangement | null),
@@ -80,7 +90,7 @@ export function animatePose(
     return start(
         isUpdate ? (arrangement as () => Arrangement | null)() : arrangement,
         transition
-    )
+    )!
 }
 
 /**
@@ -101,7 +111,8 @@ export function capturePose(
      * item is shown at its slot.
      */
     const slots = elements.map((_, i) => layout.slot(i))
-    const fromCSS = !layout.arrangement
+    const arrangementBefore = layout.arrangement
+    const fromCSS = !arrangementBefore
     const from = elements.map((_, i) =>
         fromCSS ? ({} as Pose) : layout.shown(i, before)
     )
@@ -113,8 +124,28 @@ export function capturePose(
     return (
         arrangement: Arrangement | null | undefined,
         transition: ValueAnimationTransition = {},
-        returning?: Map<number, Pose>
+        returning?: Map<number, Pose>,
+        onlyIfChanged = false
     ) => {
+        /**
+         * Asked by a layout update: a layout whose arrangement, slots and
+         * shared items didn't change keeps its own animation, if any.
+         */
+        if (
+            onlyIfChanged &&
+            arrangement === arrangementBefore &&
+            !returning?.size
+        ) {
+            ;(layout as any).measure()
+            const same = (a: Slot, b: Slot) =>
+                a.x === b.x &&
+                a.y === b.y &&
+                a.width === b.width &&
+                a.height === b.height
+            if (elements.every((_, i) => same(slots[i], layout.slot(i)))) {
+                return
+            }
+        }
         /**
          * Items coming back from a shared element start where it was.
          */
@@ -122,6 +153,10 @@ export function capturePose(
             from[i] = pose
             if (seenBefore) seenBefore[i] = true
         })
+        /**
+         * Their starting pose is already relative to the new slot.
+         */
+        const inNewSlot = (i: number) => !!returning?.has(i)
         /**
          * To CSS: hold each item where it was while it travels to its slot,
          * with an arrangement that places nothing, then hand back to CSS.
@@ -132,7 +167,7 @@ export function capturePose(
         const progress = motionValue(0)
         if (prefersReducedMotion()) {
             toCSS && layout.remove()
-            return animateSingleValue(progress, 1, { duration: 0 })
+            return done()
         }
 
         const after = layout.read()
@@ -146,12 +181,13 @@ export function capturePose(
          */
         const offsets = from.map((a, i) =>
             channels.map((key) => {
-                let d = read(a, key) - read(to[i], key)
+                let d = read(a, key) - read(to[i] || {}, key)
                 /**
                  * A slot that moved (CSS changed with the arrangement) moves
                  * the item by as much the other way.
                  */
                 const slot = layout.slot(i)
+                if (inNewSlot(i)) return key.startsWith("rotate") ? turn(d) : d
                 if (key === "x" || key === "y") d += slots[i][key] - slot[key]
                 /**
                  * A slot that changed size starts at its old width.
@@ -181,7 +217,11 @@ export function capturePose(
                 (seenBefore[index] ? 1 - t * t : clamp01(t / 0.7))
 
             if (!p && !a) return p
-            const base = p || to[index] || a!
+            /**
+             * Offsets are from the new pose, or from no pose (its slot)
+             * when there's none: start from the same baseline.
+             */
+            const base = p || to[index] || {}
             const k = 1 - t
             const shown: Pose = {}
             channels.forEach((key, j) => {
@@ -193,13 +233,17 @@ export function capturePose(
             return shown
         }
 
+        let controls: AnimationPlaybackControlsWithThen | undefined
         const transitionState = {
             mix,
             owned: [progress],
-            stop: () => controls.stop(),
+            stop: () => controls?.stop(),
         }
 
+        let ended = false
         const finish = (complete: boolean) => {
+            if (ended) return
+            ended = true
             if (layout.transition === transitionState) {
                 layout.transition = undefined
                 complete && toCSS ? layout.remove() : (layout as any).render()
@@ -207,7 +251,7 @@ export function capturePose(
         }
 
         layout.transition = transitionState
-        const controls = animateSingleValue(progress, 1, {
+        controls = animateSingleValue(progress, 1, {
             duration: 0.6,
             ease: [0.25, 0.1, 0.25, 1],
             ...transition,
@@ -219,7 +263,25 @@ export function capturePose(
                 finish(false)
                 transition.onStop?.()
             },
+            onCancel: () => {
+                finish(false)
+                transition.onCancel?.()
+            },
         } as ValueAnimationTransition)
+        /**
+         * Finished at once (no duration): there's nothing to control.
+         */
+        if (!controls) return done()
+        /**
+         * However it ends, a cancelled or stopped transition lets go.
+         */
+        for (const key of ["stop", "cancel"] as const) {
+            const original = controls[key].bind(controls)
+            controls[key] = () => {
+                finish(false)
+                original()
+            }
+        }
         ;(layout as any).render()
 
         return controls

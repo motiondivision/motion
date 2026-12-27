@@ -89,5 +89,9 @@ export function releaseValue(
         }
     }
     value.animation = animation
+    /**
+     * It starts where the gesture stretched the value: don't stretch again.
+     */
+    if (value.limits) value.limits.free = animation
     frame.update(tick, true)
 }

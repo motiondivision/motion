@@ -164,9 +164,12 @@ test("stopping a pose releases drag styles when wheel was registered first", asy
         wheel(l)
         drag(l)
         l.stop()
-        return [padElement.style.touchAction, padElement.style.userSelect]
+        const { style } = padElement
+        return ["touch-action", "user-select", "-webkit-user-select"].map(
+            (key) => style.getPropertyValue(key)
+        )
     })
-    expect(styles).toEqual(["", ""])
+    expect(styles).toEqual(["", "", ""])
 })
 
 test("the card directly opposite the front can turn to face us", async ({

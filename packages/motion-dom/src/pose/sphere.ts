@@ -48,6 +48,14 @@ const axisAngle = ([x, y, z]: number[], angle: number): Quaternion => {
  */
 function between(a: Vec3, b: Vec3): Quaternion {
     const w = 1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    /**
+     * Opposite vectors: any axis at right angles turns one onto the other.
+     */
+    if (w < 1e-6) {
+        const axis: Vec3 =
+            Math.abs(a[0]) < 0.9 ? [0, a[2], -a[1]] : [-a[2], 0, a[0]]
+        return normalise([0, ...axis]) as Quaternion
+    }
     return normalise([
         w,
         a[1] * b[2] - a[2] * b[1],

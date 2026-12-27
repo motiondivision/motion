@@ -13,6 +13,7 @@ export interface LayoutOwner {
     readonly scope: Element | Document
     readonly defaultOptions?: unknown
     contains(element: Element): boolean
+    transitionFor(element: HTMLElement): unknown
 }
 
 /**

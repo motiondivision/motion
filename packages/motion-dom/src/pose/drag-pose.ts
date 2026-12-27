@@ -101,11 +101,14 @@ export function dragPose(
           }
         | undefined
 
+    /**
+     * Touch drags instead of panning, and presses don't select text
+     * (WebKit needs the prefixed property).
+     */
     const { style } = listener
-    const touchAction = style.touchAction
-    const userSelect = style.userSelect
-    style.touchAction = "none"
-    style.userSelect = "none"
+    const styles = ["touch-action", "user-select", "-webkit-user-select"]
+    const previous = styles.map((key) => style.getPropertyValue(key))
+    styles.forEach((key) => style.setProperty(key, "none"))
 
     const holds = () => session!.values.every((v) => v.holder === owner)
 
@@ -126,19 +129,31 @@ export function dragPose(
         if (!session) return
         if (!holds()) return end(false)
         if (point) session.point = point
-        const next = session.grip.move(session.point)
+        const current = session
+        const next = current.grip.move(current.point)
         if (!next) return
-        session.values.forEach((value, i) => {
+        /**
+         * A change handler can end the session (stop the layout) mid-way.
+         */
+        for (let i = 0; i < current.values.length; i++) {
+            if (session !== current) return
+            const value = current.values[i]
             if (next[i] !== undefined && next[i] !== value.get()) {
                 value.set(next[i])
             }
-        })
-        velocity.add(session.values.map((v) => v.get()))
+        }
+        session === current && velocity.add(current.values.map((v) => v.get()))
     }
 
-    function let_go(values: MotionValue<number>[], v: number[]) {
-        const surface = session?.arrangement.surface
-        if (surface?.release?.(layout, v)) return
+    function let_go(
+        values: MotionValue<number>[],
+        v: number[],
+        surface = session?.arrangement.surface
+    ) {
+        if (surface?.release?.(layout, v)) {
+            values.forEach((value) => holdValue(value, owner, false))
+            return
+        }
         values.forEach((value, i) => {
             holdValue(value, owner, false)
             releaseValue(value, v[i] || 0, options)
@@ -164,8 +179,24 @@ export function dragPose(
     const pointOf = (event: PointerEvent) =>
         session!.local({ x: event.clientX, y: event.clientY })
 
+    /**
+     * The pointer is captured only once it moves, so a press without
+     * movement still clicks what it was on (a button in a card).
+     */
+    let pressedAt: { x: number; y: number } | undefined
     const onMove = (event: PointerEvent) => {
-        if (session && event.pointerId === session.id) move(pointOf(event))
+        if (!session || event.pointerId !== session.id) return
+        if (
+            pressedAt &&
+            Math.hypot(
+                event.clientX - pressedAt.x,
+                event.clientY - pressedAt.y
+            ) > 3
+        ) {
+            pressedAt = undefined
+            listener.setPointerCapture?.(event.pointerId)
+        }
+        move(pointOf(event))
     }
     const onUp = (event: PointerEvent) => {
         if (session && event.pointerId === session.id) end()
@@ -245,7 +276,7 @@ export function dragPose(
         velocity.reset()
         velocity.add(layout.read())
 
-        listener.setPointerCapture?.(event.pointerId)
+        pressedAt = { x: event.clientX, y: event.clientY }
         window.addEventListener("pointermove", onMove)
         window.addEventListener("pointerup", onUp)
         window.addEventListener("pointercancel", onUp)
@@ -266,7 +297,10 @@ export function dragPose(
 
         const values = layout.values
         const dropped = session.values.filter((v) => !values.includes(v))
-        let_go(dropped, [])
+        /**
+         * The old surface releases the layout's current values, not these.
+         */
+        let_go(dropped, [], items)
         values.forEach((v) => {
             v.stop()
             holdValue(v, owner, true)
@@ -294,8 +328,7 @@ export function dragPose(
         listener.removeEventListener("pointerdown", onDown)
         offSet()
         offGeometry()
-        style.touchAction = touchAction
-        style.userSelect = userSelect
+        styles.forEach((key, i) => style.setProperty(key, previous[i]))
     }
 
     return addToScope(cleanup)

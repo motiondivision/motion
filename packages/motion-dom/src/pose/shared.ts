@@ -67,7 +67,11 @@ export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
      * start the moves. Returns their animations, and where posed items
      * coming back from a shared element start.
      */
-    function start(transition: ValueAnimationTransition = {}) {
+    function start(
+        transitionFor: (
+            el: HTMLElement
+        ) => ValueAnimationTransition = () => ({})
+    ) {
         const animations: any[] = []
         const returning = new Map<PoseLayout, Map<number, Pose>>()
         const add = (a: unknown) => a && animations.push(a)
@@ -76,7 +80,7 @@ export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
             if (el.getAttribute("data-layout-id") || posed.has(el)) return
             if (!visible(el) || !inSpace(el)) return
             const now = snapshot(el)
-            if (!same(snap, now)) add(moveInSpace(el, snap, transition))
+            if (!same(snap, now)) add(moveInSpace(el, snap, transitionFor(el)))
         })
 
         /**
@@ -115,7 +119,7 @@ export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
                  */
                 const snap = before.get(lead)
                 if (snap && !posed.has(lead) && !same(snap, snapshot(lead))) {
-                    add(moveInSpace(lead, snap, transition))
+                    add(moveInSpace(lead, snap, transitionFor(lead)))
                 }
                 return
             }
@@ -132,7 +136,7 @@ export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
                  * way back, and fades out as it lands.
                  */
                 if (visible(source) && !posed.has(source)) {
-                    add(followInSpace(source, lead, transition))
+                    add(followInSpace(source, lead, transitionFor(lead)))
                 }
                 return
             }
@@ -143,7 +147,7 @@ export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
                 moveInSpace(
                     lead,
                     from,
-                    transition,
+                    transitionFor(lead),
                     followers,
                     !!followers.length
                 )

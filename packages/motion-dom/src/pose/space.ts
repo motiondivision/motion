@@ -1,3 +1,4 @@
+import { GroupAnimationWithThen } from "../animation/GroupAnimationWithThen"
 import { animateSingleValue } from "../animation/animate/single-value"
 import type { ValueAnimationTransition } from "../animation/types"
 import { cancelFrame, frame } from "../frameloop"
@@ -5,6 +6,7 @@ import { buildTransform } from "../render/html/utils/build-transform"
 import { visualElementStore } from "../render/store"
 import { motionValue } from "../value"
 import { liveLayouts } from "./live"
+import { prefersReducedMotion } from "./release"
 import type { Pose } from "./math"
 
 /**
@@ -501,19 +503,166 @@ export interface Snapshot {
     radius: string
 }
 
+/**
+ * The one animation writing each element's transform, so a newer one can
+ * take over from where it's drawn, and only the last restores styles.
+ */
+interface Writer {
+    base: Mat
+    local: Mat
+    styles: string[]
+    stop(): void
+}
+const writers = new WeakMap<HTMLElement, Writer>()
+const styleKeys = [
+    "transform",
+    "transformOrigin",
+    "borderRadius",
+    "opacity",
+] as const
+
+/**
+ * Where an element is drawn now: its layout's frame, or the frame
+ * an animation still writing it shows.
+ */
 export function snapshot(el: HTMLElement): Snapshot {
+    const writer = writers.get(el)
     return {
-        frame: frameOf(el),
+        frame: writer
+            ? { pre: identity(), post: mul(writer.base, writer.local) }
+            : frameOf(el),
         width: el.offsetWidth,
         height: el.offsetHeight,
         radius: getComputedStyle(el).borderTopLeftRadius,
     }
 }
 
+/**
+ * Take over writing `el`: stop the animation writing it now, and keep
+ * the styles from before any animation wrote it.
+ */
+function claim(el: HTMLElement, base: Mat, stop: () => void): Writer {
+    const previous = writers.get(el)
+    const writer: Writer = {
+        base,
+        local: identity(),
+        styles: previous
+            ? previous.styles
+            : styleKeys.map((key) => el.style[key]),
+        stop,
+    }
+    writers.set(el, writer)
+    previous?.stop()
+    return writer
+}
+
+/**
+ * Let go of `el`, restoring its styles, unless a newer animation owns it.
+ */
+function release(el: HTMLElement, writer: Writer) {
+    if (writers.get(el) !== writer) return
+    writers.delete(el)
+    styleKeys.forEach((key, i) => (el.style[key] = writer.styles[i]))
+    /**
+     * Hand the element's own transform values back to Motion.
+     */
+    ;(visualElementStore.get(el) as any)?.scheduleRender?.()
+}
+
+/**
+ * Run `render` after each frame Motion renders (so the element's own
+ * transform values have their say first) while `progress` animates to 1.
+ * However the animation ends (completes, stops or is cancelled), `end`
+ * runs once.
+ */
+function drive(
+    render: (t: number) => void,
+    transition: ValueAnimationTransition,
+    end: () => void,
+    now = true
+) {
+    const progress = motionValue(0)
+    const loop = () => render(progress.get())
+    let ended = false
+    const finish = () => {
+        if (ended) return
+        ended = true
+        cancelFrame(loop)
+        end()
+    }
+    const instant = prefersReducedMotion()
+    const controls = animateSingleValue(progress, 1, {
+        duration: 0.6,
+        ease: [0.25, 0.1, 0.25, 1],
+        ...transition,
+        ...(instant ? { duration: 0, delay: 0 } : {}),
+        onComplete: () => {
+            finish()
+            transition.onComplete?.()
+        },
+        onStop: finish,
+        onCancel: finish,
+    } as ValueAnimationTransition)
+    if (!ended) {
+        frame.postRender(loop, true)
+        now && loop()
+    }
+    /**
+     * Finished at once (reduced motion, no duration): nothing to control.
+     */
+    if (!controls) return new GroupAnimationWithThen([])
+    for (const key of ["stop", "cancel"] as const) {
+        const original = controls[key].bind(controls)
+        controls[key] = () => {
+            finish()
+            original()
+        }
+    }
+    return controls
+}
+
 const resized = (f: Frame, sx: number, sy: number): Frame => ({
     ...f,
     post: mul(f.post, scale(sx, sy)),
 })
+
+const ownTransform = (e: HTMLElement) => {
+    const ve = visualElementStore.get(e) as any
+    const t = ve ? buildTransform(ve.latestValues, {}) : "none"
+    return t === "none" ? "" : t
+}
+
+/**
+ * Write a local matrix (with `origin 0 0`) to an element, its own
+ * transform values on top, and border radius kept round under scale.
+ */
+function place(e: HTMLElement, local: Mat, radius?: number) {
+    const width = e.offsetWidth || 1
+    const height = e.offsetHeight || 1
+    const extra = ownTransform(e)
+    e.style.transformOrigin = "0 0"
+    e.style.transform =
+        css(local) +
+        (extra
+            ? ` translate(${width / 2}px, ${height / 2}px) ${extra} translate(${
+                  -width / 2
+              }px, ${-height / 2}px)`
+            : "")
+    if (radius !== undefined) {
+        const fx = Math.hypot(local[0], local[4], local[8]) || 1
+        const fy = Math.hypot(local[1], local[5], local[9]) || 1
+        e.style.borderRadius = `${radius / fx}px / ${radius / fy}px`
+    }
+}
+
+/**
+ * Frames of elements outside posed space don't move: measure them once,
+ * before anything writes to them.
+ */
+const frameNow = (e: HTMLElement, own?: boolean) => {
+    const f = frameMatrix(frameOf(e, own))
+    return inSpace(e) ? () => frameMatrix(frameOf(e, own)) : () => f
+}
 
 /**
  * Move an element from what `from` showed to its own place, in the 3D
@@ -540,118 +689,49 @@ export function moveInSpace(
      * parent can move at the same time.
      */
     const mix = mixFrames(start, target, w / 2, h / 2)
-    /**
-     * Frames of elements outside posed space don't move: measure them
-     * once, before this writes to them.
-     */
-    const frameNow = (e: HTMLElement, own?: boolean) => {
-        const f = frameMatrix(frameOf(e, own))
-        return inSpace(e) ? () => frameMatrix(frameOf(e, own)) : () => f
-    }
     const elFrame = frameNow(el)
     const followerFrames = followers.map((f) => frameNow(f, false))
-    const at = (t: number) => within(elFrame(), mix(t)) || identity()
+    const r0 = parseFloat(from.radius) || 0
+    const r1 = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0
+    const rounded = r0 || r1
 
-    const radiusTo = getComputedStyle(el).borderTopLeftRadius
-    const states = [el, ...followers].map((e) => ({
-        e,
-        transform: e.style.transform,
-        origin: e.style.transformOrigin,
-        radius: e.style.borderRadius,
-        opacity: e.style.opacity,
-    }))
+    let controls: ReturnType<typeof drive> | undefined
+    const stop = () => controls?.stop()
+    const owned = [el, ...followers].map((e, i) =>
+        claim(e, i ? followerFrames[i - 1]() : elFrame(), stop)
+    )
 
-    const progress = motionValue(0)
-    const own = (e: HTMLElement) => {
-        const ve = visualElementStore.get(e) as any
-        const t = ve ? buildTransform(ve.latestValues, {}) : "none"
-        return t === "none" ? "" : t
-    }
-
-    const render = () => {
-        const t = progress.get()
-        const m = at(t)
-        const r0 = parseFloat(from.radius) || 0
-        const r1 = parseFloat(radiusTo) || 0
-        const r = lerp(r0, r1, t)
-        const place = (
-            e: HTMLElement,
-            local: Mat,
-            width: number,
-            height: number
-        ) => {
-            const extra = own(e)
-            e.style.transformOrigin = "0 0"
-            e.style.transform =
-                css(local) +
-                (extra
-                    ? ` translate(${width / 2}px, ${
-                          height / 2
-                      }px) ${extra} translate(${-width / 2}px, ${
-                          -height / 2
-                      }px)`
-                    : "")
-            /**
-             * Keep the corners round under the scale: CSS radii scale
-             * with the element.
-             */
-            if (r0 || r1) {
-                const fx = Math.hypot(local[0], local[4], local[8]) || 1
-                const fy = Math.hypot(local[1], local[5], local[9]) || 1
-                e.style.borderRadius = `${r / fx}px / ${r / fy}px`
-            }
-        }
-        place(el, m, w, h)
-        if (fade) el.style.opacity = String(t)
-        if (!followers.length) return
-        const world = mix(t)
-        for (const [i, f] of followers.entries()) {
-            const fw = f.offsetWidth || 1
-            const fh = f.offsetHeight || 1
-            const local = within(
-                followerFrames[i](),
-                mul(world, scale(w / fw, h / fh))
-            )
-            if (local) place(f, local, fw, fh)
-            f.style.opacity = String(1 - t)
-        }
-    }
-
-    /**
-     * Write after Motion renders each frame, so the element's own
-     * transform values have their say first.
-     */
-    const loop = () => render()
-    frame.postRender(loop, true)
-    render()
-
-    const finish = () => {
-        cancelFrame(loop)
-        for (const s of states) {
-            s.e.style.transform = s.transform
-            s.e.style.transformOrigin = s.origin
-            s.e.style.borderRadius = s.radius
-            s.e.style.opacity = s.opacity
-        }
-        /**
-         * Hand the element's own transform values back to Motion.
-         */
-        for (const s of states) {
-            const ve = visualElementStore.get(s.e) as any
-            ve?.scheduleRender?.()
-        }
-    }
-
-    return animateSingleValue(progress, 1, {
-        duration: 0.6,
-        ease: [0.25, 0.1, 0.25, 1],
-        ...transition,
-        onComplete: () => {
-            finish()
-            transition.onComplete?.()
+    controls = drive(
+        (t) => {
+            const r = rounded ? lerp(r0, r1, t) : undefined
+            const m = within(elFrame(), mix(t)) || identity()
+            owned[0].local = m
+            place(el, m, r)
+            if (fade) el.style.opacity = String(t)
+            if (!followers.length) return
+            const world = mix(t)
+            followers.forEach((f, i) => {
+                const local = within(
+                    followerFrames[i](),
+                    mul(
+                        world,
+                        scale(
+                            w / (f.offsetWidth || 1),
+                            h / (f.offsetHeight || 1)
+                        )
+                    )
+                )
+                if (local) {
+                    owned[i + 1].local = local
+                    place(f, local, r)
+                }
+                f.style.opacity = String(1 - t)
+            })
         },
-        onStop: finish,
-    } as ValueAnimationTransition)
+        transition,
+        () => [el, ...followers].forEach((e, i) => release(e, owned[i]))
+    )
+    return controls
 }
 
 /**
@@ -668,33 +748,23 @@ export function followInSpace(
     const fw = follower.offsetWidth || 1
     const fh = follower.offsetHeight || 1
     const base = frameMatrix(frameOf(follower, false))
-    const { transform, transformOrigin, opacity } = follower.style
-    const progress = motionValue(0)
-    const render = () => {
-        const t = progress.get()
-        const world = mul(
-            frameMatrix(frameOf(lead)),
-            scale(lead.offsetWidth / fw, lead.offsetHeight / fh)
-        )
-        const local = within(base, world)
-        if (!local) return
-        follower.style.transformOrigin = "0 0"
-        follower.style.transform = css(local)
-        follower.style.opacity = String(1 - Math.max(0, (t - 0.75) / 0.25))
-    }
-    frame.postRender(render, true)
-    const finish = () => {
-        cancelFrame(render)
-        Object.assign(follower.style, { transform, transformOrigin, opacity })
-    }
-    return animateSingleValue(progress, 1, {
-        duration: 0.6,
-        ease: [0.25, 0.1, 0.25, 1],
-        ...transition,
-        onComplete: () => {
-            finish()
-            transition.onComplete?.()
+    let controls: ReturnType<typeof drive> | undefined
+    const owned = claim(follower, base, () => controls?.stop())
+    controls = drive(
+        (t) => {
+            const world = mul(
+                frameMatrix(frameOf(lead)),
+                scale(lead.offsetWidth / fw, lead.offsetHeight / fh)
+            )
+            const local = within(base, world)
+            if (!local) return
+            owned.local = local
+            place(follower, local)
+            follower.style.opacity = String(1 - Math.max(0, (t - 0.75) / 0.25))
         },
-        onStop: finish,
-    } as ValueAnimationTransition)
+        transition,
+        () => release(follower, owned),
+        false
+    )
+    return controls
 }

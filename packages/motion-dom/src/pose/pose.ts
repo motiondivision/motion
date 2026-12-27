@@ -173,10 +173,23 @@ export function pose(
 ): PoseLayout {
     const items = resolveElements(elements) as HTMLElement[]
     const parent = items[0]?.parentElement as HTMLElement
-    const set = new SubscriptionManager<PoseEvents["set"]>()
+    /**
+     * Listeners can remove themselves (a gesture's cleanup on stop), so
+     * each notification runs over a copy.
+     */
+    const setListeners = new Set<PoseEvents["set"]>()
+    const set = {
+        add: (fn: PoseEvents["set"]) => {
+            setListeners.add(fn)
+            return () => setListeners.delete(fn)
+        },
+        notify: (...args: Parameters<PoseEvents["set"]>) =>
+            [...setListeners].forEach((fn) => fn(...args)),
+        clear: () => setListeners.clear(),
+    }
     const geometry = new SubscriptionManager<PoseEvents["geometry"]>()
     const originals = new Map<HTMLElement, string[]>()
-    const props = ["transform", "opacity", "zIndex"] as const
+    const props = ["transform", "opacity", "zIndex", "pointerEvents"] as const
 
     let arrangement: Arrangement | undefined
     let values: MotionValue<number>[] = []
@@ -227,10 +240,16 @@ export function pose(
 
     function write(el: HTMLElement, p: Pose | null | undefined) {
         const { style } = el
+        /**
+         * Hidden: not seen, and not in the way of the pointer either.
+         */
+        const authored = originals.get(el)?.[3] || ""
         if (!p) {
             style.opacity = "0"
+            style.pointerEvents = "none"
             return
         }
+        if (style.pointerEvents !== authored) style.pointerEvents = authored
         const { x = 0, y = 0, z, rotateX, rotateY, rotateZ, scale = 1 } = p
         const scaled = scale === 1 ? "" : ` scale(${scale})`
         const transform =
@@ -281,8 +300,26 @@ export function pose(
         }
         for (const [value, unsubscribe] of subscriptions) {
             if (collected.includes(value)) continue
-            unsubscribe()
             subscriptions.delete(value)
+            /**
+             * A value this layout no longer reads may still be coming to
+             * rest (a released page). Losing its last subscriber would
+             * stop that, so keep watching until it has.
+             */
+            const done = () => {
+                unsubscribe()
+                offs.forEach((off) => off())
+            }
+            const offs = [
+                value.on("animationComplete", done),
+                value.on("change", () => {}),
+            ]
+            unsubscribe()
+            const check = () =>
+                value.animation || (value as any).holder
+                    ? frame.postRender(check)
+                    : done()
+            frame.postRender(check)
         }
     }
 
