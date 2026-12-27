@@ -464,11 +464,12 @@
                 async layoutAnimation() {
                     const $ = html(`
                         <div id="overlay" style="position:absolute;inset:0"></div>
-                        <div id="el" class="box" style="left:50px;top:50px"></div>`)
+                        <div id="el" class="box" data-layout style="left:50px;top:50px"></div>`)
                     const el = $("el")
                     const p = point(el, [1, 1], { relativeTo: $("overlay") })
                     const marker = follow(p, $("overlay"))
                     await frames()
+                    const start = p.get()
                     animateLayout(
                         () => {
                             el.style.left = "400px"
@@ -477,8 +478,18 @@
                         },
                         { duration: 1, ease: "linear" }
                     )
-                    await frames()
-                    return track(30, marker, truth(el, 1, 1))
+                    await frames(10)
+                    /**
+                     * Part way: the corner is between its old and new
+                     * layout, so the animation is running.
+                     */
+                    const mid = p.get()
+                    const error = await track(20, marker, truth(el, 1, 1))
+                    return {
+                        error,
+                        moved: mid.x - start.x,
+                        remaining: 500 - mid.x,
+                    }
                 },
 
                 /**

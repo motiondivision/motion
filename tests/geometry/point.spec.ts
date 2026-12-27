@@ -84,7 +84,10 @@ test("a path without d has no point until it's drawn", async ({ page }) => {
 })
 
 test("follows animateLayout() every frame", async ({ page }) => {
-    within(await run(page, "layoutAnimation"), 0.5)
+    const { error, moved, remaining } = await run(page, "layoutAnimation")
+    expect(moved, "has moved").toBeGreaterThan(5)
+    expect(remaining, "is not yet at its new layout").toBeGreaterThan(5)
+    within(error, 0.5)
 })
 
 test("destroy() removes its probes", async ({ page }) => {
