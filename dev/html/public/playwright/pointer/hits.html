@@ -1,0 +1,169 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            /*
+             * ?nested puts the stage inside a rotated, scaled ancestor,
+             * to check samples are read through transforms.
+             */
+            #outer {
+                position: absolute;
+                left: 60px;
+                top: 60px;
+                width: 900px;
+                height: 400px;
+            }
+
+            .nested #outer {
+                transform: rotate(6deg) scale(0.8);
+            }
+
+            #stage {
+                position: relative;
+                width: 900px;
+                height: 400px;
+                perspective: 900px;
+                background: #111;
+                overflow: hidden;
+            }
+
+            .key {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: 60px;
+                height: 200px;
+                margin: -100px 0 0 -30px;
+                background: #eee;
+                border-radius: 6px;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="outer"><div id="stage"></div></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { motionValue, pose, pointer, corners, intersects } =
+                window.MotionPose
+
+            const params = new URLSearchParams(location.search)
+            if (params.has("nested")) document.body.classList.add("nested")
+
+            const stage = document.getElementById("stage")
+            const keys = Array.from({ length: 9 }, (_, i) => {
+                const key = document.createElement("div")
+                key.className = "key"
+                key.dataset.index = i
+                stage.appendChild(key)
+                return key
+            })
+
+            /**
+             * Corners go clockwise on screen while an item faces the
+             * viewer, so the back of the ring isn't selected through it.
+             */
+            const facing = (c) =>
+                c.reduce((sum, p, i) => {
+                    const q = c[(i + 1) % c.length]
+                    return sum + p.x * q.y - q.x * p.y
+                }, 0) > 0
+
+            const offset = motionValue(0)
+            const angle = motionValue(0)
+
+            /**
+             * Keys 80 apart, centred on the stage: key i spans
+             * x = 450 + (i - 4) * 80 + offset -+ 30.
+             */
+            const row = {
+                value: offset,
+                at: (i, o) => ({ x: (i - 4) * 80 + o }),
+            }
+            /**
+             * A 3D ring turned by angle, seen through the stage's
+             * perspective.
+             */
+            const ring = {
+                value: angle,
+                at(i, a) {
+                    const t = ((i / keys.length) * 360 + a) * (Math.PI / 180)
+                    return {
+                        x: Math.sin(t) * 260,
+                        z: (Math.cos(t) - 1) * 260,
+                        rotateY: (t * 180) / Math.PI,
+                    }
+                },
+            }
+
+            const layout = pose(
+                keys,
+                params.get("arrangement") === "ring" ? ring : row
+            )
+            const pen = pointer(stage)
+
+            const hits = []
+            const segments = []
+            const points = []
+            layout.on("hit", pen, (hit) =>
+                hits.push({
+                    index: hit.index,
+                    cause: hit.cause,
+                    x: hit.x,
+                    y: hit.y,
+                    time: hit.time,
+                })
+            )
+            pen.on("segment", ({ from, to }) =>
+                segments.push([from.x, from.y, to.x, to.y])
+            )
+            pen.on("point", (p) => points.push([p.x, p.y]))
+
+            window.example = {
+                layout,
+                offset,
+                angle,
+                pen,
+                hits,
+                segments,
+                points,
+                corners: (i) => corners(layout, i),
+                /**
+                 * Bounding boxes of each key in the stage's pixels, from
+                 * the browser.
+                 */
+                rects() {
+                    const s = stage.getBoundingClientRect()
+                    return keys.map((key) => {
+                        const r = key.getBoundingClientRect()
+                        return {
+                            left: r.left - s.left,
+                            top: r.top - s.top,
+                            right: r.right - s.left,
+                            bottom: r.bottom - s.top,
+                        }
+                    })
+                },
+                selected(box) {
+                    const quad = [
+                        { x: box[0], y: box[1] },
+                        { x: box[2], y: box[1] },
+                        { x: box[2], y: box[3] },
+                        { x: box[0], y: box[3] },
+                    ]
+                    return keys
+                        .map((_, i) => i)
+                        .filter((i) => {
+                            const c = corners(layout, i)
+                            return c && facing(c) && intersects(c, quad)
+                        })
+                },
+                clear() {
+                    hits.length = segments.length = points.length = 0
+                },
+            }
+        </script>
+    </body>
+</html>

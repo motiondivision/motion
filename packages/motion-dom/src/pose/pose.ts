@@ -80,6 +80,10 @@ export interface PoseEvents {
      * element: their indexes change.
      */
     items: (next: HTMLElement[], previous: HTMLElement[]) => void
+    /**
+     * The items were written to the DOM, after any change.
+     */
+    render: () => void
 }
 
 /**
@@ -100,6 +104,18 @@ export interface ItemsOptions extends ItemPresence {
      * as when only items near the view are in the DOM.
      */
     first?: number
+}
+
+/**
+ * Something observed against a pose's items, like a pointer stream for
+ * `"hit"`. It brings its own detector, so a pose carries none.
+ */
+export interface PoseObservable {
+    observe(
+        name: string,
+        layout: PoseLayout,
+        callback: (...args: any[]) => void
+    ): VoidFunction
 }
 
 /**
@@ -183,6 +199,19 @@ export interface PoseLayout {
         callback: PoseEvents[K]
     ): VoidFunction
 
+    /**
+     * Observe a source against the items, like entries of a pointer:
+     *
+     * ```javascript
+     * layout.on("hit", pointer(stage), ({ index, cause }) => {})
+     * ```
+     */
+    on(
+        name: string,
+        source: PoseObservable,
+        callback: (...args: any[]) => void
+    ): VoidFunction
+
     transition?: PoseTransition
 }
 
@@ -241,6 +270,7 @@ export function pose(
     }
     const geometry = new SubscriptionManager<PoseEvents["geometry"]>()
     const membership = new SubscriptionManager<PoseEvents["items"]>()
+    const rendered = new SubscriptionManager<PoseEvents["render"]>()
     const originals = new Map<HTMLElement, string[]>()
     const props = ["transform", "opacity", "zIndex", "pointerEvents"] as const
 
@@ -348,6 +378,7 @@ export function pose(
         } finally {
             collectMotionValues.current = previous
         }
+        rendered.notify()
 
         for (const value of collected) {
             if (subscriptions.has(value)) continue
@@ -626,14 +657,19 @@ export function pose(
             set.clear()
             geometry.clear()
             membership.clear()
+            rendered.clear()
         },
-        on: (name, callback) =>
-            (name === "set"
-                ? set
-                : name === "items"
-                ? membership
-                : geometry
-            ).add(callback as any),
+        on: (name: string, callback: any, observed?: any) =>
+            observed
+                ? callback.observe(name, layout, observed)
+                : (name === "set"
+                      ? set
+                      : name === "items"
+                        ? membership
+                        : name === "render"
+                          ? rendered
+                          : geometry
+                  ).add(callback),
     }
 
     function observe() {
