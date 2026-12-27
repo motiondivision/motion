@@ -1209,20 +1209,25 @@ export function createProjectionNode<I>({
 
             const snapshot = this.measure()
             const { x, y } = snapshot.measuredBox
+            if (!calcLength(x) && !calcLength(y)) return
 
-            this.snapshot =
-                calcLength(x) || calcLength(y) ? snapshot : undefined
+            this.snapshot = snapshot
+
+            /**
+             * A paused or stopped animation hands on no velocity.
+             */
+            const isRunning = this.currentAnimation?.state === "running"
+            const { visualElement } = this.options
 
             /**
              * Record how fast the element is moving when it's measured, so
              * the next layout animation can start at the same speed.
              */
-            if (this.snapshot) {
-                const { visualElement } = this.options
-                /**
-                 * A paused or stopped animation hands on no velocity.
-                 */
-                const isRunning = this.currentAnimation?.state === "running"
+            if (
+                isRunning ||
+                visualElement?.getValue("x") ||
+                visualElement?.getValue("y")
+            ) {
                 const edges = isRunning && this.animationEdges
                 /**
                  * How fast its progress is moving, in progress (0-1) per
@@ -1377,16 +1382,14 @@ export function createProjectionNode<I>({
         measure(removeTransform = true) {
             const pageBox = this.measurePageBox()
 
-            let layoutBox = this.removeElementScroll(pageBox)
+            const layoutBox = this.removeElementScroll(pageBox)
 
             /**
              * Measurements taken during the pre-render stage
              * still have transforms applied so we remove them
              * via calculation.
              */
-            if (removeTransform) {
-                layoutBox = this.removeTransform(layoutBox)
-            }
+            if (removeTransform) this.removeTransform(layoutBox)
 
             roundBox(layoutBox)
 
@@ -1494,10 +1497,12 @@ export function createProjectionNode<I>({
             return withTransforms
         }
 
-        removeTransform(box: Box): Box {
-            const boxWithoutTransform = createBox()
-            copyBoxInto(boxWithoutTransform, box)
-
+        /**
+         * Remove the transforms of this node and its ancestors from a box.
+         *
+         * This is a mutative operation.
+         */
+        removeTransform(box: Box) {
             for (let i = 0; i < this.path.length; i++) {
                 const node = this.path[i]
                 if (!hasTransform(node.latestValues)) continue
@@ -1515,14 +1520,13 @@ export function createProjectionNode<I>({
                     const { pageBoxes } = this.root
                     sourceBox = pageBoxes?.get(node)
                     if (!sourceBox) {
-                        sourceBox = createBox()
-                        copyBoxInto(sourceBox, node.measurePageBox())
+                        sourceBox = node.measurePageBox()
                         pageBoxes?.set(node, sourceBox)
                     }
                 }
 
                 removeBoxTransforms(
-                    boxWithoutTransform,
+                    box,
                     node.latestValues,
                     node.snapshot?.layoutBox,
                     sourceBox
@@ -1530,10 +1534,10 @@ export function createProjectionNode<I>({
             }
 
             if (hasTransform(this.latestValues)) {
-                removeBoxTransforms(boxWithoutTransform, this.latestValues)
+                removeBoxTransforms(box, this.latestValues)
             }
 
-            return boxWithoutTransform
+            return box
         }
 
         setTargetDelta(delta: Delta) {
@@ -1653,10 +1657,7 @@ export function createProjectionNode<I>({
             /**
              * Lazy-init target data structure
              */
-            if (!this.target) {
-                this.target = createBox()
-                this.targetWithTransforms = createBox()
-            }
+            this.target ||= createBox()
 
             /**
              * If we've got a relative box for this component, resolve it into a target relative to the parent.
@@ -1789,8 +1790,8 @@ export function createProjectionNode<I>({
         hasProjected: boolean = false
 
         /**
-         * The styles this node last wrote, other than transform and CSS
-         * variables, so unchanged ones aren't written again each frame.
+         * The visibility, opacity, pointerEvents, transformOrigin and layer
+         * this node last wrote, so unchanged ones aren't written again each frame.
          * Its element's node clears it before any other write reaches the
          * element, and a new instance starts it afresh.
          */
@@ -1894,7 +1895,6 @@ export function createProjectionNode<I>({
                 (this.treeScale.x !== 1 || this.treeScale.y !== 1)
             ) {
                 lead.target = lead.layout.layoutBox
-                lead.targetWithTransforms = createBox()
             }
 
             const { target } = lead
@@ -1984,7 +1984,6 @@ export function createProjectionNode<I>({
         createProjectionDeltas() {
             this.prevProjectionDelta = createDelta()
             this.projectionDelta = createDelta()
-            this.projectionDeltaWithTransform = createDelta()
         }
 
         /**
@@ -2415,10 +2414,14 @@ export function createProjectionNode<I>({
 
         applyTransformsToTarget() {
             const lead = this.getLead()
-            const { targetWithTransforms, layout, latestValues } = lead
+            const { layout, latestValues } = lead
             let { target } = lead
 
-            if (!targetWithTransforms || !target || !layout) return
+            this.projectionDeltaWithTransform ||= createDelta()
+            if (!target || !layout) return
+
+            const targetWithTransforms = (lead.targetWithTransforms ||=
+                createBox())
 
             /**
              * If we're only animating position, and this element isn't the lead element,
@@ -2457,9 +2460,9 @@ export function createProjectionNode<I>({
              * into the desired bounding box.
              */
             calcBoxDelta(
-                this.projectionDeltaWithTransform!,
+                this.projectionDeltaWithTransform,
                 this.layoutCorrected,
-                targetWithTransforms!,
+                targetWithTransforms,
                 latestValues
             )
         }
@@ -2899,12 +2902,15 @@ function notifyLayoutUpdate(node: IProjectionNode) {
         const layoutDelta = createDelta()
 
         calcBoxDelta(layoutDelta, layout, snapshot.layoutBox)
-        const visualDelta = createDelta()
-        calcBoxDelta(
-            visualDelta,
-            isShared ? node.applyTransform(measuredLayout, true) : layout,
-            snapshotBox
-        )
+        let visualDelta = layoutDelta
+        if (isShared) {
+            visualDelta = createDelta()
+            calcBoxDelta(
+                visualDelta,
+                node.applyTransform(measuredLayout, true),
+                snapshotBox
+            )
+        }
 
         const hasLayoutChanged = !isDeltaZero(layoutDelta)
         let hasRelativeLayoutChanged = false
