@@ -6,20 +6,14 @@ export type Schedule = (
     immediate?: boolean
 ) => Process
 
-/**
- * Work caught up by `catchUp()`: queued, already run, and running.
- */
-export interface Caught {
-    queue: Set<Process>
-    ran: Set<Process>
-    running?: Process
-}
-
 export interface Step {
     schedule: Schedule
     cancel: (process: Process) => void
     process: (data: FrameData) => void
-    caught?: Caught
+    /**
+     * Set by `catchUp()`: true when it takes the work, to run now.
+     */
+    take?: (process: Process, keepAlive: boolean, immediate: boolean) => boolean
 }
 
 export type StepId =

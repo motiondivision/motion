@@ -62,23 +62,12 @@ export function createRenderStep(runNextFrame: () => void): Step {
          */
         schedule: (callback, keepAlive = false, immediate = false) => {
             /**
-             * While a change is caught up (see `catchUp`), one-off work it
-             * schedules runs straight away instead of next frame. Work
-             * that already ran there runs again only if it's scheduled
-             * with `immediate`, as within a step. Persistent callbacks keep
-             * their once-a-frame rhythm.
+             * While a change is caught up, `catchUp` takes one-off work.
              */
-            const caught = step.caught
             if (
-                caught &&
-                !keepAlive &&
-                !toKeepAlive.has(callback) &&
-                !(caught.ran.has(callback) && (!immediate || callback === caught.running))
+                step.take?.(callback, keepAlive || toKeepAlive.has(callback), immediate)
             ) {
                 nextFrame.delete(callback)
-                caught.ran.delete(callback)
-                caught.queue.delete(callback)
-                caught.queue.add(callback)
                 return callback
             }
 
@@ -105,7 +94,6 @@ export function createRenderStep(runNextFrame: () => void): Step {
          * Cancel the provided callback from running on the next frame.
          */
         cancel: (callback) => {
-            step.caught?.queue.delete(callback)
             nextFrame.delete(callback)
             toKeepAlive.delete(callback)
         },
