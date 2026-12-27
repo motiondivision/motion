@@ -1,0 +1,409 @@
+<html>
+    <head>
+        <link rel="icon" href="data:," />
+        <style>
+            body {
+                margin: 0;
+                font: 12px sans-serif;
+            }
+            .box {
+                position: absolute;
+                width: 200px;
+                height: 120px;
+                background: #ddd;
+            }
+            .marker {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 0;
+                height: 0;
+            }
+            /* Collapses as soon as it has any child. */
+            .empty-aware {
+                position: relative;
+                width: 200px;
+                height: 30px;
+                background: #ccc;
+            }
+            .empty-aware:empty {
+                height: 120px;
+            }
+            .last-aware > :last-child {
+                outline: 1px solid red;
+            }
+            #stage {
+                position: absolute;
+                left: 40px;
+                top: 40px;
+                width: 900px;
+                height: 300px;
+                background: #111;
+            }
+            .card {
+                position: absolute;
+                left: 0;
+                top: 100px;
+                width: 8px;
+                height: 100px;
+                background: #eee;
+            }
+            .key {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: 60px;
+                height: 200px;
+                margin: -100px 0 0 -30px;
+                background: #eee;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const {
+                point,
+                pose,
+                pointer,
+                frame,
+                cancelFrame,
+                motionValue,
+                styleEffect,
+                transformValue,
+            } = window.MotionPose
+            const { animate } = window.Motion
+
+            const root = document.getElementById("root")
+            const html = (markup) => {
+                root.innerHTML = markup
+                return (id) => document.getElementById(id)
+            }
+
+            /**
+             * Ground truth: a zero-size child at [u, v] of a positioned
+             * element, measured by the browser.
+             */
+            function truth(el, u = 0.5, v = 0.5) {
+                const dot = document.createElement("div")
+                dot.style.cssText = `position:absolute;width:0;height:0;left:${
+                    u * 100
+                }%;top:${v * 100}%;pointer-events:none`
+                el.appendChild(dot)
+                return () => {
+                    const r = dot.getBoundingClientRect()
+                    return { x: r.left, y: r.top }
+                }
+            }
+
+            const frames = (n = 2) =>
+                new Promise((resolve) => {
+                    const step = () =>
+                        --n ? requestAnimationFrame(step) : setTimeout(resolve)
+                    requestAnimationFrame(step)
+                })
+
+            const near = (value, real) => {
+                const v = value.get()
+                const t = real()
+                return v ? Math.hypot(v.x - t.x, v.y - t.y) : Infinity
+            }
+
+            /**
+             * A stage of keys in a row, 80 apart, with a hit listener.
+             */
+            function keyboard(count = 9) {
+                const stage = document.createElement("div")
+                stage.id = "stage"
+                root.appendChild(stage)
+                const keys = Array.from({ length: count }, (_, i) => {
+                    const key = document.createElement("div")
+                    key.className = "key"
+                    stage.appendChild(key)
+                    return key
+                })
+                const offset = motionValue(0)
+                const layout = pose(keys, {
+                    value: offset,
+                    at: (i, o) => ({ x: (i - 4) * 80 + o }),
+                })
+                return { stage, keys, offset, layout }
+            }
+
+            window.cases = {
+                /**
+                 * A native animation started after the point settled.
+                 */
+                async waapiAfterSettle() {
+                    const $ = html(
+                        `<div id="el" class="box" style="left:40px;top:40px"></div>`
+                    )
+                    const el = $("el")
+                    const real = truth(el, 0, 0)
+                    const p = point(el, [0, 0], { relativeTo: "viewport" })
+                    await frames(4)
+                    el.animate(
+                        [
+                            { transform: "translateX(0px)" },
+                            { transform: "translateX(200px)" },
+                        ],
+                        { duration: 50, fill: "forwards" }
+                    )
+                    await frames(10)
+                    return near(p, real)
+                },
+
+                /**
+                 * A preceding sibling grows, so the target moves down.
+                 */
+                async siblingGrows() {
+                    const $ = html(`
+                        <div style="position:absolute;left:20px;top:0">
+                            <div id="sibling" style="height:40px"></div>
+                            <div id="el" style="width:100px;height:50px;background:#aaa"></div>
+                        </div>`)
+                    const el = $("el")
+                    const p = point(el, [0, 0], { relativeTo: "viewport" })
+                    await frames(4)
+                    const before = p.get()?.y
+                    $("sibling").style.height = "200px"
+                    await frames(3)
+                    return {
+                        before,
+                        after: p.get()?.y,
+                        real: el.getBoundingClientRect().top,
+                    }
+                },
+
+                /**
+                 * Observing must not change what selectors match.
+                 */
+                async selectorsUnchanged() {
+                    const $ = html(`
+                        <div id="list" class="last-aware" style="position:relative">
+                            <div id="first" style="width:50px;height:20px"></div>
+                            <div id="el" class="empty-aware"></div>
+                        </div>`)
+                    const el = $("el")
+                    const height = el.offsetHeight
+                    const p = point(el, [1, 1], { relativeTo: "viewport" })
+                    const pFirst = point($("first"), [0, 0], {
+                        relativeTo: "viewport",
+                    })
+                    await frames(3)
+                    return {
+                        height,
+                        after: el.offsetHeight,
+                        empty: el.matches(":empty"),
+                        last: $("list").lastElementChild === el,
+                        children: $("list").children.length,
+                        point: p.get(),
+                        real: (() => {
+                            const r = el.getBoundingClientRect()
+                            return { x: r.right, y: r.bottom }
+                        })(),
+                    }
+                },
+
+                /**
+                 * An image turned in 3D under its parent's perspective.
+                 */
+                async image3d() {
+                    const $ = html(`
+                        <div style="position:absolute;left:100px;top:80px;width:500px;height:400px;perspective:500px">
+                            <img id="img" style="position:absolute;left:150px;top:100px;width:200px;height:150px;transform:rotateY(55deg);background:#888" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+                            <div id="twin" style="position:absolute;left:150px;top:100px;width:200px;height:150px;transform:rotateY(55deg);visibility:hidden"></div>
+                        </div>`)
+                    const out = {}
+                    for (const [u, v] of [
+                        [1, 0.5],
+                        [0, 0],
+                        [1, 1],
+                    ]) {
+                        const real = truth($("twin"), u, v)
+                        out[`${u},${v}`] = near(
+                            point($("img"), [u, v], { relativeTo: "viewport" }),
+                            real
+                        )
+                    }
+                    return out
+                },
+
+                /**
+                 * A persistent render callback runs once per frame while
+                 * points follow an animation.
+                 */
+                async renderOnce() {
+                    const $ = html(
+                        `<div id="el" class="box" style="left:40px;top:40px"></div>`
+                    )
+                    const el = $("el")
+                    const p = point(el, [0, 0], { relativeTo: "viewport" })
+                    const marker = document.createElement("div")
+                    marker.className = "marker"
+                    root.appendChild(marker)
+                    styleEffect(marker, {
+                        x: transformValue(() => p.get()?.x ?? 0),
+                    })
+                    const stamps = []
+                    const count = ({ timestamp }) => stamps.push(timestamp)
+                    frame.render(count, true)
+                    animate(el, { x: 300 }, { duration: 0.3, ease: "linear" })
+                    await frames(20)
+                    cancelFrame(count)
+                    return stamps.length - new Set(stamps).size
+                },
+
+                /**
+                 * One pressed pointer event with ten coalesced segments,
+                 * across 100 still cards: hits, in order, and how often
+                 * the arrangement was asked.
+                 */
+                async coalescedSweep() {
+                    const stage = document.createElement("div")
+                    stage.id = "stage"
+                    root.appendChild(stage)
+                    const cards = Array.from({ length: 100 }, () => {
+                        const c = document.createElement("div")
+                        c.className = "card"
+                        stage.appendChild(c)
+                        return c
+                    })
+                    let calls = 0
+                    const layout = pose(cards, {
+                        value: motionValue(0),
+                        at: (i) => {
+                            calls++
+                            return { x: 20 + i * 8.5 }
+                        },
+                    })
+                    await frames(2)
+                    const hits = []
+                    layout.on("hit", pointer(stage), (hit) =>
+                        hits.push(hit.index)
+                    )
+                    const s = stage.getBoundingClientRect()
+                    const y = s.top + 150
+                    const at = (x, type) =>
+                        new PointerEvent(type, {
+                            bubbles: true,
+                            pointerId: 1,
+                            isPrimary: true,
+                            clientX: s.left + x,
+                            clientY: y,
+                            button: 0,
+                            buttons: 1,
+                            pressure: 0.5,
+                        })
+                    const down = at(24, "pointerdown")
+                    stage.dispatchEvent(down)
+                    hits.length = 0
+                    calls = 0
+                    const move = at(870, "pointermove")
+                    const batch = Array.from({ length: 10 }, (_, i) =>
+                        at(24 + ((i + 1) * (870 - 24)) / 10, "pointermove")
+                    )
+                    move.getCoalescedEvents = () => batch
+                    stage.dispatchEvent(move)
+                    const result = { hits: [...hits], calls }
+                    stage.dispatchEvent(at(870, "pointerup"))
+                    return result
+                },
+
+                /**
+                 * Samples are in the stream element's own pixels, also
+                 * when it's static inside a positioned container.
+                 */
+                async staticStage() {
+                    const $ = html(`
+                        <div style="position:absolute;left:30px;top:20px;padding:40px 80px">
+                            <div id="stage" style="position:static;width:300px;height:200px;background:#333"></div>
+                        </div>`)
+                    const stage = $("stage")
+                    const pen = pointer(stage)
+                    let sample
+                    pen.on("point", (p) => (sample = p))
+                    const r = stage.getBoundingClientRect()
+                    stage.dispatchEvent(
+                        new PointerEvent("pointermove", {
+                            bubbles: true,
+                            pointerId: 1,
+                            isPrimary: true,
+                            clientX: r.left + 10,
+                            clientY: r.top + 10,
+                        })
+                    )
+                    pen.stop()
+                    return sample && { x: sample.x, y: sample.y }
+                },
+
+                /**
+                 * A button inside a followed stage, for a real click.
+                 */
+                async nestedButton() {
+                    const { stage, layout } = keyboard()
+                    const button = document.createElement("button")
+                    button.textContent = "Press"
+                    button.style.cssText =
+                        "position:absolute;left:10px;top:10px;width:80px;height:30px"
+                    stage.appendChild(button)
+                    window.clicks = 0
+                    button.addEventListener("click", () => window.clicks++)
+                    layout.on("hit", pointer(stage), () => {})
+                    await frames(2)
+                    const r = button.getBoundingClientRect()
+                    return { x: r.left + 40, y: r.top + 15 }
+                },
+
+                /**
+                 * The stage moves under a held, still pointer.
+                 */
+                async movingStage() {
+                    const { stage, layout } = keyboard()
+                    window.hits = []
+                    layout.on("hit", pointer(stage), (hit) =>
+                        window.hits.push([hit.index, hit.cause])
+                    )
+                    window.moveStage = (x) =>
+                        (stage.style.transform = `translateX(${x}px)`)
+                    await frames(2)
+                    return stage.getBoundingClientRect().toJSON()
+                },
+
+                /**
+                 * Unsubscribing an inline stream stops it.
+                 */
+                async inlineUnsubscribe() {
+                    const { stage, layout } = keyboard()
+                    const off = layout.on("hit", pointer(stage), () => {})
+                    const during = stage.style.touchAction
+                    off()
+                    return { during, after: stage.style.touchAction }
+                },
+
+                /**
+                 * A key added by items() registers hits.
+                 */
+                async addedItem() {
+                    const { stage, keys, layout } = keyboard(4)
+                    window.hits = []
+                    layout.on("hit", pointer(stage), (hit) =>
+                        window.hits.push(keys.indexOf(hit.element) >= 0 ? hit.index : "new")
+                    )
+                    const key = document.createElement("div")
+                    key.className = "key"
+                    layout.items([...keys, key])
+                    await frames(2)
+                    const s = stage.getBoundingClientRect()
+                    const r = key.getBoundingClientRect()
+                    return {
+                        stage: { x: s.left, y: s.top },
+                        key: { left: r.left, right: r.right, y: (r.top + r.bottom) / 2 },
+                    }
+                },
+            }
+            window.ready = true
+        </script>
+    </body>
+</html>
