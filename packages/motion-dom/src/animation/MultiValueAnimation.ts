@@ -469,11 +469,12 @@ export class MultiValueAnimation
 
     /**
      * The time in ms a timeline it's attached to spans: the whole
-     * animation, delays and repeats included.
+     * animation, delays and repeats included, so a stagger keeps its
+     * timing.
      *
      * @internal
      */
-    scrollSpan?: number
+    span?: number
 
     /**
      * This method is bound to the instance to fix a pattern where

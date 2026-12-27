@@ -61,7 +61,8 @@ function attachTimeline(
     for (const { options, totalDuration } of tracks) {
         span = Math.max(span, (options.delay || 0) + totalDuration)
     }
-    animation.scrollSpan = span < Infinity ? span : undefined
+    span < Infinity || (span = 0)
+    animation.span = span
 
     for (const track of tracks) {
         const { native } = track
@@ -72,10 +73,8 @@ function attachTimeline(
             const effect = native.effect!
             const timing = effect.getComputedTiming()
             const endDelay =
-                span - Number(timing.endTime) + (timing.endDelay || 0)
-            endDelay > 0 &&
-                endDelay < Infinity &&
-                effect.updateTiming({ endDelay })
+                span - (timing.endTime as number) + timing.endDelay!
+            endDelay > 0 && effect.updateTiming({ endDelay })
             watch(native)
             track.isScrolling = true
             native.timeline = timeline.timeline as any
@@ -100,7 +99,7 @@ function attachTimeline(
      */
     needsFollow && animation.follow(timeline)
     return () => {
-        animation.scrollSpan = undefined
+        animation.span = undefined
         animation.unfollow?.()
     }
 }

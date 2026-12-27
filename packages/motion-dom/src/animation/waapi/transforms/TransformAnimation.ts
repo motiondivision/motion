@@ -333,13 +333,6 @@ function canAccelerateTransform(options: ValueAnimationOptions<any>) {
 }
 
 /**
- * The time in ms a scroll timeline spans: the whole animation the track
- * belongs to, delays and repeats included, so a stagger keeps its timing.
- */
-const scrollSpan = (track: TransformMember) =>
-    track.parent.scrollSpan || (track.options.delay || 0) + track.totalDuration
-
-/**
  * This animation as WAAPI keyframes, if WAAPI can run it: keyframes
  * with easings it has or can trace, that repeat as it does. Over a
  * scroll timeline, the keyframes span the timeline, delay included.
@@ -444,7 +437,7 @@ function nativeOf(
          * so a stagger keeps its timing. The delay holds the first keyframe
          * for its share, and the last is held for what's left after it.
          */
-        const length = scrollSpan(track)
+        const length = track.parent.span!
         offsets = offsets.map((o) => (delay! + o * totalDuration) / length)
         delay && prepend()
         if (offsets[offsets.length - 1] < 1) {
@@ -945,7 +938,10 @@ function createGroup(owner: TransformOwner): TransformGroup {
                          * the time the timeline spans.
                          */
                         value = isScroll
-                            ? track.sampleTime(offset * scrollSpan(track), true)
+                            ? track.sampleTime(
+                                  offset * track.parent.span!,
+                                  true
+                              )
                             : track.sampleAt(timeAt(offset))
                         if (typeof value !== typeof own) return true
                     }
@@ -1489,7 +1485,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 scrollAnimation?.effect?.getComputedTiming().progress
 
             return typeof progress === "number"
-                ? progress * scrollSpan(track)
+                ? progress * track.parent.span!
                 : undefined
         },
 
