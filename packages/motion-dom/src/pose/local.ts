@@ -10,19 +10,26 @@ import type { Point2 } from "./math"
  * untransformed.
  */
 export function localPoint(element: HTMLElement) {
+    /**
+     * Probes are positioned by the element's containing block, which is
+     * the element itself only if it's positioned or transformed. A static
+     * element shares its containing block's plane, offset by a translation.
+     */
+    const host = containingBlock(element)
     const probes = [0, 1, 2, 3].map((i) => {
         const probe = document.createElement("i")
         probe.style.cssText = `position:absolute;width:0;height:0;margin:0;padding:0;border:0;pointer-events:none;visibility:hidden;left:${
             i === 1 || i === 2 ? 100 : 0
         }%;top:${i > 1 ? 100 : 0}%`
-        element.appendChild(probe)
+        ;(host || document.body).appendChild(probe)
         return probe
     })
 
     const convert = (point: Point2): Point2 => {
         const [a, b, c, d] = probes.map((p) => p.getBoundingClientRect())
-        const w = element.clientWidth
-        const h = element.clientHeight
+        const box = host || document.documentElement
+        const w = box.clientWidth
+        const h = box.clientHeight
 
         /**
          * The projective map from the unit square to the four corners.
@@ -35,8 +42,8 @@ export function localPoint(element: HTMLElement) {
             dy3 = a.y - b.y + c.y - d.y
         const k = dx1 * dy2 - dx2 * dy1
         if (!w || !h || Math.abs(k) < 1e-9) {
-            const box = element.getBoundingClientRect()
-            return { x: point.x - box.left, y: point.y - box.top }
+            const r = element.getBoundingClientRect()
+            return { x: point.x - r.left, y: point.y - r.top }
         }
         const g = (dx3 * dy2 - dx2 * dy3) / k
         const hh = (dx1 * dy3 - dx3 * dy1) / k
@@ -61,3 +68,19 @@ export function localPoint(element: HTMLElement) {
     convert.stop = () => probes.forEach((p) => p.remove())
     return convert
 }
+
+function containingBlock(element: HTMLElement) {
+    for (let e: HTMLElement | null = element; e; e = e.parentElement) {
+        const style = getComputedStyle(e)
+        if (
+            style.position !== "static" ||
+            isSet(style.transform) ||
+            isSet(style.perspective) ||
+            isSet(style.filter)
+        ) {
+            return e
+        }
+    }
+}
+
+const isSet = (value?: string) => !!value && value !== "none"

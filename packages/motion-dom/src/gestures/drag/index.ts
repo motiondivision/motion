@@ -1,6 +1,7 @@
 import type { BoundingBox, Point } from "motion-utils"
 import { draggedElements } from "./dragged"
 import { localPoint } from "../../pose/local"
+import type { PanInfo } from "../pan/types"
 import type { InertiaOptions } from "../../animation/types"
 import { addPointerEvent } from "../../events/add-pointer-event"
 import type { MotionNodeOptions } from "../../node/types"
@@ -18,8 +19,9 @@ import { acquireDragNode } from "./projection"
 import type { DragConstraintsFunction, DragElastic, DragHandler } from "./types"
 import { releaseAxis } from "./release"
 import { BaseDragControls } from "./VisualElementDragControls"
-import { isPoseLayout, type PoseLayout } from "../../pose/pose"
-import { dragPose, type DragPoseOptions } from "../../pose/drag-pose"
+import type { PoseLayout } from "../../pose/pose"
+import { isPoseLayout, poseHooks } from "../../pose/live"
+import type { DragPoseOptions } from "../../pose/drag-pose"
 
 /**
  * @public
@@ -278,37 +280,75 @@ function applyDragStyles(element: HTMLElement, axis?: "x" | "y") {
     }
 }
 
+const isSet = (value?: string) => !!value && value !== "none"
+
 /**
- * Map page points into an element's parent's own pixels while a press
- * lasts, when an ancestor is transformed. Untransformed, points pass
- * through unchanged.
+ * Whether a transform does more than move: its linear part isn't the
+ * identity, or it has perspective.
  */
-function parentPoint(element: HTMLElement) {
-    let local: ReturnType<typeof localPoint> | false | undefined
-    const end = () => {
-        local && local.stop()
-        local = undefined
-        window.removeEventListener("pointerup", end, true)
-        window.removeEventListener("pointercancel", end, true)
-    }
-    return (point: Point): Point => {
-        if (local === undefined) {
-            local = false
-            for (let a = element.parentElement; a; a = a.parentElement) {
-                const { transform, perspective } = getComputedStyle(a)
-                if (
-                    (transform && transform !== "none") ||
-                    (perspective && perspective !== "none")
-                ) {
-                    local = localPoint(element.parentElement!)
-                    window.addEventListener("pointerup", end, true)
-                    window.addEventListener("pointercancel", end, true)
-                    break
+function reshapes(transform: string) {
+    if (!isSet(transform)) return false
+    const n = transform
+        .slice(transform.indexOf("(") + 1)
+        .split(",")
+        .map(parseFloat)
+    const is3D = n.length === 16
+    const linear = is3D ? [0, 1, 2, 4, 5, 6, 8, 9, 10, 3, 7, 11] : [0, 1, 2, 3]
+    const identity = is3D ? [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] : [1, 0, 0, 1]
+    return linear.some((i, j) => Math.abs(n[i] - identity[j]) > 1e-9)
+}
+
+/**
+ * Map pointer movement into an element's parent's own pixels while a
+ * press lasts, when an ancestor scales, turns or tilts it. Moves alone
+ * need no mapping.
+ */
+function parentSpace(element: HTMLElement) {
+    let convert: ReturnType<typeof localPoint> | false | undefined
+    const at = (p: Point) =>
+        (convert as ReturnType<typeof localPoint>)({
+            x: p.x - scrollX,
+            y: p.y - scrollY,
+        })
+    return {
+        map(info: PanInfo): PanInfo {
+            if (convert === undefined) {
+                convert = false
+                for (let a = element.parentElement; a; a = a.parentElement) {
+                    const style = getComputedStyle(a)
+                    if (
+                        reshapes(style.transform) ||
+                        isSet(style.perspective) ||
+                        isSet(style.rotate) ||
+                        isSet(style.scale)
+                    ) {
+                        convert = localPoint(element.parentElement!)
+                        break
+                    }
                 }
             }
-        }
-        if (!local) return point
-        return local({ x: point.x - scrollX, y: point.y - scrollY })
+            if (!convert) return info
+            const { point, offset, velocity } = info
+            const to = at(point)
+            const from = at({ x: point.x - offset.x, y: point.y - offset.y })
+            const dt = 0.01
+            const ahead = at({
+                x: point.x + velocity.x * dt,
+                y: point.y + velocity.y * dt,
+            })
+            return {
+                ...info,
+                offset: { x: to.x - from.x, y: to.y - from.y },
+                velocity: {
+                    x: (ahead.x - to.x) / dt,
+                    y: (ahead.y - to.y) / dt,
+                },
+            }
+        },
+        end() {
+            convert && convert.stop()
+            convert = undefined
+        },
     }
 }
 
@@ -340,7 +380,7 @@ export function drag(
      * An arrangement from pose(): move its values with the pointer.
      */
     if (isPoseLayout(elementOrSelector)) {
-        return dragPose(elementOrSelector, options as DragPoseOptions)
+        return poseHooks.drag!(elementOrSelector, options as DragPoseOptions)
     }
     if (options.listenOn) options = { ...options, surface: options.listenOn }
 
@@ -383,18 +423,11 @@ export function drag(
         draggedElements.add(element)
 
         /**
-         * Read the pointer in the parent's own plane, through any 2D or
-         * 3D transforms and perspective of its ancestors, such as a
-         * posed card it sits on.
+         * Move values in the parent's own plane, through any 2D or 3D
+         * transforms and perspective of its ancestors, such as a posed
+         * card it sits on.
          */
-        const visualElement = visualElementStore.get(element) as any
-        const own = visualElement.getTransformPagePoint.bind(visualElement)
-        const inParent = parentPoint(element as HTMLElement)
-        visualElement.getTransformPagePoint = () => {
-            const transform = own()
-            return (point: Point) =>
-                inParent(transform ? transform(point) : point)
-        }
+        controls.local = parentSpace(element as HTMLElement)
         const removeStyles = applyDragStyles(
             element as HTMLElement,
             options.axis
@@ -413,7 +446,6 @@ export function drag(
 
         return () => {
             draggedElements.delete(element)
-            delete visualElement.getTransformPagePoint
             stopSurface?.()
             removeStyles()
             removeListeners?.()

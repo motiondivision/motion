@@ -10,8 +10,8 @@ import {
     type ElementOrSelector,
 } from "../utils/resolve-elements"
 import { applyConstraints } from "./drag/utils/constraints"
-import { isPoseLayout, type PoseLayout } from "../pose/pose"
-import { wheelPose } from "../pose/wheel-pose"
+import type { PoseLayout } from "../pose/pose"
+import { isPoseLayout, poseHooks } from "../pose/live"
 
 /**
  * @public
@@ -99,7 +99,7 @@ export function wheel(
     options: WheelOptions = {}
 ): VoidFunction {
     if (isPoseLayout(elementOrSelector)) {
-        return wheelPose(elementOrSelector, options)
+        return poseHooks.wheel!(elementOrSelector, options)
     }
     return wheelValue(elementOrSelector, options)
 }
@@ -246,8 +246,7 @@ export function wheelValue(
          */
         if (value.holder && !isHeld()) return
 
-        const delta =
-            -(event.deltaMode === 1 ? primary * lineHeight : primary)
+        const delta = -(event.deltaMode === 1 ? primary * lineHeight : primary)
         if (!delta) return
 
         clearTimeout(timer)
