@@ -1,6 +1,5 @@
 import type { PoseHit } from "../pointer/observe-hits"
 import { clamp, invariant, SubscriptionManager } from "motion-utils"
-import { animateSingleValue } from "../animation/animate/single-value"
 import { isPoseLayout, liveLayouts } from "./live"
 import { cancelFrame, frame } from "../frameloop"
 import { addToScope } from "../scope/active"
@@ -645,7 +644,11 @@ export function pose(
                 pages.recount!(next.length)
                 if (shift) pages.jump(latest + shift)
                 if (moving) {
-                    animateSingleValue(pages, pages.resolve(target), {
+                    /**
+                     * Through the pages' own goTo(), which already carries
+                     * the animation engine, so pose() doesn't.
+                     */
+                    pages.goTo(pages.stops.indexOf(pages.resolve(target)), {
                         type: "spring",
                         visualDuration: 0.4,
                         bounce: 0,
