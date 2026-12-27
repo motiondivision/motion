@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "v8"
+import { runInNewContext } from "vm"
 import { animateSync } from "../../__tests__/utils"
 import { ValueAnimationOptions } from "../../types"
 import { spring } from "../spring"
@@ -7,6 +9,25 @@ import {
 } from "../utils/calc-duration"
 
 describe("spring", () => {
+    test("doesn't keep its options, which lead to an element", async () => {
+        setFlagsFromString("--expose-gc")
+        const collectGarbage = runInNewContext("gc")
+
+        const make = () => {
+            const options = { keyframes: [0, 100], stiffness: 200 }
+            return [spring(options), new (globalThis as any).WeakRef(options)] as const
+        }
+        const [generator, options] = make()
+        generator.next(100)
+
+        // A WeakRef holds its target until the current task ends
+        await new Promise((resolve) => setTimeout(resolve))
+        collectGarbage()
+
+        expect(options.deref()).toBeUndefined()
+        expect(generator.next(10000).done).toBe(true)
+    })
+
     test.each([
         { stiffness: 100, damping: 10 },
         { stiffness: 100, damping: 20 },

@@ -235,6 +235,11 @@ function springGenerator(
               } as ValueAnimationOptions<number>)
             : optionsOrVisualDuration
 
+    /**
+     * The functions below mustn't read options. A shared easing keeps them,
+     * and options lead to the element.
+     */
+    const { restSpeed, restDelta } = options
     const origin = options.keyframes[0]
     const target = options.keyframes[options.keyframes.length - 1]
 
@@ -293,10 +298,10 @@ function springGenerator(
     const setRestThresholds = () => {
         const isGranularScale = Math.abs(s.delta) < 5
         s.restSpeed =
-            options.restSpeed ||
+            restSpeed ||
             (isGranularScale ? restSpeedGranular : restSpeedDefault)
         s.restDelta =
-            options.restDelta ||
+            restDelta ||
             (isGranularScale ? restDeltaGranular : restDeltaDefault)
     }
     setRestThresholds()
@@ -431,7 +436,7 @@ function springGenerator(
             s.delta = s.target - keyframes[0]
             s.velocity = inheritVelocity(newVelocity)
             // Default thresholds depend on the scale of the new delta
-            if (!(options.restSpeed && options.restDelta)) setRestThresholds()
+            if (!(restSpeed && restDelta)) setRestThresholds()
             // Invalidate any duration lazily cached by JSAnimation
             generator.calculatedDuration = calculatedDuration
             state.done = false
