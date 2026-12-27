@@ -1,11 +1,20 @@
-import { animateSingleValue } from "../animation/animate/single-value"
 import type { ValueAnimationTransition } from "../animation/types"
-import { motionValue } from "../value"
-import { localPoint } from "./local"
 import type { Pose } from "./math"
 import type { PoseLayout } from "./pose"
+import {
+    frameMatrix,
+    frameOf,
+    inSpace,
+    invert,
+    moveInSpace,
+    mul,
+    poseOn,
+    snapshot,
+    type Mat,
+    type Snapshot,
+} from "./space"
 
-const turn = (d: number) => d - 360 * Math.round(d / 360)
+const layoutSelector = "[data-layout],[data-layout-id]"
 
 const visible = (el: Element) =>
     el.isConnected &&
@@ -14,181 +23,207 @@ const visible = (el: Element) =>
         : getComputedStyle(el).display !== "none" &&
           getComputedStyle(el).visibility !== "hidden")
 
-/**
- * Shared `data-layout-id`s between posed items and flat elements, for
- * `animateLayout()`. Before the update, note how each posed item with
- * an id is shown, and where each flat element with the same id is.
- *
- * After it, a flat element that appeared opens from the posed item, in
- * its 3D pose, and a posed item that reappeared returns from where the
- * flat element was. Projection leaves the flat elements alone (`skip`).
- */
-export function captureShared(
-    layouts: PoseLayout[],
-    scope: Element | Document
-) {
-    const skip = new Set<Element>()
-    const items: {
-        layout: PoseLayout
-        index: number
-        id: string
-        shown: boolean
-        pose: Pose
-        others: Map<Element, DOMRect | false>
-    }[] = []
+const same = (a: Snapshot, b: Snapshot) => {
+    const ma = frameMatrix(a.frame)
+    const mb = frameMatrix(b.frame)
+    return (
+        a.width === b.width &&
+        a.height === b.height &&
+        ma.every((n, i) => Math.abs(n - mb[i]) < 1e-6)
+    )
+}
 
-    for (const layout of layouts) {
-        const values = layout.read()
-        layout.elements.forEach((el, index) => {
-            const id = el.getAttribute("data-layout-id")
-            if (!id) return
-            const others = new Map<Element, DOMRect | false>()
-            scope
-                .querySelectorAll(`[data-layout-id=${JSON.stringify(id)}]`)
-                .forEach((other) => {
-                    if (
-                        layouts.some((l) =>
-                            l.elements.includes(other as HTMLElement)
-                        )
-                    )
-                        return
-                    skip.add(other)
-                    others.set(
-                        other,
-                        visible(other) && other.getBoundingClientRect()
-                    )
-                })
-            items.push({
-                layout,
-                index,
-                id,
-                others,
-                shown: visible(el),
-                pose: (layout.arrangement && layout.shown(index, values)) || {},
-            })
-        })
-    }
+/**
+ * Layout elements that sit in a 3D space poses describe, for
+ * `animateLayout()`. Before the update, note what each one shows, and
+ * what every element with a shared `data-layout-id` shows. After it,
+ * move each from there to its new place, in that space, rather than
+ * through projection (which can only describe flat boxes). `skip` lists
+ * the elements projection leaves alone.
+ */
+export function captureSpace(scope: Element | Document, layouts: PoseLayout[]) {
+    const skip = new Set<Element>()
+    const posed = new Set<Element>()
+    layouts.forEach((l) => l.elements.forEach((e) => posed.add(e)))
+
+    const before = new Map<HTMLElement, Snapshot>()
+    const ids = new Map<string, HTMLElement[]>()
+    const shown = new Set<Element>()
+
+    scope.querySelectorAll(layoutSelector).forEach((node) => {
+        const el = node as HTMLElement
+        const id = el.getAttribute("data-layout-id")
+        const spatial = inSpace(el)
+        if (!id && (!spatial || posed.has(el))) return
+        if (visible(el)) shown.add(el)
+        before.set(el, snapshot(el))
+        if (id) ids.set(id, [...(ids.get(id) || []), el])
+        if (spatial) skip.add(el)
+    })
 
     /**
-     * Once the DOM has changed: start flat elements that opened, and
-     * return the starting poses of posed items that came back.
+     * Once the DOM has changed, and the poses have their transitions:
+     * start the moves. Returns their animations, and where posed items
+     * coming back from a shared element start.
      */
     function start(transition: ValueAnimationTransition = {}) {
+        const animations: any[] = []
         const returning = new Map<PoseLayout, Map<number, Pose>>()
+        const add = (a: unknown) => a && animations.push(a)
 
-        for (const item of items) {
-            const { layout, index, id } = item
-            const el = layout.elements[index]
-            const flat = [
-                ...scope.querySelectorAll(
-                    `[data-layout-id=${JSON.stringify(id)}]`
-                ),
-            ].find(
-                (other) =>
-                    !layout.elements.includes(other as HTMLElement) &&
-                    visible(other)
-            ) as HTMLElement | undefined
+        before.forEach((snap, el) => {
+            if (el.getAttribute("data-layout-id") || posed.has(el)) return
+            if (!visible(el) || !inSpace(el)) return
+            const now = snapshot(el)
+            if (!same(snap, now)) add(moveInSpace(el, snap, transition))
+        })
 
-            if (flat && !item.others.get(flat) && item.shown) {
-                skip.add(flat)
-                open(flat, item.layout, index, item.pose, transition)
-            } else if (!flat && visible(el)) {
-                const from = [...item.others.values()].find(Boolean)
-                if (!from) continue
+        /**
+         * Each id's lead: the last element newly shown, or else the last
+         * shown.
+         */
+        const leads = new Map<string, HTMLElement>()
+        scope.querySelectorAll("[data-layout-id]").forEach((node) => {
+            const el = node as HTMLElement
+            const id = el.getAttribute("data-layout-id")!
+            const current = leads.get(id)
+            if (
+                visible(el) &&
+                (!current || shown.has(current) || !shown.has(el))
+            ) {
+                leads.set(id, el)
+            }
+        })
+
+        leads.forEach((lead, id) => {
+            const earlier = (ids.get(id) || []).filter(
+                (e) => e !== lead && shown.has(e)
+            )
+            const source = earlier[earlier.length - 1]
+            const spatial =
+                inSpace(lead) ||
+                posed.has(lead) ||
+                (source && (inSpace(source) || posed.has(source)))
+            if (!spatial) return
+            skip.add(lead)
+            earlier.forEach((e) => skip.add(e))
+
+            if (!source) {
+                /**
+                 * Shown in both, without a partner: a plain move.
+                 */
+                const snap = before.get(lead)
+                if (snap && !posed.has(lead) && !same(snap, snapshot(lead))) {
+                    add(moveInSpace(lead, snap, transition))
+                }
+                return
+            }
+
+            const from = before.get(source)!
+            const layout = layouts.find((l) => l.elements.includes(lead))
+            if (layout) {
                 let poses = returning.get(layout)
                 if (!poses) returning.set(layout, (poses = new Map()))
-                poses.set(index, returnFrom(layout, index, from))
+                const index = layout.elements.indexOf(lead)
+                poses.set(index, poseFrom(lead, from))
+                return
             }
-        }
 
-        return returning
+            const followers =
+                visible(source) && !posed.has(source) ? [source] : []
+            add(
+                moveInSpace(
+                    lead,
+                    from,
+                    transition,
+                    followers,
+                    !!followers.length
+                )
+            )
+        })
+
+        return { animations, returning }
     }
 
     return { skip, start }
 }
 
 /**
- * The pose, from its slot, that shows a posed item over `rect`, in the
- * plane of its parent.
+ * Where on a posed item's own plane a point of the screen is, from the
+ * frame poses give it: the inverse of how that plane (z = 0) maps to the
+ * screen.
  */
-function returnFrom(layout: PoseLayout, index: number, rect: DOMRect): Pose {
-    const local = localPoint(layout.parent)
-    const y = rect.top + rect.height / 2
-    const a = local({ x: rect.left, y })
-    const b = local({ x: rect.right, y })
-    local.stop()
-    const slot = layout.slot(index)
-    return {
-        x: (a.x + b.x) / 2 - slot.x,
-        y: (a.y + b.y) / 2 - slot.y,
-        scale: Math.hypot(b.x - a.x, b.y - a.y) / (slot.width || 1),
-    }
+function planePoint(m: Mat, x: number, y: number) {
+    const h = [m[0], m[1], m[3], m[4], m[5], m[7], m[12], m[13], m[15]]
+    const [a, b, c, d, e, f, g, i, k] = h
+    const det = a * (e * k - f * i) - b * (d * k - f * g) + c * (d * i - e * g)
+    const inv = [
+        e * k - f * i,
+        c * i - b * k,
+        b * f - c * e,
+        f * g - d * k,
+        a * k - c * g,
+        c * d - a * f,
+        d * i - e * g,
+        b * g - a * i,
+        a * e - b * d,
+    ].map((n) => n / det)
+    const w = inv[6] * x + inv[7] * y + inv[8]
+    return [
+        (inv[0] * x + inv[1] * y + inv[2]) / w,
+        (inv[3] * x + inv[4] * y + inv[5]) / w,
+    ]
+}
+
+const apply = (m: Mat, x: number, y: number) => {
+    const w = m[12] * x + m[13] * y + m[15]
+    return [(m[0] * x + m[1] * y + m[3]) / w, (m[4] * x + m[5] * y + m[7]) / w]
 }
 
 /**
- * Open a flat element from a posed item: start it in the item's pose,
- * seen through its parent's perspective, and bring it to its own box.
+ * The pose that shows a posed item where `from` was. Within the same
+ * perspective, the full turn; across perspectives, where it was on the
+ * item's plane, and its size.
  */
-function open(
-    el: HTMLElement,
-    layout: PoseLayout,
-    index: number,
-    pose: Pose,
-    transition: ValueAnimationTransition
-) {
-    const { parent } = layout
-    const slot = layout.slot(index)
-    const camera = layout.camera()
-    const box = parent.getBoundingClientRect()
-    const { style } = el
-    const saved = [style.transform, style.transformOrigin]
-    style.transform = "none"
-    const end = el.getBoundingClientRect()
-    const w = end.width || 1
-    const h = end.height || 1
-    const ax = box.left + parent.clientLeft - end.left
-    const ay = box.top + parent.clientTop - end.top
-    const s = pose.scale ?? 1
+function poseFrom(el: HTMLElement, from: Snapshot): Pose {
+    const w = el.offsetWidth || 1
+    const h = el.offsetHeight || 1
+    const slot = frameMatrix(frameOf(el, false))
+    const start = frameMatrix(from.frame)
+    const inverse = invert(slot)
+    const r = inverse && mul(inverse, start)
+    const fw = from.width
+    const fh = from.height
 
-    const progress = motionValue(0)
-    const render = (t: number) => {
-        const k = 1 - t
-        const lerp = (a: number, b: number) => b + (a - b) * k
-        style.transformOrigin = "0 0"
-        style.transform =
-            `translate(${ax * k}px, ${ay * k}px) ` +
-            (camera
-                ? `translate(${camera.x}px, ${camera.y}px) perspective(${
-                      camera.d
-                  }px) translate(${-camera.x}px, ${-camera.y}px) `
-                : "") +
-            `translate3d(${lerp(slot.x + (pose.x || 0), w / 2)}px, ${lerp(
-                slot.y + (pose.y || 0),
-                h / 2
-            )}px, ${(pose.z || 0) * k}px) rotateY(${
-                turn(pose.rotateY || 0) * k
-            }deg) rotateX(${turn(pose.rotateX || 0) * k}deg) rotateZ(${
-                turn(pose.rotateZ || 0) * k
-            }deg) scale(${lerp((s * slot.width) / w, 1)}, ${lerp(
-                (s * slot.height) / h,
-                1
-            )}) translate(${-w / 2}px, ${-h / 2}px)`
+    if (r && Math.abs(r[12]) + Math.abs(r[13]) + Math.abs(r[14]) < 1e-9) {
+        const [cx, cy, cz] = [
+            (r[0] * fw) / 2 + (r[1] * fh) / 2 + r[3],
+            (r[4] * fw) / 2 + (r[5] * fh) / 2 + r[7],
+            (r[8] * fw) / 2 + (r[9] * fh) / 2 + r[11],
+        ]
+        const sx = Math.hypot(r[0], r[4], r[8])
+        const n = (i: number) => r[i] / sx
+        return {
+            x: cx - w / 2,
+            y: cy - h / 2,
+            z: cz,
+            rotateX:
+                (Math.asin(-Math.max(-1, Math.min(1, n(6)))) * 180) / Math.PI,
+            rotateY: (Math.atan2(n(2), n(10)) * 180) / Math.PI,
+            rotateZ: (Math.atan2(n(4), n(5)) * 180) / Math.PI,
+            scale: (sx * fw) / w,
+        }
     }
-    progress.on("change", render)
-    render(0)
 
-    const finish = () => {
-        style.transform = saved[0]
-        style.transformOrigin = saved[1]
+    const [x0, y0] = apply(start, 0, fh / 2)
+    const [x1, y1] = apply(start, fw, fh / 2)
+    const a = planePoint(slot, x0, y0)
+    const b = planePoint(slot, x1, y1)
+    return {
+        x: (a[0] + b[0]) / 2 - w / 2,
+        y: (a[1] + b[1]) / 2 - h / 2,
+        scale: Math.hypot(b[0] - a[0], b[1] - a[1]) / w,
     }
-    return animateSingleValue(progress, 1, {
-        duration: 0.6,
-        ease: [0.25, 0.1, 0.25, 1],
-        ...transition,
-        onComplete: () => {
-            finish()
-            transition.onComplete?.()
-        },
-        onStop: finish,
-    } as ValueAnimationTransition)
 }
+
+export { poseOn }

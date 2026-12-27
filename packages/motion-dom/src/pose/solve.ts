@@ -12,7 +12,9 @@ export type Sample = (values: number[]) => Point2 | null | undefined
 const clampTo = (v: number[], bounds?: Bounds) =>
     bounds
         ? v.map((n, i) =>
-              bounds[i] ? Math.min(bounds[i]![1], Math.max(bounds[i]![0], n)) : n
+              bounds[i]
+                  ? Math.min(bounds[i]![1], Math.max(bounds[i]![0], n))
+                  : n
           )
         : v
 

@@ -39,12 +39,7 @@ const rad = Math.PI / 180
  * Rotate a point as CSS `rotateY(ry) rotateX(rx) rotateZ(rz)` does.
  * Pure, so solvers and other runtimes can call it.
  */
-export function rotatePoint(
-    [x, y, z]: Vec3,
-    rx = 0,
-    ry = 0,
-    rz = 0
-): Vec3 {
+export function rotatePoint([x, y, z]: Vec3, rx = 0, ry = 0, rz = 0): Vec3 {
     let c: number, s: number, t: number
     if (rz) {
         c = Math.cos(rz * rad)
@@ -103,7 +98,10 @@ export function project([x, y, z]: Vec3, camera?: Camera): Point2 | null {
     const w = camera.d - z
     if (w <= 0.001) return null
     const k = camera.d / w
-    return { x: camera.x + (x - camera.x) * k, y: camera.y + (y - camera.y) * k }
+    return {
+        x: camera.x + (x - camera.x) * k,
+        y: camera.y + (y - camera.y) * k,
+    }
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]

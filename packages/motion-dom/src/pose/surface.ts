@@ -37,7 +37,11 @@ export interface GrabOptions {
  * @public
  */
 export interface Surface {
-    grab(layout: PoseLayout, point: Point2, options: GrabOptions): Grip | undefined
+    grab(
+        layout: PoseLayout,
+        point: Point2,
+        options: GrabOptions
+    ): Grip | undefined
 
     /**
      * Release the values with the gesture's velocity, if the surface has
@@ -153,7 +157,10 @@ export interface PlaneOptions {
  *
  * @public
  */
-export function plane({ axis = "x", distance = 1 }: PlaneOptions = {}): Surface {
+export function plane({
+    axis = "x",
+    distance = 1,
+}: PlaneOptions = {}): Surface {
     const axes: ("x" | "y")[] = axis === "both" ? ["x", "y"] : [axis]
     return {
         grab(layout, origin, { bounds }) {

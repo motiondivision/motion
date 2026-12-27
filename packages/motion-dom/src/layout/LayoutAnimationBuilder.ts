@@ -1,8 +1,9 @@
 import { activeScope } from "../scope/active"
 import { capturePose } from "../pose/animate-pose"
 import { liveLayouts } from "../pose/live"
-import { captureShared } from "../pose/shared"
+import { captureSpace } from "../pose/shared"
 import type { PoseLayout } from "../pose/pose"
+import type { Pose } from "../pose/math"
 import { GroupAnimation } from "../animation/GroupAnimation"
 import { supportPlayback } from "../animation/playback"
 import type { AnimationOptions, Transition } from "../animation/types"
@@ -234,18 +235,25 @@ function flushPendingBuilders() {
     const poses: [
         ReturnType<typeof capturePose>,
         PoseLayout,
-        AnimationOptions | undefined,
-        ReturnType<typeof captureShared>
+        AnimationOptions | undefined
     ][] = []
     const posed = new Set<Element>()
+    const owned = new Map<LayoutAnimationBuilder, PoseLayout[]>()
     liveLayouts.forEach((layout) => {
         const owner = builders.find((b) => b.contains(layout.parent))
         if (!owner) return
         ;(layout as any).measure()
-        const shared = captureShared([layout], owner.scope)
-        shared.skip.forEach((el) => posed.add(el))
-        poses.push([capturePose(layout), layout, owner.defaultOptions, shared])
+        owned.set(owner, [...(owned.get(owner) || []), layout])
+        poses.push([capturePose(layout), layout, owner.defaultOptions])
         layout.elements.forEach((el) => posed.add(el))
+    })
+    /**
+     * Layout elements in the 3D spaces poses describe move in that space.
+     */
+    const spaces = [...owned].map(([owner, layouts]) => {
+        const space = captureSpace(owner.scope, layouts)
+        space.skip.forEach((el) => posed.add(el))
+        return [space, owner.defaultOptions] as const
     })
 
     const union = new Map<HTMLElement, IProjectionNode>()
@@ -274,6 +282,7 @@ function flushPendingBuilders() {
         if (result) updatePromises.push(result)
     }
 
+    const poseAnimations: any[] = []
     const commit = () => {
         /**
          * Process all additions before any removals so that, even across
@@ -285,11 +294,13 @@ function flushPendingBuilders() {
          * Flat elements that share an id with a posed item open from it
          * rather than through projection.
          */
-        const returning = poses.map(([, , options, shared]) => {
-            const map = shared.start(options as any)
-            shared.skip.forEach((el) => posed.add(el))
-            return map
-        })
+        const returning = new Map<PoseLayout, Map<number, Pose>>()
+        for (const [space, options] of spaces) {
+            const started = space.start(options as any)
+            space.skip.forEach((el) => posed.add(el))
+            poseAnimations.push(...started.animations)
+            started.returning.forEach((v, k) => returning.set(k, v))
+        }
         for (const builder of builders) {
             builder.reconcileAdditions(newMemberIds, posed)
         }
@@ -303,11 +314,13 @@ function flushPendingBuilders() {
 
         root?.didUpdate()
 
-        poses.forEach(([start, layout, options], i) =>
-            start(
-                layout.arrangement || null,
-                options as any,
-                returning[i].get(layout)
+        poses.forEach(([start, layout, options]) =>
+            poseAnimations.push(
+                start(
+                    layout.arrangement || null,
+                    options as any,
+                    returning.get(layout)
+                )
             )
         )
 
@@ -317,7 +330,7 @@ function flushPendingBuilders() {
          * them in a later microtask step of the same pass.
          */
         microtask.render(() => {
-            for (const builder of builders) builder.finalize()
+            for (const builder of builders) builder.finalize(poseAnimations)
         })
     }
 
@@ -478,7 +491,7 @@ export class LayoutAnimationBuilder {
         return root
     }
 
-    finalize() {
+    finalize(extra: any[] = []) {
         if (this.updateError) {
             this.rejectReady(this.updateError)
             return
@@ -491,6 +504,7 @@ export class LayoutAnimationBuilder {
             }
         })
 
+        extra.forEach((a) => a && animations.add(a))
         this.notifyReady(new GroupAnimation([...animations]))
     }
 }
