@@ -212,6 +212,14 @@ function resolveSpringOptions(options: SpringOptions) {
     return springOptions
 }
 
+/**
+ * What an underdamped spring's exp/sin/cos terms last came to. They
+ * depend only on its physics and t, not on its origin, target or velocity.
+ * Springs made one after another with the same physics share one, as those
+ * of a list do, so when they start together only the first works it out.
+ */
+let lastWave: Record<string, number> = {}
+
 function springGenerator(
     optionsOrVisualDuration:
         | ValueAnimationOptions<number>
@@ -308,12 +316,23 @@ function springGenerator(
 
         /**
          * A is the position coefficient, sinC/cosC the coefficients of the
-         * analytical derivative (px/ms). The exp/sin/cos terms depend only
-         * on t, so they're memoized by t independently of the target: a
-         * spring retargeted every frame samples the same t each frame and
-         * skips the transcendentals entirely.
+         * analytical derivative (px/ms). The exp/sin/cos terms are
+         * memoized by t independently of the target: a spring retargeted
+         * every frame samples the same t each frame and skips the
+         * transcendentals entirely.
          */
-        const c = { A: 0, sinC: 0, cosC: 0, t: -1, env: 0, sin: 0, cos: 0 }
+        const c = { A: 0, sinC: 0, cosC: 0 }
+        const wave =
+            lastWave.decay === decay && lastWave.freq === angularFreq
+                ? lastWave
+                : (lastWave = {
+                      decay,
+                      freq: angularFreq,
+                      t: -1,
+                      env: 0,
+                      sin: 0,
+                      cos: 0,
+                  })
 
         update = () => {
             c.A = (s.velocity + decay * s.delta) / angularFreq
@@ -322,23 +341,23 @@ function springGenerator(
         }
 
         const sample = (t: number) => {
-            if (t !== c.t) {
-                c.t = t
-                c.env = Math.exp(-decay * t)
-                c.sin = Math.sin(angularFreq * t)
-                c.cos = Math.cos(angularFreq * t)
+            if (t !== wave.t) {
+                wave.t = t
+                wave.env = Math.exp(-decay * t)
+                wave.sin = Math.sin(angularFreq * t)
+                wave.cos = Math.cos(angularFreq * t)
             }
         }
 
         // Underdamped spring
         resolveSpring = (t: number) => {
             sample(t)
-            return s.target - c.env * (c.A * c.sin + s.delta * c.cos)
+            return s.target - wave.env * (c.A * wave.sin + s.delta * wave.cos)
         }
 
         resolveVelocity = (t: number) => {
             sample(t)
-            return c.env * (c.sinC * c.sin + c.cosC * c.cos)
+            return wave.env * (c.sinC * wave.sin + c.cosC * wave.cos)
         }
     } else if (dampingRatio === 1) {
         const c = { C: 0 }

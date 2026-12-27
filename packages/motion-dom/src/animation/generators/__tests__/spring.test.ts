@@ -32,6 +32,32 @@ describe("spring", () => {
         }
     })
 
+    test("springs with the same physics are sampled independently", () => {
+        const physics = { stiffness: 200, damping: 14 }
+        const create = () => [
+            spring({ ...physics, keyframes: [0, 100] }),
+            spring({ ...physics, keyframes: [50, -20], velocity: 300 }),
+        ]
+        const times = [0, 16, 16, 100, 33, 500]
+        const [a, b] = create()
+        const expected = [a, b].map((generator) =>
+            times.map((t) => [generator.next(t).value, generator.velocity!(t)])
+        )
+
+        const together = create()
+        times.forEach((t, i) => {
+            const offset = times.length - 1 - i
+            expect(together[0].next(t).value).toBe(expected[0][i][0])
+            expect(together[1].next(times[offset]).value).toBe(
+                expected[1][offset][0]
+            )
+            expect(together[0].velocity!(t)).toBe(expected[0][i][1])
+            expect(together[1].velocity!(times[offset])).toBe(
+                expected[1][offset][1]
+            )
+        })
+    })
+
     test("Runs animations with default values ", () => {
         expect(animateSync(spring({ keyframes: [0, 1] }), 200)).toEqual([
             0, 1, 1, 1, 1, 1, 1, 1,
