@@ -108,7 +108,16 @@ function resolvePhysics(value: number | undefined, canBeZero?: boolean) {
     return undefined
 }
 
-export function getSpringOptions(options: SpringOptions) {
+export const getSpringOptions = (options: SpringOptions) => ({
+    ...options,
+    ...resolveSpringOptions(options),
+})
+
+/**
+ * Only what the generator reads. Every spring value resolves these as it
+ * starts, and its options are many, so they aren't copied too.
+ */
+function resolveSpringOptions(options: SpringOptions) {
     /**
      * Resolve physics before choosing between physics- and duration-based
      * resolution, so an invalid stiffness doesn't also silently discard a
@@ -119,7 +128,7 @@ export function getSpringOptions(options: SpringOptions) {
     const validMass = resolvePhysics(options.mass as number)
 
     const springOptions = {
-        ...options,
+        duration: options.duration,
         stiffness: validStiffness ?? defaultStiffness,
         damping: validDamping ?? defaultDamping,
         mass: validMass ?? defaultMass,
@@ -234,7 +243,7 @@ function springGenerator(
         duration,
         isResolvedFromDuration,
         isTimeDefined,
-    } = getSpringOptions(options)
+    } = resolveSpringOptions(options)
 
     /**
      * A duration spring must end exactly at its duration, and it's settled
