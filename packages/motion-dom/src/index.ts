@@ -108,6 +108,7 @@ export {
 export * from "./gestures/hover"
 export * from "./gestures/pan/PanSession"
 export * from "./gestures/pan/types"
+export * from "./gestures/constrain"
 export * from "./gestures/pinch"
 export * from "./gestures/press"
 export * from "./gestures/press/types"

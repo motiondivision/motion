@@ -1,4 +1,4 @@
-import { Axis, invariant, noop, Point } from "motion-utils"
+import { Axis, BoundingBox, invariant, noop, Point } from "motion-utils"
 import type { ValueAnimationTransition } from "../../animation/types"
 import { getVariableValue } from "../../animation/utils/css-variables-conversion"
 import { isCSSVariableToken } from "../../animation/utils/is-css-variable"
@@ -27,6 +27,7 @@ import { addValueToWillChange } from "../../value/will-change/add-will-change"
 import type { PanInfo } from "../pan/types"
 import { PanSession } from "../pan/PanSession"
 import { isElementTextInput } from "../press/utils/is-text-input"
+import { constraintsHooks } from "../constrain/store"
 import { elementDragControls } from "./state/controls"
 import { setDragLock } from "./state/set-active"
 import type { DragPointConstraint, ResolvedConstraints } from "./types"
@@ -93,7 +94,13 @@ export type ReleaseAxis = (
     axis: DragDirection,
     value: MotionValue<number>,
     transition: ValueAnimationTransition<number>,
-    element: VisualElement<HTMLElement>
+    element: VisualElement<HTMLElement>,
+    /**
+     * Where the release rests if animations are skipped, and the target
+     * that decides whether it runs at all. Inertia otherwise finds its
+     * own.
+     */
+    target?: number
 ) => Promise<void>
 
 export class BaseDragControls {
@@ -288,9 +295,14 @@ export class BaseDragControls {
                 onDirectionLock && onDirectionLock(this.currentDirection)
             }
 
+            /**
+             * Pinch can change the scale mid-drag, so follow it.
+             */
             // Update each point with the latest position
-            this.updateAxis("x", offset)
-            this.updateAxis("y", offset)
+            if (!constraintsHooks.get?.(this)?.drag(this as any, offset)) {
+                this.updateAxis("x", offset)
+                this.updateAxis("y", offset)
+            }
             this.point && this.point.move()
 
             /**
@@ -428,6 +440,10 @@ export class BaseDragControls {
 
     private resolveConstraints() {
         const { dragConstraints, dragElastic } = this.getProps()
+        this.elastic = resolveDragElastic(dragElastic)
+
+        if (constraintsHooks.get?.(this)?.limit(this as any, false, true))
+            return
 
         if (isElementConstraints(dragConstraints)) {
             /**
@@ -448,7 +464,8 @@ export class BaseDragControls {
              * Relative constraints are already in the space of the x/y
              * motion values.
              */
-            const { top, left, bottom, right } = dragConstraints
+            const { top, left, bottom, right } =
+                dragConstraints as Partial<BoundingBox>
             this.constraints = {
                 x: calcRelativeAxisConstraints(left, right),
                 y: calcRelativeAxisConstraints(top, bottom),
@@ -456,8 +473,6 @@ export class BaseDragControls {
         } else {
             this.constraints = false
         }
-
-        this.elastic = resolveDragElastic(dragElastic)
     }
 
     private resolveRefConstraints() {
@@ -565,6 +580,10 @@ export class BaseDragControls {
                 .then(onDragTransitionEnd)
         }
 
+        const released = constraintsHooks
+            .get?.(this)
+            ?.release(this as any, axisVelocity, dragSnapToOrigin)
+        if (released) return released.then(onDragTransitionEnd)
         const constraints: Partial<ResolvedConstraints> = this.constraints || {}
 
         const momentumAnimations = eachAxis((axis) => {
@@ -594,6 +613,26 @@ export class BaseDragControls {
 
         // Run all animations and then resolve the new drag constraints.
         return Promise.all(momentumAnimations).then(onDragTransitionEnd)
+    }
+
+    /**
+     * Release one axis with a transition, for constraints that set their
+     * own release (see constrain()).
+     */
+    startAxisValueAnimation(
+        axis: DragDirection,
+        transition: ValueAnimationTransition<number>,
+        target?: number
+    ) {
+        const value = this.getAxisMotionValue(axis)
+        addValueToWillChange(this.visualElement, axis)
+        return this.releaseAxis(
+            axis,
+            value,
+            transition,
+            this.visualElement,
+            target
+        )
     }
 
     stopAnimation() {
@@ -654,6 +693,7 @@ export class BaseDragControls {
         const { drag, dragConstraints } = this.getProps()
         const { projection } = this.visualElement
         if (
+            constraintsHooks.get?.(this) ||
             !isElementConstraints(dragConstraints) ||
             !projection ||
             !this.constraints
@@ -755,6 +795,7 @@ export class BaseDragControls {
     addListeners() {
         if (!this.visualElement.current) return
         elementDragControls.set(this.visualElement, this)
+        constraintsHooks.sync?.(this)
         const element = this.visualElement.current
 
         /**
@@ -779,6 +820,8 @@ export class BaseDragControls {
             const constraintsElement =
                 isElementConstraints(dragConstraints) &&
                 resolveConstraintsElement(dragConstraints)
+
+            if (constraintsHooks.get?.(this)) return
 
             if (constraintsElement) {
                 this.constraints = this.resolveRefConstraints()
@@ -857,6 +900,7 @@ export class BaseDragControls {
             stopMeasureLayoutListener()
             stopLayoutUpdateListener()
             stopResizeObservers?.()
+            constraintsHooks.remove?.(this)
         }
     }
 

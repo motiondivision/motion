@@ -20,9 +20,11 @@ import type { ReleaseAxis } from "./VisualElementDragControls"
 function dragInertia(options: ValueAnimationOptions<number>) {
     /**
      * As in canAnimate(), identical keyframes don't start inertia. Avoid
-     * modifying the target of an axis that hasn't moved from its origin.
+     * modifying the target of an axis that hasn't moved from its origin,
+     * unless the origin is outside its limits.
      */
-    if (!options.keyframes[0]) {
+    const { keyframes, min = -Infinity, max = Infinity } = options
+    if (!keyframes[0] && min <= 0 && max >= 0) {
         const state = { done: true, value: 0 }
         return { calculatedDuration: 0, next: () => state }
     }
@@ -44,10 +46,16 @@ function dragInertia(options: ValueAnimationOptions<number>) {
  * Drag has already converted both axes to pixels. Inertia runs entirely on
  * the main thread, so it can use the same numeric driver as a follower.
  */
-export const releaseAxis: ReleaseAxis = (axis, value, transition, element) => {
+export const releaseAxis: ReleaseAxis = (
+    axis,
+    value,
+    transition,
+    element,
+    target = 0
+) => {
     // The development inspector can pause, scrub and replay a release.
     if (process.env.NODE_ENV !== "production" && isInspected()) {
-        return releaseWithPlayback(axis, value, transition, element)
+        return releaseWithPlayback(axis, value, transition, element, target)
     }
 
     return value.start((complete) => {
@@ -68,7 +76,7 @@ export const releaseAxis: ReleaseAxis = (axis, value, transition, element) => {
             transition.duration === 0
         ) {
             frame.update(() => {
-                onUpdate(0)
+                onUpdate(target)
                 onComplete()
             })
             return
