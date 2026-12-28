@@ -1,4 +1,5 @@
 import { frame, frameData, frameSteps } from "../../frameloop"
+import { flushFrame } from "../../frameloop/flush-frame"
 import { time } from "../../frameloop/sync-time"
 import { motionValue } from "../../value"
 import { animateSingleValue } from "../animate/single-value"
@@ -82,11 +83,8 @@ describe("start time", () => {
             animation = animateSingleValue(x, 100, { ...linear, duration: 1 })
         })
 
-        // Like the projection's post-commit flush, stamped with the stale clock
-        frameData.timestamp = time.now()
-        frameData.isProcessing = true
-        frameSteps.update.process(frameData)
-        frameData.isProcessing = false
+        // The projection's post-commit flush, stamped with the stale clock
+        flushFrame()
 
         processFrame(100)
         expect(x.get()).toBe(0)
