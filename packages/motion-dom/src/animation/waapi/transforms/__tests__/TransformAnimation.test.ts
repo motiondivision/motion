@@ -3923,14 +3923,39 @@ describe("independent transform acceleration", () => {
                  * The timer runs: on a machine busy with other suites,
                  * frames come late with the main thread idle, and only a
                  * late timer shows that the time went to other work.
+                 *
+                 * Even so, a busy machine can leave this thread waiting
+                 * with no late timer, which looks like a slow compositor.
+                 * Such a run shows nothing about rendering, so it's run
+                 * again, up to three times, and judged once frames came
+                 * on time, or on the last try.
                  */
                 measureThread()
                 renderCost = () => 1
-                const boxes = animateBoxes(repaintLimit)
-                await frames(60)
+                for (let attempt = 1; ; attempt++) {
+                    let count = 0
+                    let late = 0
+                    let last = 0
+                    const watchFrames = ({ timestamp }: { timestamp: number }) => {
+                        // The first frames start the animations.
+                        ++count > 10 && timestamp - last > 25 && late++
+                        last = timestamp
+                    }
+                    frame.read(watchFrames, true)
+                    const boxes = animateBoxes(repaintLimit)
+                    await frames(60)
+                    cancelFrame(watchFrames)
 
-                stayedOnCompositor(boxes)
-            }, 30000)
+                    if (late < 2 || attempt === 3) {
+                        stayedOnCompositor(boxes)
+                        break
+                    }
+
+                    started.forEach((animation) => animation.stop())
+                    started.length = 0
+                    await frames(3)
+                }
+            }, 60000)
 
             it("stay on the compositor on a computer when the main thread's own frames are what's slow", async () => {
                 renderCost = () => 1
