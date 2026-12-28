@@ -1,0 +1,110 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            /*
+             * ?nested puts the stage inside a rotated, scaled ancestor,
+             * to check the pointer is read through transforms.
+             */
+            #outer {
+                position: absolute;
+                left: 60px;
+                top: 60px;
+                width: 900px;
+                height: 500px;
+            }
+
+            .nested #outer {
+                transform: rotate(8deg) scale(0.8);
+            }
+
+            #stage {
+                position: relative;
+                width: 900px;
+                height: 500px;
+                perspective: 1000px;
+                background: #111;
+                overflow: hidden;
+            }
+
+            .card {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: 120px;
+                height: 160px;
+                margin: -80px 0 0 -60px;
+                background: linear-gradient(135deg, #ff2d6f, #24123a);
+            }
+        </style>
+    </head>
+    <body>
+        <div id="outer"><div id="stage"></div></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { motionValue, paginate, pose, drag, wheel } =
+                window.MotionPose
+
+            const params = new URLSearchParams(location.search)
+            if (params.has("nested")) document.body.classList.add("nested")
+
+            const stage = document.getElementById("stage")
+            const cards = Array.from({ length: 9 }, (_, i) => {
+                const card = document.createElement("div")
+                card.className = "card"
+                card.dataset.index = i
+                stage.appendChild(card)
+                return card
+            })
+
+            const pages = paginate(3, { count: cards.length })
+            const pitch = motionValue(Number(params.get("pitch") || 180))
+
+            const shelf = {
+                value: pages,
+                at: (i, p) => ({ x: (i - p) * pitch.get() }),
+            }
+            const helix = {
+                value: pages,
+                at(i, p) {
+                    const d = i - p
+                    return {
+                        x: d * pitch.get(),
+                        y: 90 * Math.sin(d),
+                        z: 150 * (Math.cos(d) - 1),
+                        rotateY: 25 * Math.sin(d),
+                    }
+                },
+            }
+
+            const layout = pose(
+                cards,
+                params.get("arrangement") === "helix" ? helix : shelf
+            )
+            drag(layout)
+            wheel(layout)
+
+            let changes = 0
+            pages.on("change", () => changes++)
+
+            window.example = {
+                layout,
+                pages,
+                pitch,
+                shelf,
+                helix,
+                state: () => ({
+                    position: pages.get(),
+                    target: pages.target,
+                    held: pages.held,
+                    animating: pages.isAnimating(),
+                    changes,
+                    captured: stage.hasPointerCapture(1),
+                }),
+            }
+        </script>
+    </body>
+</html>

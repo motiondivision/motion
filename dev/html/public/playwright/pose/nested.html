@@ -1,0 +1,65 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            #stage {
+                position: absolute;
+                left: 40px;
+                top: 40px;
+                width: 800px;
+                height: 500px;
+                perspective: 800px;
+                background: #111;
+            }
+
+            .card {
+                position: absolute;
+                left: 300px;
+                top: 130px;
+                width: 200px;
+                height: 240px;
+                background: #c36;
+            }
+
+            #knob {
+                position: absolute;
+                left: 20px;
+                top: 20px;
+                width: 40px;
+                height: 40px;
+                background: #fff;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="stage">
+            <div class="card"><div id="knob"></div></div>
+            <div class="card"></div>
+        </div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { pose, drag, motionValue } = window.MotionPose
+
+            const params = new URLSearchParams(location.search)
+            const turn = Number(params.get("turn") || 0)
+            const p = motionValue(0)
+            const layout = pose(document.querySelectorAll(".card"), {
+                value: p,
+                at: (i, v) => ({ x: (i - v) * 260, rotateY: i ? 0 : turn }),
+            })
+            drag(layout)
+            window.MotionDOM.drag("#knob", { momentum: false })
+
+            window.example = {
+                position: () => p.get(),
+                knob: () => {
+                    const r = document.getElementById("knob").getBoundingClientRect()
+                    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+                },
+            }
+        </script>
+    </body>
+</html>

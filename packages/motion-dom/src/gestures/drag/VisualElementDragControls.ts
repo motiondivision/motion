@@ -121,6 +121,12 @@ export class BaseDragControls {
     originPoint: Point = { x: 0, y: 0 }
 
     /**
+     * Maps pointer movement into the element's parent's own pixels, for
+     * values. Callbacks still get page points.
+     */
+    local?: { map(info: PanInfo): PanInfo; end(): void }
+
+    /**
      * The permitted boundaries of travel, in pixels.
      */
     private constraints: ResolvedConstraints | false = false
@@ -286,7 +292,7 @@ export class BaseDragControls {
             // If we didn't successfully receive the gesture lock, early return.
             if (!dragPropagation && !this.openDragLock) return
 
-            const { offset } = info
+            const { offset } = this.local ? this.local.map(info) : info
             // Attempt to detect drag direction if directionLock is true
             if (dragDirectionLock && this.currentDirection === null) {
                 this.currentDirection = getCurrentDirection(offset)
@@ -393,11 +399,14 @@ export class BaseDragControls {
         const finalPanInfo = panInfo || this.latestPanInfo
 
         const isDragging = this.isDragging
+        const { velocity } =
+            (isDragging && finalPanInfo && this.local?.map(finalPanInfo)) ||
+            finalPanInfo ||
+            {}
         this.cancel()
         if (!isDragging || !finalPanInfo || !finalEvent) return
 
-        const { velocity } = finalPanInfo
-        this.startAnimation(velocity, dragAxes)
+        this.startAnimation(velocity!, dragAxes)
 
         const { onDragEnd } = this.getProps()
         if (onDragEnd) {
@@ -416,6 +425,7 @@ export class BaseDragControls {
 
     cancel() {
         this.isDragging = false
+        this.local?.end()
 
         const { projection, animationState } = this.visualElement
 

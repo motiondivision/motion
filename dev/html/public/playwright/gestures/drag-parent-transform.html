@@ -27,7 +27,19 @@
             const params = new URLSearchParams(window.location.search)
             const container = document.getElementById("container")
 
-            if (params.has("rotate")) {
+            if (params.has("static")) {
+                /**
+                 * A static parent inside a transformed ancestor: the
+                 * ancestor contains the box's position, not the parent.
+                 */
+                const outer = document.createElement("div")
+                outer.style.cssText = `position: absolute; left: 100px; top: 100px; width: 400px; height: 400px; transform-origin: 0 0; transform: ${params.get(
+                    "static"
+                )}`
+                container.style.cssText = "width: 200px; height: 100px"
+                container.replaceWith(outer)
+                outer.appendChild(container)
+            } else if (params.has("rotate")) {
                 container.style.cssText = `position: absolute; top: 0; left: 0; width: 400px; height: 400px; transform: rotate(${params.get(
                     "rotate"
                 )}deg)`
@@ -37,7 +49,12 @@
                 }); transform-origin: top left`
             }
 
-            drag("#box", { elastic: 0, momentum: false })
+            window.points = []
+            drag("#box", {
+                elastic: 0,
+                momentum: false,
+                onMove: (event, info) => window.points.push(info.point),
+            })
         </script>
     </body>
 </html>

@@ -23,6 +23,12 @@
             "import": "./dist/es/mini.mjs",
             "default": "./dist/cjs/mini.js"
         },
+        "./pose": {
+            "types": "./dist/pose.d.ts",
+            "require": "./dist/cjs/pose.js",
+            "import": "./dist/es/pose.mjs",
+            "default": "./dist/cjs/pose.js"
+        },
         "./three": {
             "types": "./dist/three.d.ts",
             "require": "./dist/cjs/three.js",

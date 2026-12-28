@@ -224,8 +224,7 @@ export function wheel(
          */
         if (value.holder && !isHeld()) return
 
-        const delta =
-            -(event.deltaMode === 1 ? primary * lineHeight : primary)
+        const delta = -(event.deltaMode === 1 ? primary * lineHeight : primary)
         if (!delta) return
 
         clearTimeout(timer)

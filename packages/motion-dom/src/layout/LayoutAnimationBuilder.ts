@@ -1,4 +1,5 @@
 import { activeScope } from "../scope/active"
+import { poseHooks } from "../pose/live"
 import { GroupAnimation } from "../animation/GroupAnimation"
 import { supportPlayback } from "../animation/playback"
 import type { AnimationOptions, Transition } from "../animation/types"
@@ -222,11 +223,20 @@ function flushPendingBuilders() {
         }
     }
 
+    /**
+     * Posed items animate with their layout, from where they're shown,
+     * so they also move correctly inside 3D and transformed parents.
+     * Projection leaves them alone.
+     */
+    const poses = poseHooks.layout?.(builders)
+    const posed = poses?.posed || new Set<Element>()
+
     const union = new Map<HTMLElement, IProjectionNode>()
     for (const element of sortDocumentOrder(
         targets.keys(),
         builders.length > 1
     )) {
+        if (posed.has(element)) continue
         const owners = targets.get(element)!
         const node = prepareNode(
             element,
@@ -254,8 +264,13 @@ function flushPendingBuilders() {
          * same layoutId was added in this commit.
          */
         const newMemberIds = new Set<string>()
+        /**
+         * Flat elements that share an id with a posed item open from it
+         * rather than through projection.
+         */
+        poses?.update()
         for (const builder of builders) {
-            builder.reconcileAdditions(newMemberIds)
+            builder.reconcileAdditions(newMemberIds, posed)
         }
         for (const builder of builders) {
             builder.reconcileRemovals(newMemberIds)
@@ -267,13 +282,17 @@ function flushPendingBuilders() {
 
         root?.didUpdate()
 
+        const poseAnimations = poses?.start()
+
         /**
          * The root flushes the update on a microtask, synchronously
          * processing the frame that creates the layout animations. Collect
          * them in a later microtask step of the same pass.
          */
         microtask.render(() => {
-            for (const builder of builders) builder.finalize()
+            for (const builder of builders) {
+                builder.finalize(poseAnimations?.get(builder))
+            }
         })
     }
 
@@ -300,9 +319,9 @@ export class LayoutAnimationBuilder {
     private updateError: unknown
 
     constructor(
-        private scope: LayoutAnimationScope,
+        readonly scope: LayoutAnimationScope,
         private updateDom: () => void | Promise<void>,
-        private defaultOptions?: AnimationOptions
+        readonly defaultOptions?: AnimationOptions
     ) {
         registerLayoutProjection()
         supportPlayback()
@@ -341,6 +360,10 @@ export class LayoutAnimationBuilder {
         })
     }
 
+    contains(element: Element) {
+        return this.scope.contains(element)
+    }
+
     collectTargets() {
         return collectLayoutElements(this.scope)
     }
@@ -359,9 +382,9 @@ export class LayoutAnimationBuilder {
         return undefined
     }
 
-    reconcileAdditions(newMemberIds: Set<string>) {
+    reconcileAdditions(newMemberIds: Set<string>, skip?: Set<Element>) {
         for (const element of collectLayoutElements(this.scope)) {
-            if (this.tracked.has(element)) continue
+            if (this.tracked.has(element) || skip?.has(element)) continue
             const node = prepareNode(element, this.transitionFor(element))
             this.adopt(element, node)
             node.options.layoutId && newMemberIds.add(node.options.layoutId)
@@ -430,7 +453,7 @@ export class LayoutAnimationBuilder {
         return root
     }
 
-    finalize() {
+    finalize(extra: unknown[] = []) {
         if (this.updateError) {
             this.rejectReady(this.updateError)
             return
@@ -443,6 +466,7 @@ export class LayoutAnimationBuilder {
             }
         })
 
+        extra.forEach((a) => a && animations.add(a as any))
         this.notifyReady(new GroupAnimation([...animations]))
     }
 }

@@ -1,0 +1,305 @@
+<html>
+    <head>
+        <link rel="icon" href="data:," />
+        <style>
+            body {
+                margin: 0;
+            }
+
+            .stage {
+                position: absolute;
+                left: 100px;
+                top: 50px;
+                width: 600px;
+                height: 450px;
+                perspective: 800px;
+            }
+
+            .plane {
+                position: absolute;
+                left: 50px;
+                top: 50px;
+                width: 500px;
+                height: 350px;
+                background: #eee;
+            }
+
+            .container {
+                position: absolute;
+                left: 250px;
+                top: 150px;
+                width: 400px;
+                height: 300px;
+                background: #eee;
+            }
+
+            .card {
+                position: absolute;
+                left: 100px;
+                top: 60px;
+                width: 300px;
+                height: 220px;
+                background: #ccc;
+            }
+
+            .box {
+                position: absolute;
+                left: 20px;
+                top: 30px;
+                width: 120px;
+                height: 90px;
+                background: #00cc88;
+            }
+
+            .box.moved {
+                left: 330px;
+                top: 220px;
+                width: 150px;
+                height: 110px;
+            }
+
+            .container .box.moved,
+            .card .box.moved {
+                left: 140px;
+                top: 110px;
+                width: 120px;
+                height: 90px;
+            }
+
+            .modal {
+                border-radius: 30px;
+                position: absolute;
+                left: 230px;
+                translate: -50% 0;
+                top: 520px;
+                width: 300px;
+                height: 200px;
+                background: #ff2d6f;
+            }
+
+            .ghost {
+                visibility: hidden;
+            }
+
+            [hidden] {
+                display: none;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { pose, animateLayout, frame } = window.MotionPose
+            const { animate } = window.Motion
+
+            const root = document.getElementById("root")
+            const html = (markup) => {
+                root.innerHTML = markup
+                return (id) => document.getElementById(id)
+            }
+
+            function probe(element) {
+                if (element.probes) return element.probes
+                element.probes = [
+                    [0, 0],
+                    [1, 0],
+                    [1, 1],
+                    [0, 1],
+                ].map(([x, y]) => {
+                    const dot = document.createElement("div")
+                    dot.style.cssText = `position:absolute;width:0;height:0;left:${
+                        x * 100
+                    }%;top:${y * 100}%;pointer-events:none`
+                    element.appendChild(dot)
+                    return dot
+                })
+                return element.probes
+            }
+
+            /**
+             * The element's corners as shown, clockwise from top-left.
+             */
+            const corners = (element) =>
+                probe(element).flatMap((dot) => {
+                    const { left, top } = dot.getBoundingClientRect()
+                    return [left, top]
+                })
+
+            const nextFrame = () =>
+                new Promise((resolve) => frame.postRender(() => resolve()))
+
+            async function seek(controls, time) {
+                controls.time = time
+                await nextFrame()
+                await nextFrame()
+            }
+
+            /**
+             * Corners of `elements` at each time of a paused animation.
+             */
+            async function sample(controls, times, elements) {
+                controls.pause()
+                const out = []
+                for (const time of times) {
+                    await seek(controls, time)
+                    out.push(elements.map(corners))
+                }
+                return out
+            }
+
+            const linear = { duration: 10, ease: "linear" }
+            const tilt = { at: () => ({ rotateY: 35, rotateX: 15 }) }
+
+            window.cases = {
+                /**
+                 * A box moves across a posed plane tilted in perspective.
+                 */
+                async plane() {
+                    const $ = html(`
+                        <div class="stage"><div class="plane" id="plane">
+                            <div class="box ghost" id="start"></div>
+                            <div class="box ghost" id="mid" style="left:175px;top:125px;width:135px;height:100px"></div>
+                            <div class="box ghost moved" id="end"></div>
+                            <div class="box" id="box" data-layout></div>
+                        </div></div>`)
+                    pose([$("plane")], tilt)
+                    const expected = ["start", "mid", "end"].map((id) =>
+                        corners($(id))
+                    )
+                    const controls = await animateLayout(
+                        () => $("box").classList.add("moved"),
+                        linear
+                    )
+                    const shown = await sample(controls, [0, 5, 10], [$("box")])
+                    return { expected, shown: shown.map(([c]) => c) }
+                },
+
+                /**
+                 * The posed container turns in the same update the box
+                 * moves within it.
+                 */
+                async turns() {
+                    const $ = html(`
+                        <div class="container ghost" style="transform: rotate(40deg)">
+                            <div class="box moved ghost" id="end"></div>
+                        </div>
+                        <div class="container" id="container">
+                            <div class="box" id="box" data-layout></div>
+                        </div>`)
+                    const container = pose([$("container")])
+                    const start = corners($("box"))
+                    const end = corners($("end"))
+                    const controls = await animateLayout(() => {
+                        container.set({ at: () => ({ rotateZ: 40 }) })
+                        $("box").classList.add("moved")
+                    }, linear)
+                    const shown = await sample(controls, [0, 5, 10], [$("box")])
+                    return { start, end, shown: shown.map(([c]) => c) }
+                },
+
+                /**
+                 * Poses inside poses: a turned card on a tilted plane.
+                 */
+                async nested() {
+                    const $ = html(`
+                        <div class="stage"><div class="plane" id="plane">
+                            <div class="card" id="card">
+                                <div class="box ghost" id="start"></div>
+                                <div class="box ghost" id="mid" style="left:80px;top:70px;width:120px;height:90px"></div>
+                                <div class="box ghost moved" id="end"></div>
+                                <div class="box" id="box" data-layout></div>
+                            </div>
+                        </div></div>`)
+                    pose([$("plane")], tilt)
+                    pose([$("card")], { at: () => ({ rotateZ: 20, z: 30 }) })
+                    const expected = ["start", "mid", "end"].map((id) =>
+                        corners($(id))
+                    )
+                    const controls = await animateLayout(
+                        () => $("box").classList.add("moved"),
+                        linear
+                    )
+                    const shown = await sample(controls, [0, 5, 10], [$("box")])
+                    return { expected, shown: shown.map(([c]) => c) }
+                },
+
+                /**
+                 * A box on the tilted plane opens into a flat modal that
+                 * shares its id, and closes again.
+                 */
+                async shared(crossfade) {
+                    const $ = html(`
+                        <div class="stage"><div class="plane" id="plane">
+                            <div class="box" id="box" data-layout-id="item" style="border-radius: 10px"></div>
+                        </div></div>
+                        <div class="modal" id="modal" data-layout-id="item" hidden></div>`)
+                    pose([$("plane")], tilt)
+                    const box = corners($("box"))
+                    $("modal").hidden = false
+                    const modal = corners($("modal"))
+                    $("modal").hidden = true
+
+                    const open = await animateLayout(() => {
+                        $("modal").hidden = false
+                        if (!crossfade) $("box").hidden = true
+                    }, linear)
+                    open.pause()
+                    await seek(open, 0)
+                    const radius = getComputedStyle($("modal")).borderTopLeftRadius
+                    const opening = await sample(
+                        open,
+                        [0, 5],
+                        crossfade ? [$("modal"), $("box")] : [$("modal")]
+                    )
+                    const opacity = [
+                        getComputedStyle($("modal")).opacity,
+                        getComputedStyle($("box")).opacity,
+                    ]
+                    open.time = 10
+                    open.play()
+                    await open.finished
+                    await nextFrame()
+                    const opened = corners($("modal"))
+
+                    $("box").hidden = false
+                    const close = await animateLayout(() => {
+                        $("modal").hidden = true
+                    }, linear)
+                    const closing = await sample(close, [0, 10], [$("box")])
+                    return {
+                        box,
+                        modal,
+                        opening,
+                        opacity,
+                        radius,
+                        opened,
+                        closing: closing.map(([c]) => c),
+                    }
+                },
+
+                /**
+                 * The box's own x moves it on top of the layout move.
+                 */
+                async own() {
+                    const $ = html(`
+                        <div class="stage"><div class="plane" id="plane">
+                            <div class="box ghost" id="mid" style="left:220px;top:125px;width:135px;height:100px"></div>
+                            <div class="box" id="box" data-layout></div>
+                        </div></div>`)
+                    pose([$("plane")], tilt)
+                    animate($("box"), { x: 50 }, { duration: 0 })
+                    await nextFrame()
+                    const expected = corners($("mid"))
+                    const controls = await animateLayout(
+                        () => $("box").classList.add("moved"),
+                        linear
+                    )
+                    const [[mid]] = await sample(controls, [5], [$("box")])
+                    return { expected, shown: mid }
+                },
+            }
+            window.ready = true
+        </script>
+    </body>
+</html>
