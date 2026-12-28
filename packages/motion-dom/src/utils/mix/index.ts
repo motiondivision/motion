@@ -25,10 +25,13 @@ function mixUnit(from: string, to: string): Mixer<string> | undefined {
 }
 
 /**
- * Elements that animate together often animate between the same strings.
- * A string's mixer keeps nothing between calls, so they share one.
+ * The last pair of strings and its mixer. Elements that animate together often
+ * animate between the same strings, and a string's mixer keeps nothing between
+ * calls, so they can share one.
  */
-const stringMixers = /* @__PURE__ */ new Map<string, Mixer<any>>()
+let lastFrom: string | undefined
+let lastTo: string | undefined
+let lastMixer: Mixer<any>
 
 export function mix<T>(from: T, to: T): Mixer<T>
 export function mix(from: number, to: number, p: number): number
@@ -42,18 +45,16 @@ export function mix<T>(from: T, to: T, p?: T): Mixer<T> | number {
     }
 
     if (typeof from === "string" && typeof to === "string") {
-        const key = from + "\0" + to
-        let mixer: Mixer<any> | undefined =
-            mixUnit(from, to) || stringMixers.get(key)
+        const mixer = mixUnit(from, to)
+        if (mixer) return mixer as Mixer<T>
 
-        if (!mixer) {
-            mixer = getMixer(from)(from as any, to as any) as Mixer<any>
-            // Interrupted animations each start from a new string
-            if (stringMixers.size > 20) stringMixers.clear()
-            stringMixers.set(key, mixer)
+        if (from !== lastFrom || to !== lastTo) {
+            lastMixer = getMixer(from)(from as any, to as any) as Mixer<any>
+            lastFrom = from
+            lastTo = to
         }
 
-        return mixer
+        return lastMixer
     }
 
     return getMixer(from)(from as any, to as any) as Mixer<T>

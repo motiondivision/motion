@@ -82,6 +82,7 @@ test("mixComplex doesn't mix when a value has no pair", () => {
     expectImmediate("1px #000", "1px #000 #fff")
     expectImmediate("1px #000 #fff", "1px #000")
     expectImmediate("1px var(--a)", "1px 2px")
+    expectImmediate("1px var(--a)", "1px")
     expectImmediate("1px", "1px 2px")
 })
 
