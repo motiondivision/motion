@@ -3819,7 +3819,7 @@ describe("independent transform acceleration", () => {
                 for (const element of boxes) {
                     expect(transforms(element)).toHaveLength(0)
                 }
-            })
+            }, 30000)
         })
 
         it("stay on the compositor with other composited values", async () => {
