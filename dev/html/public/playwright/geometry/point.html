@@ -1,0 +1,514 @@
+<html>
+    <head>
+        <link rel="icon" href="data:," />
+        <style>
+            body {
+                margin: 0;
+                font: 12px sans-serif;
+            }
+            .box {
+                position: absolute;
+                width: 200px;
+                height: 120px;
+                background: #ddd;
+            }
+            .marker {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 0;
+                height: 0;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const {
+                point,
+                pose,
+                animatePose,
+                animateLayout,
+                frame,
+                motionValue,
+                styleEffect,
+                transformValue,
+            } = window.MotionPose
+            const { animate } = window.Motion
+
+            const root = document.getElementById("root")
+            const html = (markup) => {
+                root.innerHTML = markup
+                return (id) => document.getElementById(id)
+            }
+
+            /**
+             * Ground truth: a zero-size child at [u, v] of a positioned,
+             * borderless element, measured by the browser.
+             */
+            /**
+             * The same at pixels `x, y` of `el`'s padding box, for a point
+             * on a static child.
+             */
+            function truthAt(el, x, y) {
+                const dot = document.createElement("div")
+                dot.style.cssText = `position:absolute;width:0;height:0;left:${x}px;top:${y}px;pointer-events:none`
+                el.appendChild(dot)
+                return () => {
+                    const r = dot.getBoundingClientRect()
+                    return { x: r.left, y: r.top }
+                }
+            }
+
+            function truth(el, u = 0.5, v = 0.5) {
+                const dot = document.createElement("div")
+                dot.style.cssText = `position:absolute;width:0;height:0;left:${
+                    u * 100
+                }%;top:${v * 100}%;pointer-events:none`
+                el.appendChild(dot)
+                return () => {
+                    const r = dot.getBoundingClientRect()
+                    return { x: r.left, y: r.top }
+                }
+            }
+
+            /**
+             * A marker positioned from a point in `overlay`, as an app
+             * would, measured where it's drawn.
+             */
+            function follow(value, overlay) {
+                const marker = document.createElement("div")
+                marker.className = "marker"
+                overlay.appendChild(marker)
+                styleEffect(marker, {
+                    x: transformValue(() => value.get()?.x ?? -9999),
+                    y: transformValue(() => value.get()?.y ?? -9999),
+                })
+                return () => {
+                    const r = marker.getBoundingClientRect()
+                    return { x: r.left, y: r.top }
+                }
+            }
+
+            const frames = (n = 2) =>
+                new Promise((resolve) => {
+                    const step = () =>
+                        --n ? requestAnimationFrame(step) : setTimeout(resolve)
+                    requestAnimationFrame(step)
+                })
+
+            /**
+             * After a frame and its microtasks, before the next: what is
+             * painted. The document timeline, which WAAPI animations
+             * sample, keeps the same time until the next frame.
+             */
+            const read = () =>
+                new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+
+            /**
+             * Each frame for `n` frames, the marker's distance from the
+             * truth as painted.
+             */
+            async function track(n, marker, real) {
+                const errors = []
+                for (let i = 0; i < n; i++) {
+                    await read()
+                    const a = marker()
+                    const b = real()
+                    errors.push(Math.hypot(a.x - b.x, a.y - b.y))
+                }
+                return Math.max(...errors)
+            }
+
+            const near = (value, real) => {
+                const v = value.get()
+                const t = real()
+                return v ? Math.hypot(v.x - t.x, v.y - t.y) : Infinity
+            }
+
+            window.cases = {
+                /**
+                 * Nested positioned parents with borders and a scrolled
+                 * container: no transforms.
+                 */
+                async plain() {
+                    const $ = html(`
+                        <div style="position:absolute;left:30px;top:40px;border:7px solid #000;padding:5px">
+                            <div id="scroller" style="width:400px;height:200px;overflow:auto;border:3px solid #999">
+                                <div style="height:600px;padding:20px">
+                                    <div id="el" class="box" style="position:relative"></div>
+                                </div>
+                            </div>
+                        </div>`)
+                    const el = $("el")
+                    const real = truth(el, 1, 0)
+                    const p = point(el, [1, 0], { relativeTo: "viewport" })
+                    const first = near(p, real)
+                    $("scroller").scrollTop = 50
+                    await frames()
+                    return { first, scrolled: near(p, real) }
+                },
+
+                /**
+                 * 2D transforms on the element and an ancestor, and a
+                 * static element inside a transformed one.
+                 */
+                async transformed() {
+                    const $ = html(`
+                        <div style="position:absolute;left:300px;top:200px;width:300px;height:200px;transform:rotate(20deg) scale(1.3)">
+                            <div style="padding:13px">
+                                <p style="margin:9px">text</p>
+                                <div id="inner" style="width:80px;height:40px;background:#aaa"></div>
+                            </div>
+                            <div id="el" class="box" style="left:40px;top:50px;transform:rotate(-35deg) skewX(10deg)"></div>
+                        </div>`)
+                    const el = $("el")
+                    const inner = $("inner")
+                    const realInner = truthAt(
+                        inner.offsetParent,
+                        inner.offsetLeft + 20,
+                        inner.offsetTop + 30
+                    )
+                    const real = truth(el, 0.9, 0.2)
+                    return {
+                        element: near(
+                            point(el, [0.9, 0.2], { relativeTo: "viewport" }),
+                            real
+                        ),
+                        static: near(
+                            point(inner, [0.25, 0.75], {
+                                relativeTo: "viewport",
+                            }),
+                            realInner
+                        ),
+                    }
+                },
+
+                /**
+                 * A 3D turn under a parent's perspective.
+                 */
+                async perspective() {
+                    const $ = html(`
+                        <div style="position:absolute;left:100px;top:80px;width:500px;height:400px;perspective:600px">
+                            <div style="position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(25deg)">
+                                <div id="el" class="box" style="left:150px;top:140px;transform:rotateY(50deg) translateZ(40px)"></div>
+                            </div>
+                        </div>`)
+                    const el = $("el")
+                    const out = {}
+                    for (const [u, v] of [
+                        [0, 0],
+                        [1, 0],
+                        [1, 1],
+                        [0.3, 0.6],
+                    ]) {
+                        out[`${u},${v}`] = near(
+                            point(el, [u, v], { relativeTo: "viewport" }),
+                            truth(el, u, v)
+                        )
+                    }
+                    return out
+                },
+
+                /**
+                 * Into a rotated overlay: a marker placed there by the
+                 * point lands on the corner.
+                 */
+                async overlay() {
+                    const $ = html(`
+                        <div id="el" class="box" style="left:100px;top:100px;transform:rotate(10deg)"></div>
+                        <div id="overlay" style="position:absolute;left:300px;top:60px;width:300px;height:300px;border:4px solid red;transform:rotate(-30deg) scale(0.8)"></div>`)
+                    const el = $("el")
+                    const p = point(el, [1, 1], { relativeTo: $("overlay") })
+                    const marker = follow(p, $("overlay"))
+                    await frames()
+                    const a = marker()
+                    const b = truth(el, 1, 1)()
+                    return Math.hypot(a.x - b.x, a.y - b.y)
+                },
+
+                /**
+                 * A JS animation of the element's rotate and an ancestor's
+                 * x: every painted frame, the marker is on the corner.
+                 */
+                async animated() {
+                    const $ = html(`
+                        <div id="parent" style="position:absolute;left:100px;top:100px;width:500px;height:400px">
+                            <div id="el" class="box" style="left:100px;top:100px"></div>
+                        </div>
+                        <div id="overlay" style="position:absolute;inset:0"></div>`)
+                    const el = $("el")
+                    const rotate = motionValue(0)
+                    const x = motionValue(0)
+                    styleEffect(el, { rotate })
+                    styleEffect($("parent"), { x })
+                    const p = point(el, [1, 0], { relativeTo: $("overlay") })
+                    const marker = follow(p, $("overlay"))
+                    await frames()
+                    animate(rotate, 180, { duration: 1, ease: "linear" })
+                    animate(x, 200, { duration: 1, ease: "linear" })
+                    await frames()
+                    return track(30, marker, truth(el, 1, 0))
+                },
+
+                /**
+                 * Posed cards with a perspective, during animatePose():
+                 * declared (relative to the pose parent) and in the
+                 * viewport.
+                 */
+                async posed() {
+                    const $ = html(`
+                        <div id="stage" style="position:absolute;left:100px;top:60px;width:600px;height:400px;perspective:700px;border:5px solid #000">
+                            ${[0, 1, 2, 3, 4]
+                                .map(
+                                    (i) =>
+                                        `<div class="card box" style="left:200px;top:140px;width:200px;height:120px"></div>`
+                                )
+                                .join("")}
+                        </div>
+                        <div id="overlay" style="position:absolute;inset:0"></div>`)
+                    const cards = [...document.querySelectorAll(".card")]
+                    const offset = motionValue(1)
+                    const helix = {
+                        value: offset,
+                        at: (i, o) => {
+                            const d = i - o
+                            return {
+                                x: d * 150,
+                                y: 30 * Math.sin(d),
+                                z: 120 * (Math.cos(d) - 1),
+                                rotateY: -30 * d,
+                            }
+                        },
+                    }
+                    const shelf = {
+                        value: offset,
+                        at: (i, o) => ({ x: (i - o) * 110, scale: 0.5 }),
+                    }
+                    const layout = pose(cards, helix)
+                    const card = cards[2]
+                    const local = point(layout, card, [1, 0])
+                    const viewport = point(card, [1, 0], {
+                        relativeTo: "viewport",
+                    })
+                    const marker = follow(
+                        point(card, [1, 0], { relativeTo: $("overlay") }),
+                        $("overlay")
+                    )
+                    const real = truth(card, 1, 0)
+                    const stage = $("stage").getBoundingClientRect()
+                    const inParent = () => {
+                        const t = real()
+                        return { x: t.x - stage.left - 5, y: t.y - stage.top - 5 }
+                    }
+                    const before = {
+                        local: near(local, inParent),
+                        viewport: near(viewport, real),
+                    }
+                    animatePose(layout, shelf, {
+                        duration: 1,
+                        ease: "linear",
+                    })
+                    animate(offset, 2, { duration: 1, ease: "linear" })
+                    const during = await track(30, marker, real)
+                    return {
+                        before,
+                        during,
+                        localAfter: near(local, inParent),
+                    }
+                },
+
+                /**
+                 * A button laid out inside a posed card: declared through
+                 * the card's pose.
+                 */
+                async insidePosed() {
+                    const $ = html(`
+                        <div id="stage" style="position:absolute;left:100px;top:60px;width:600px;height:400px;perspective:700px">
+                            <div id="card" class="box" style="left:200px;top:140px;padding:10px;box-sizing:border-box">
+                                <p style="margin:0 0 8px">Title</p>
+                                <div id="button" style="width:60px;height:24px;background:#333"></div>
+                            </div>
+                        </div>`)
+                    const card = $("card")
+                    const button = $("button")
+                    const real = truthAt(
+                        card,
+                        button.offsetLeft + 60,
+                        button.offsetTop + 24
+                    )
+                    pose([card], {
+                        at: () => ({ rotateY: 40, rotateX: -15, z: -50 }),
+                    })
+                    return near(
+                        point(button, [1, 1], { relativeTo: "viewport" }),
+                        real
+                    )
+                },
+
+                /**
+                 * A hidden posed item has no point.
+                 */
+                async hidden() {
+                    html(`<div style="position:relative;width:400px;height:300px">
+                        <div class="card box"></div><div class="card box"></div></div>`)
+                    const cards = [...document.querySelectorAll(".card")]
+                    const layout = pose(cards, {
+                        at: (i) => (i ? null : { x: 10 }),
+                    })
+                    return [
+                        point(layout, cards[0]).get(),
+                        point(layout, cards[1]).get(),
+                    ]
+                },
+
+                /**
+                 * Progress along an SVG path in a CSS-turned <svg> with a
+                 * viewBox, into the svg's user units and the viewport.
+                 */
+                async svg() {
+                    const $ = html(`
+                        <div style="position:absolute;left:100px;top:100px;perspective:500px">
+                            <svg id="svg" width="400" height="300" viewBox="0 0 200 150" style="transform:rotateY(30deg) rotate(10deg)">
+                                <g transform="translate(20 10) rotate(15)">
+                                    <path id="path" d="M 0 0 C 50 100 150 -50 170 80" fill="none" stroke="black"/>
+                                    <circle id="check" r="0.005"/>
+                                </g>
+                            </svg>
+                        </div>`)
+                    const path = $("path")
+                    const progress = motionValue(0.3)
+                    const at = () => {
+                        const p = path.getPointAtLength(
+                            progress.get() * path.getTotalLength()
+                        )
+                        $("check").setAttribute("cx", p.x)
+                        $("check").setAttribute("cy", p.y)
+                        return p
+                    }
+                    const real = () => {
+                        at()
+                        const r = $("check").getBoundingClientRect()
+                        return {
+                            x: r.left + r.width / 2,
+                            y: r.top + r.height / 2,
+                        }
+                    }
+                    const viewport = point(path, progress, {
+                        relativeTo: "viewport",
+                    })
+                    const first = near(viewport, real)
+                    progress.set(0.8)
+                    await frames()
+                    const moved = near(viewport, real)
+                    /**
+                     * In the svg's own units, on a flat svg.
+                     */
+                    $("svg").style.transform = ""
+                    const user = point(path, 0.5)
+                    const m = $("svg")
+                        .querySelector("g")
+                        .transform.baseVal.consolidate().matrix
+                    const local = path.getPointAtLength(
+                        0.5 * path.getTotalLength()
+                    )
+                    const expected = new DOMPoint(local.x, local.y).matrixTransform(m)
+                    await frames()
+                    const u = user.get()
+                    return {
+                        first,
+                        moved,
+                        user: Math.hypot(u.x - expected.x, u.y - expected.y),
+                    }
+                },
+
+                /**
+                 * A path morphing its `d`: the point follows.
+                 */
+                async morph() {
+                    const $ = html(`
+                        <svg width="400" height="300" style="position:absolute;left:50px;top:50px">
+                            <path id="path" d="M 0 0 L 100 0" stroke="black"/>
+                            <circle id="check" r="0.005"/>
+                        </svg>`)
+                    const path = $("path")
+                    const p = point(path, 1, { relativeTo: "viewport" })
+                    path.setAttribute("d", "M 0 0 L 300 200")
+                    await frames()
+                    const r = path.getBoundingClientRect()
+                    const v = p.get()
+                    return Math.hypot(v.x - (50 + 300), v.y - (50 + 200))
+                },
+
+                /**
+                 * A path with no d yet has no point, until it's drawn.
+                 */
+                async emptyPath() {
+                    const $ = html(`
+                        <svg width="400" height="300" style="position:absolute;left:50px;top:50px">
+                            <path id="path" stroke="black"/>
+                        </svg>`)
+                    const path = $("path")
+                    const p = point(path, 0.5, { relativeTo: "viewport" })
+                    const before = p.get()
+                    path.setAttribute("d", "M 0 0 L 200 0")
+                    await frames()
+                    return { before, after: p.get() }
+                },
+
+                /**
+                 * animateLayout() of an ordinary element: the point
+                 * follows the visible box, not the new layout.
+                 */
+                async layoutAnimation() {
+                    const $ = html(`
+                        <div id="overlay" style="position:absolute;inset:0"></div>
+                        <div id="el" class="box" data-layout style="left:50px;top:50px"></div>`)
+                    const el = $("el")
+                    const p = point(el, [1, 1], { relativeTo: $("overlay") })
+                    const marker = follow(p, $("overlay"))
+                    await frames()
+                    const start = p.get()
+                    animateLayout(
+                        () => {
+                            el.style.left = "400px"
+                            el.style.top = "250px"
+                            el.style.width = "100px"
+                        },
+                        { duration: 1, ease: "linear" }
+                    )
+                    await frames(10)
+                    /**
+                     * Part way: the corner is between its old and new
+                     * layout, so the animation is running.
+                     */
+                    const mid = p.get()
+                    const error = await track(20, marker, truth(el, 1, 1))
+                    return {
+                        error,
+                        moved: mid.x - start.x,
+                        remaining: 500 - mid.x,
+                    }
+                },
+
+                /**
+                 * Following adds nothing to the DOM, and destroy() stops
+                 * it: a later move leaves the value where it was.
+                 */
+                async cleanup() {
+                    const $ = html(`<div id="el" class="box" style="left:10px;top:10px;transform:rotate(5deg)"></div>`)
+                    const el = $("el")
+                    const p = point(el, [1, 0], { relativeTo: "viewport" })
+                    const during = el.childElementCount
+                    const before = p.get()
+                    p.destroy()
+                    el.style.left = "200px"
+                    await frames(3)
+                    return { during, moved: p.get().x - before.x }
+                },
+            }
+            window.ready = true
+        </script>
+    </body>
+</html>

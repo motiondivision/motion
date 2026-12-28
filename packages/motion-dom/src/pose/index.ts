@@ -1,6 +1,6 @@
 export * from "./animate-pose"
 export * from "./curve"
-export type { Pose } from "./math"
+export type { Pose, Point2 } from "./math"
 export * from "./pose"
 export type { ItemPresence } from "./presence"
 export * from "./sphere"

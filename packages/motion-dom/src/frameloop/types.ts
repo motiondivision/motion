@@ -10,6 +10,10 @@ export interface Step {
     schedule: Schedule
     cancel: (process: Process) => void
     process: (data: FrameData) => void
+    /**
+     * Set by `catchUp()`: true when it takes the work, to run now.
+     */
+    take?: (process: Process, keepAlive: boolean, immediate: boolean) => boolean
 }
 
 export type StepId =

@@ -1,3 +1,4 @@
+import type { PoseHit } from "../pointer/observe-hits"
 import { clamp, invariant, SubscriptionManager } from "motion-utils"
 import { isPoseLayout, liveLayouts } from "./live"
 import { cancelFrame, frame } from "../frameloop"
@@ -79,6 +80,10 @@ export interface PoseEvents {
      * element: their indexes change.
      */
     items: (next: HTMLElement[], previous: HTMLElement[]) => void
+    /**
+     * The items were written to the DOM, after any change.
+     */
+    render: () => void
 }
 
 /**
@@ -99,6 +104,18 @@ export interface ItemsOptions extends ItemPresence {
      * as when only items near the view are in the DOM.
      */
     first?: number
+}
+
+/**
+ * Something observed against a pose's items, like a pointer stream for
+ * `"hit"`. It brings its own detector, so a pose carries none.
+ */
+export interface PoseObservable {
+    observe(
+        name: "hit",
+        layout: PoseLayout,
+        callback: (hit: PoseHit) => void
+    ): VoidFunction
 }
 
 /**
@@ -170,6 +187,20 @@ export interface PoseLayout {
     shown(index: number, values?: number[]): Pose | null | undefined
 
     /**
+     * Where item `index` was drawn by the latest render: what's on
+     * screen. Reads no values, so geometry derived from it is computed
+     * once per render, however often it's asked for. Without an
+     * arrangement, items are where CSS places them: an empty pose.
+     */
+    painted(index: number): Pose | null | undefined
+
+    /**
+     * Changes whenever what `painted()`, `slot()` or `camera()` return
+     * can change, so geometry derived from them can be cached.
+     */
+    readonly version: number
+
+    /**
      * The centre of item `index`'s CSS slot, and the parent's camera, in
      * the parent's pixels. Measured when an arrangement is set and the
      * parent resizes.
@@ -180,6 +211,19 @@ export interface PoseLayout {
     on<K extends keyof PoseEvents>(
         name: K,
         callback: PoseEvents[K]
+    ): VoidFunction
+
+    /**
+     * Observe a source against the items, like entries of a pointer:
+     *
+     * ```javascript
+     * layout.on("hit", pointer(stage), ({ index, cause }) => {})
+     * ```
+     */
+    on(
+        name: "hit",
+        source: PoseObservable,
+        callback: (hit: PoseHit) => void
     ): VoidFunction
 
     transition?: PoseTransition
@@ -257,6 +301,7 @@ export function pose(
     }
     const geometry = new SubscriptionManager<PoseEvents["geometry"]>()
     const membership = new SubscriptionManager<PoseEvents["items"]>()
+    const rendered = new SubscriptionManager<PoseEvents["render"]>()
     const originals = new Map<HTMLElement, string[]>()
     const props = ["transform", "opacity", "zIndex", "pointerEvents"] as const
 
@@ -268,6 +313,11 @@ export function pose(
     let resize: ResizeObserver | undefined
     let stopped = false
     let first = 0
+    /**
+     * Poses as drawn by the latest render, by index.
+     */
+    let drawn: (Pose | null | undefined)[] = []
+    let version = 0
     /**
      * The latest arrangement, also once CSS places the items, so pages
      * keep counting the items while they're in a CSS layout.
@@ -298,6 +348,7 @@ export function pose(
 
     function measure() {
         measured = true
+        version++
         slots = items.map((el) => ({
             x: el.offsetLeft + el.offsetWidth / 2,
             y: el.offsetTop + el.offsetHeight / 2,
@@ -360,10 +411,15 @@ export function pose(
         collectMotionValues.current = collected
         try {
             const v = read()
-            for (let i = 0; i < items.length; i++) write(items[i], shown(i, v))
+            drawn.length = items.length
+            for (let i = 0; i < items.length; i++) {
+                write(items[i], (drawn[i] = shown(i, v)))
+            }
+            version++
         } finally {
             collectMotionValues.current = previous
         }
+        rendered.notify()
 
         for (const value of collected) {
             if (subscriptions.has(value)) continue
@@ -438,9 +494,14 @@ export function pose(
         get values() {
             return values
         },
+        get version() {
+            return version
+        },
         read,
         at,
         shown,
+        painted: (i) =>
+            arrangement ? (i in drawn ? drawn[i] : shown(i)) : {},
         slot: (i) => {
             if (!measured) measure()
             return slots[i] || { x: 0, y: 0, width: 0, height: 0 }
@@ -571,6 +632,7 @@ export function pose(
             }
 
             items.splice(0, items.length, ...next)
+            drawn = []
             first = nextFirst
             if (arrangement) next.forEach(note)
 
@@ -631,6 +693,8 @@ export function pose(
             layout.transition?.stop()
             arrangement = undefined
             values = []
+            drawn = []
+            version++
             release()
             set.notify(undefined, previous)
         },
@@ -646,14 +710,19 @@ export function pose(
             set.clear()
             geometry.clear()
             membership.clear()
+            rendered.clear()
         },
-        on: (name, callback) =>
-            (name === "set"
-                ? set
-                : name === "items"
-                ? membership
-                : geometry
-            ).add(callback as any),
+        on: (name: string, callback: any, observed?: any) =>
+            observed
+                ? callback.observe(name, layout, observed)
+                : (name === "set"
+                      ? set
+                      : name === "items"
+                        ? membership
+                        : name === "render"
+                          ? rendered
+                          : geometry
+                  ).add(callback),
     }
 
     function observe() {
