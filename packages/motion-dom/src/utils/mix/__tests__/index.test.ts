@@ -87,6 +87,7 @@ describe("mix", () => {
         expect(mix("0px 0px", "10px 10px")).not.toBe(first)
         expect(mix("0px 0px", "10px 10px")(0.5)).toBe("5px 5px")
         expect(mix("10px 10px", "0px 0px")(0.1)).toBe("9px 9px")
+        expect(mix("4px 4px", "0px 0px")(0.5)).toBe("2px 2px")
     })
 
     test("mixes binary visibility", () => {
