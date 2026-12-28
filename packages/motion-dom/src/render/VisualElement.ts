@@ -6,7 +6,7 @@ import {
     warnOnce,
 } from "motion-utils"
 import type { KeyframeResolver } from "../animation/keyframes/KeyframesResolver"
-import { MotionNode } from "../node/MotionNode"
+import { MotionNode, type NodeBinding } from "../node/MotionNode"
 import type { AnyResolvedKeyframe } from "../animation/types"
 import { acceleratedValues } from "../animation/waapi/utils/accelerated-values"
 import { transformGroups } from "../animation/waapi/transforms/registry"
@@ -20,6 +20,7 @@ import { getAnimatableNone } from "../value/types/utils/animatable-none"
 import { isMotionValue } from "../value/utils/is-motion-value"
 import { Feature } from "./Feature"
 import { featureDefinitions } from "./feature-definitions"
+import { getStyleRender } from "../effects/style"
 import { nodeStore } from "./store"
 import {
     FeatureDefinitions,
@@ -492,28 +493,82 @@ export abstract class VisualElement<
         this.enteringChildren?.delete(child)
     }
 
-    protected bindValue(key: string, value?: MotionValue) {
+    protected bindValue(key: string, value?: MotionValue, isJS?: boolean) {
         const accelerate = value?.accelerate
-        if (
-            accelerate?.bind &&
-            acceleratedValues.has(key) &&
-            this.current instanceof HTMLElement
-        ) {
+
+        /**
+         * A value that follows a timeline the browser can run, like a
+         * scroll timeline, is played on it instead of written from JS.
+         * Transforms join the element's transform animation, and are
+         * written from JS again if that moves to the main thread.
+         */
+        const bind =
+            !isJS &&
+            (acceleratedValues.has(key)
+                ? accelerate?.bind
+                : transformProps.has(key) &&
+                  accelerate &&
+                  featureDefinitions.animation?.bindTransform)
+        const binding: NodeBinding = {}
+
+        /**
+         * A binder can decline, leaving the value to be written from JS.
+         */
+        const stop =
+            bind &&
+            this.current instanceof HTMLElement &&
+            bind(this.current, key, accelerate!, this, () => {
+                this.bindings[key] === binding &&
+                    this.bindValue(key, value, true)
+            })
+        if (stop) {
             this.unbind(key)
             this.values.set(key, value!)
             const latest = value!.get()
             if (latest !== undefined) this.latestValues[key] = latest
-            this.bindings[key] = {
-                stop: accelerate.bind(this.current, key, accelerate),
-            }
+            binding.stop = stop
+            binding.value = value
+            /**
+             * Its write, unused while it's on the timeline, so the other
+             * transforms are written without it once it's unbound.
+             */
+            binding.render = getStyleRender(
+                this.current as HTMLElement,
+                this,
+                key
+            )
+            this.bindings[key] = binding
+
+            /**
+             * Nothing's written as it changes, but it's kept, for what
+             * reads it, like a transform written while it's moved off
+             * the timeline. Given a new config, as when a useTransform
+             * range changes, it's played again from that.
+             */
+            const { latestValues } = this
+            const check = () =>
+                this.bindings[key] === binding &&
+                value!.accelerate !== accelerate &&
+                this.bindValue(key, value, !value!.accelerate)
+            value!.addChangeSubscriber(
+                (binding.onChange = (v: AnyResolvedKeyframe) => {
+                    latestValues[key] = v
+                    /**
+                     * Checked later, as useTransform sets the value before
+                     * it gives it the config that goes with it.
+                     */
+                    frame.preRender(check)
+                })
+            )
             return
         }
 
         /**
          * The framework renders a value it binds, and one made to
-         * animate starts from what the subject shows.
+         * animate starts from what the subject shows. One moved off a
+         * timeline is written, as the change that moved it wasn't.
          */
-        this.isSilent = true
+        this.isSilent = !isJS
         super.bindValue(key, value)
         this.isSilent = false
 

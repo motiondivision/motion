@@ -1,4 +1,4 @@
-import type { Feature } from "motion-dom"
+import type { BindAccelerated, Feature } from "motion-dom"
 import { CreateVisualElement } from "../../render/types"
 import { MotionProps } from "../types"
 import type {
@@ -22,6 +22,12 @@ export interface HydratedFeatureDefinition {
      * feature arrived runs them as its own.
      */
     Lifecycle?: typeof MeasureLayoutWithContext
+
+    /**
+     * Plays a transform that follows a timeline, like a `y` from useScroll,
+     * on the element's transform animation.
+     */
+    bindTransform?: BindAccelerated
 }
 
 export interface HydratedFeatureDefinitions {
@@ -43,6 +49,7 @@ export interface FeatureDefinition {
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
     Lifecycle?: HydratedFeatureDefinition["Lifecycle"]
+    bindTransform?: HydratedFeatureDefinition["bindTransform"]
 }
 
 export type FeatureDefinitions = {
@@ -59,6 +66,7 @@ export interface FeaturePackage {
     ProjectionNode?: HydratedFeatureDefinition["ProjectionNode"]
     MeasureLayout?: HydratedFeatureDefinition["MeasureLayout"]
     Lifecycle?: HydratedFeatureDefinition["Lifecycle"]
+    bindTransform?: HydratedFeatureDefinition["bindTransform"]
 }
 
 export type FeaturePackages = {

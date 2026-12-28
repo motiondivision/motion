@@ -11,7 +11,7 @@ import { TimelineWithFallback } from "../types"
 /**
  * Make a shared animation follow a timeline.
  */
-function attachTimeline(
+export function attachTimeline(
     animation: MultiValueAnimation,
     timeline: TimelineWithFallback
 ): VoidFunction {

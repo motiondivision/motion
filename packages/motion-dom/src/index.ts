@@ -62,6 +62,7 @@ export {
     supportsWaapi,
 } from "./animation/waapi/supports/waapi"
 export * from "./animation/waapi/accelerate"
+export * from "./animation/waapi/accelerate-transform"
 export * from "./animation/waapi/utils/accelerated-values"
 export * from "./animation/waapi/utils/apply-generator"
 export * from "./animation/waapi/utils/linear"

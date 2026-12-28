@@ -99,19 +99,24 @@ export function useScroll({
 }: UseScrollOptions = {}) {
     const values = useConstant(createScrollMotionValues)
 
-    if (canAccelerateScroll(target, options.offset)) {
-        values.scrollXProgress.accelerate = makeAccelerateConfig(
-            "x",
-            options,
-            container,
-            target
-        )
-        values.scrollYProgress.accelerate = makeAccelerateConfig(
-            "y",
-            options,
-            container,
-            target
-        )
+    /**
+     * The configs are only made again when the options change, as an
+     * element plays a value again from a new one.
+     */
+    const accelerateKey = useRef<unknown[]>([])
+    const key = [container, target, JSON.stringify(options)]
+    if (key.some((k, i) => k !== accelerateKey.current[i])) {
+        accelerateKey.current = key
+        /**
+         * Options a native timeline can't follow are followed from JS.
+         */
+        const canAccelerate = canAccelerateScroll(target, options.offset)
+        values.scrollXProgress.accelerate = canAccelerate
+            ? makeAccelerateConfig("x", options, container, target)
+            : undefined
+        values.scrollYProgress.accelerate = canAccelerate
+            ? makeAccelerateConfig("y", options, container, target)
+            : undefined
     }
 
     const scrollAnimation = useRef<VoidFunction | null>(null)

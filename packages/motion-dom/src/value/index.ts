@@ -64,16 +64,27 @@ export interface Owner {
     }
 }
 
+/**
+ * Plays a value of an element from an accelerate config and returns its
+ * cleanup, or nothing if it declines, leaving the value written from JS.
+ * It calls `onDemote` if the animation moves to the main thread, so the
+ * value is written from JS instead.
+ */
+export type BindAccelerated = (
+    element: HTMLElement,
+    name: string,
+    config: AccelerateConfig,
+    node: any,
+    onDemote: VoidFunction
+) => VoidFunction | undefined
+
 export interface AccelerateConfig {
     /**
      * Plays a style of an element from this config and returns its cleanup.
      * Set it to `bindAccelerate`. Without it the value is driven from JS.
+     * Transforms, like `y`, are played by the animation feature instead.
      */
-    bind?: (
-        element: HTMLElement,
-        name: string,
-        config: AccelerateConfig
-    ) => VoidFunction
+    bind?: BindAccelerated
     factory: (animation: AnimationPlaybackControlsWithThen) => VoidFunction
     times: number[]
     keyframes: any[]

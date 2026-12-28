@@ -234,6 +234,20 @@ const easingAsString = (ease: Easing, samples: number) => {
 
 const byTime = (a: number, b: number) => a - b
 
+/**
+ * Whether animations attached separately follow the same native timeline
+ * over its whole length, like transforms that each follow the page's
+ * scroll, so they can share a WAAPI animation. One attached with a range
+ * (onAttach) applies it to its own animation, so it can't.
+ */
+const isSameTimeline = (a?: TimelineWithFallback, b?: TimelineWithFallback) =>
+    !!a &&
+    !!b &&
+    !a.onAttach &&
+    !b.onAttach &&
+    !!a.timeline &&
+    a.timeline === b.timeline
+
 const getOwner = (options: ValueAnimationOptions<any>) =>
     options.motionValue!.owner as TransformOwner
 
@@ -1219,7 +1233,11 @@ function createGroup(owner: TransformOwner): TransformGroup {
     const buildScroll = (timeline: TimelineWithFallback) => {
         built.clear()
         const composed = compose(readStatics(time.now()), true)
-        stop(false)
+        /**
+         * Write where it is, as a new scroll-driven animation only shows
+         * from its second frame.
+         */
+        stop()
         if (!composed) return composed === null ? commit() : demote(true)
 
         const props = composed[6] as PropertyIndexedKeyframes
@@ -1307,7 +1325,9 @@ function createGroup(owner: TransformOwner): TransformGroup {
             const { scrollTimeline } = track
             if (
                 !track.canAccelerate ||
-                (timeline !== false && scrollTimeline !== timeline)
+                (timeline !== false &&
+                    scrollTimeline !== timeline &&
+                    !isSameTimeline(scrollTimeline, timeline))
             ) {
                 return demote(true)
             }
@@ -1334,7 +1354,18 @@ function createGroup(owner: TransformOwner): TransformGroup {
         const endOnly = isEndOnly && native
         needsBuild = hasChurned = isEndOnly = false
 
-        if (timeline) return buildScroll(timeline)
+        if (timeline) {
+            /**
+             * Outside writes that keep coming, like a transform set from
+             * JS beside one on the timeline, move it to the main thread,
+             * as below, rather than rebuild it on each.
+             */
+            if (churned) {
+                if (now - lastChurn < churnWindow) return demote()
+                lastChurn = now
+            }
+            return buildScroll(timeline)
+        }
 
         /**
          * If only an animation reached its end, which the WAAPI animation
@@ -1452,8 +1483,10 @@ function createGroup(owner: TransformOwner): TransformGroup {
 
         /**
          * Values on a native scroll timeline follow it from JS instead.
+         * One without playback controls is a scroll-linked transform
+         * whose element writes it from JS instead.
          */
-        tracks.forEach((track) => track.scrollTimeline && track.observe())
+        tracks.forEach((track) => track.scrollTimeline && track.observe?.())
 
         return true
     }
