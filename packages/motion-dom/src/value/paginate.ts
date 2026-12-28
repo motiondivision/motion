@@ -91,6 +91,12 @@ export interface Pages extends MotionValue<number> {
      */
     resolve(position: number): number
 
+    /**
+     * Change the count of pages, for `paginate(number, { count })`. Used
+     * by `layout.items()` when a collection's membership changes.
+     */
+    recount?(count: number): void
+
     on(eventName: "target", callback: (target: number) => void): VoidFunction
     on(eventName: "held", callback: (held: boolean) => void): VoidFunction
     on<EventName extends keyof MotionValueEventCallbacks<number>>(
@@ -150,50 +156,58 @@ export function paginate(
     const list = Array.isArray(points) && points
     const step = typeof points === "number" ? Math.abs(points) : 1
     const first = value.limits?.min ?? (list ? Math.min(...list) : 0)
-    const last =
-        value.limits?.max ??
-        (list
-            ? Math.max(...list)
-            : count === undefined
-            ? NaN
-            : first + (count - 1) * step)
-
-    invariant(
-        last === last,
-        "paginate(value) needs a value from constrain() with a max, or a count."
-    )
-
+    let last = NaN
+    let resolve = (v: number) => v
+    let stops: number[] = []
     const rest = value.destination || Math.round
-    const resolve = (v: number) =>
-        clamp(first, last, rest(clamp(first, last, v))) || 0
 
     /**
      * Every page in order, so next() and prev() step to the page beside
      * the target, however unevenly pages are spaced. A snap() function
      * is sampled finely to find its resting points.
      */
-    const stops: number[] = list
-        ? [...new Set(list)]
-              .filter((p) => p >= first && p <= last)
-              .sort((a, b) => a - b)
-        : []
-    if (!list) {
-        const increment =
-            (typeof points === "function" ? (last - first) / 1000 : step) || 1
-        for (let v = first; v <= last + increment / 2; v += increment) {
-            const stop = resolve(v)
-            if (stop !== stops[stops.length - 1]) stops.push(stop)
-        }
-    }
+    const measure = (count?: number) => {
+        last =
+            value.limits?.max ??
+            (list
+                ? Math.max(...list)
+                : count === undefined
+                ? NaN
+                : first + (count - 1) * step)
 
-    invariant(
-        stops.length > 0,
-        `paginate(): snap() has no resting points from ${first} to ${last}, the limits from constrain().`
-    )
-    invariant(
-        count === undefined || count === stops.length,
-        `paginate(): count ${count} disagrees with the ${stops.length} resting points from ${first} to ${last} that constrain() and snap() give. Give one: the limits, or the count.`
-    )
+        invariant(
+            last === last,
+            "paginate(value) needs a value from constrain() with a max, or a count."
+        )
+
+        resolve = (v: number) =>
+            clamp(first, last, rest(clamp(first, last, v))) || 0
+
+        stops = list
+            ? [...new Set(list)]
+                  .filter((p) => p >= first && p <= last)
+                  .sort((a, b) => a - b)
+            : []
+        if (!list) {
+            const increment =
+                (typeof points === "function" ? (last - first) / 1000 : step) ||
+                1
+            for (let v = first; v <= last + increment / 2; v += increment) {
+                const stop = resolve(v)
+                if (stop !== stops[stops.length - 1]) stops.push(stop)
+            }
+        }
+
+        invariant(
+            stops.length > 0,
+            `paginate(): snap() has no resting points from ${first} to ${last}, the limits from constrain().`
+        )
+        invariant(
+            count === undefined || count === stops.length,
+            `paginate(): count ${count} disagrees with the ${stops.length} resting points from ${first} to ${last} that constrain() and snap() give. Give one: the limits, or the count.`
+        )
+    }
+    measure(count)
 
     const pages = value as unknown as Pages & {
         target: number
@@ -217,7 +231,25 @@ export function paginate(
     pages.stops = stops
     setTarget(resolve(value.get()))
     pages.held = false
-    pages.resolve = resolve
+    pages.resolve = (v) => resolve(v)
+
+    /**
+     * A collection that gains or loses items changes the count of pages
+     * made by `paginate(number, { count })`. The value keeps its position,
+     * within the new limits.
+     */
+    if (typeof position === "number") {
+        pages.recount = (next) => {
+            value.limits!.max = Math.max(0, next - 1)
+            measure(Math.max(1, next))
+            pages.count = next ? stops.length : 0
+            pages.stops = stops
+            pages.target = NaN
+            const v = value.get()
+            if (v > last && !pages.held) value.jump(last)
+            setTarget(resolve(value.get()))
+        }
+    }
 
     /**
      * Every animation and gesture release aims here, so it's where
