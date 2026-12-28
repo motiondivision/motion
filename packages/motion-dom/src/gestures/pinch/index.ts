@@ -18,6 +18,7 @@ import {
     setElementConstraints,
     settleTransforms,
     type Constraints,
+    unbindConstraints,
 } from "../constrain"
 import { setDragLock } from "../drag/state/set-active"
 import { applyConstraints, defaultElastic } from "../drag/utils/constraints"
@@ -185,6 +186,17 @@ export interface PinchOptions {
     snapToOrigin?: boolean
 
     /**
+     * The element that listens for the pinch, instead of the pinched
+     * element. For example, a photo viewer can zoom a photo smaller than
+     * it from anywhere inside it.
+     *
+     * ```javascript
+     * pinch(photo, { surface: viewer })
+     * ```
+     */
+    surface?: ElementOrSelector
+
+    /**
      * The spring values use to animate back inside their limits, to a
      * `snap` angle or to their origin.
      */
@@ -217,7 +229,7 @@ export type PinchValues = [
     scale: MotionValue<number>,
     rotate: MotionValue<number>,
     x: MotionValue<number>,
-    y: MotionValue<number>,
+    y: MotionValue<number>
 ]
 
 /**
@@ -305,7 +317,8 @@ export function addPinchListeners(
         element: Element,
         event: Event,
         info: PinchInfo
-    ) => ReturnType<OnPinchStartEvent>
+    ) => ReturnType<OnPinchStartEvent>,
+    surface: Element = element
 ): VoidFunction {
     const pointers = new Map<number, Point>()
 
@@ -366,6 +379,7 @@ export function addPinchListeners(
     const syncConstraints = () => {
         const { constraints } = getEnabledOptions() || {}
         if (constraints === ownConstraints) return
+        unbindConstraints(element, ownConstraints)
         ownConstraints = constraints
 
         constraints &&
@@ -976,7 +990,7 @@ export function addPinchListeners(
     }
 
     for (const name in listeners) {
-        element.addEventListener(
+        surface.addEventListener(
             name,
             listeners[name as keyof typeof listeners] as EventListener,
             { passive: false }
@@ -985,7 +999,7 @@ export function addPinchListeners(
 
     return () => {
         for (const name in listeners) {
-            element.removeEventListener(
+            surface.removeEventListener(
                 name,
                 listeners[name as keyof typeof listeners] as EventListener
             )
@@ -995,6 +1009,7 @@ export function addPinchListeners(
         stopSnap()
         pointers.clear()
         release()
+        unbindConstraints(element, ownConstraints)
         removeElementConstraints(element, getValues)
     }
 }
@@ -1079,7 +1094,9 @@ export function pinch(
     const cleanups = resolveElements(elementOrSelector).map((element) => {
         scope?.track(element)
 
-        const { style } = element as HTMLElement
+        const surface =
+            (options.surface && resolveElements(options.surface)[0]) || element
+        const { style } = surface as HTMLElement
         const touchAction = style.touchAction
         style.touchAction = "none"
 
@@ -1087,7 +1104,8 @@ export function pinch(
             element,
             () => getElementValues(element as HTMLElement),
             () => options,
-            onPinchStart
+            onPinchStart,
+            surface
         )
 
         return () => {

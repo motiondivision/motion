@@ -1,0 +1,143 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+            }
+
+            #viewer {
+                position: absolute;
+                left: 100px;
+                top: 100px;
+                width: 400px;
+                height: 300px;
+                overflow: hidden;
+                background: #111;
+            }
+
+            #photo {
+                width: 400px;
+                height: 300px;
+                background: linear-gradient(135deg, #ff2d6f, #24123a);
+            }
+
+            #track {
+                position: absolute;
+                left: 100px;
+                top: 460px;
+                width: 296px;
+                height: 56px;
+            }
+
+            #thumb {
+                width: 56px;
+                height: 56px;
+                border-radius: 50%;
+                background: #222;
+            }
+        </style>
+    </head>
+    <body>
+        <!--
+            A verifiable example of constraints, for people and agents to
+            adapt: a photo viewer and a slider, with the checks in
+            tests/gestures/photo-viewer.spec.ts.
+
+            The 400 x 300 photo fills a 400 x 300 viewer at (100, 100).
+            Gestures start anywhere on the viewer (surface). Double-click
+            zooms to 2.5x about the pointer, moved inside the limits by
+            bounds.resolve(). The slider's value rests between 0 and 240,
+            and stretches past them.
+
+            window.example exposes the state the checks read.
+        -->
+        <div id="viewer"><div id="photo"></div></div>
+        <div id="track"><div id="thumb"></div></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { constrain, drag, pinch, styleEffect, visualElementStore } =
+                window.MotionDOM
+            const { animate } = window.Motion
+
+            const viewer = document.getElementById("viewer")
+            const photo = document.getElementById("photo")
+            const thumb = document.getElementById("thumb")
+
+            // Photo viewer
+            const bounds = constrain(viewer)
+            drag(photo, { constraints: bounds, surface: viewer })
+            pinch(photo, {
+                constraints: bounds,
+                surface: viewer,
+                scale: { min: 1, max: 4 },
+                rotate: false,
+            })
+
+            const value = (key) =>
+                visualElementStore.get(photo)?.getValue(key)?.get() ??
+                (key === "scale" ? 1 : 0)
+
+            const zoomAt = (clientX, clientY, scale) => {
+                const box = viewer.getBoundingClientRect()
+                const s = value("scale")
+                const x = value("x")
+                const y = value("y")
+
+                // Keep the point under the pointer where it is
+                const cx = box.left + box.width / 2 + x
+                const cy = box.top + box.height / 2 + y
+                const k = scale / s - 1
+                const to = bounds
+                    .for(photo)
+                    .resolve(
+                        {
+                            x: x - (clientX - cx) * k,
+                            y: y - (clientY - cy) * k,
+                        },
+                        { scale }
+                    )
+
+                return animate(
+                    photo,
+                    { scale, ...to },
+                    { type: "spring", stiffness: 400, damping: 40 }
+                )
+            }
+
+            viewer.addEventListener("dblclick", (event) =>
+                zoomAt(
+                    event.clientX,
+                    event.clientY,
+                    value("scale") > 1 ? 1 : 2.5
+                )
+            )
+
+            // Slider
+            const x = constrain(0, { min: 0, max: 240, elastic: true })
+            drag(thumb, { axis: "x", x })
+            styleEffect(thumb, { x })
+
+            window.example = {
+                bounds,
+                photo,
+                zoomAt,
+                slider: x,
+                state: () => ({
+                    x: value("x"),
+                    y: value("y"),
+                    scale: value("scale"),
+                    slider: x.get(),
+                    animating:
+                        !!document.getAnimations().length ||
+                        ["x", "y", "scale"].some((key) =>
+                            visualElementStore
+                                .get(photo)
+                                ?.getValue(key)
+                                ?.isAnimating()
+                        ) ||
+                        x.isAnimating(),
+                }),
+            }
+        </script>
+    </body>
+</html>

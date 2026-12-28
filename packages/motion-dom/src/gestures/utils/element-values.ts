@@ -9,7 +9,7 @@ export type TransformValues = [
     scale: MotionValue<number>,
     rotate: MotionValue<number>,
     x: MotionValue<number>,
-    y: MotionValue<number>,
+    y: MotionValue<number>
 ]
 
 const valueKeys = ["scale", "rotate", "x", "y"]

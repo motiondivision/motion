@@ -1,5 +1,6 @@
 import type { BoundingBox } from "motion-utils"
 import type { InertiaOptions } from "../../animation/types"
+import { addPointerEvent } from "../../events/add-pointer-event"
 import type { MotionNodeOptions } from "../../node/types"
 import { visualElementStore } from "../../render/store"
 import type { VisualElement } from "../../render/VisualElement"
@@ -93,6 +94,17 @@ export interface DragOptions {
     x?: MotionValue<number>
     y?: MotionValue<number>
 
+    /**
+     * The element that starts the drag when pressed, instead of the
+     * dragged element. For example, a photo viewer can drag a zoomed
+     * photo from anywhere inside it.
+     *
+     * ```javascript
+     * drag(photo, { surface: viewer })
+     * ```
+     */
+    surface?: ElementOrSelector
+
     onStart?: DragHandler
     onMove?: DragHandler
     onEnd?: DragHandler
@@ -106,7 +118,46 @@ export interface DragOptions {
     onMeasureConstraints?: (constraints: BoundingBox) => BoundingBox | void
 }
 
-const toProps = ({
+/**
+ * The limits of `x`/`y` values from `constrain(value)`, as drag
+ * constraints and elastic, for drags not given their own.
+ */
+const valueConstraints = (
+    x?: MotionValue<number>,
+    y?: MotionValue<number>
+): Pick<DragOptions, "constraints" | "elastic"> | undefined => {
+    const lx = x?.limits
+    const ly = y?.limits
+    if (!lx && !ly) return
+
+    return {
+        constraints: {
+            left: lx?.min,
+            right: lx?.max,
+            top: ly?.min,
+            bottom: ly?.max,
+        },
+        elastic: {
+            left: lx?.elastic,
+            right: lx?.elastic,
+            top: ly?.elastic,
+            bottom: ly?.elastic,
+        },
+    }
+}
+
+const toProps = (options: DragOptions): MotionNodeOptions => {
+    const fromValues =
+        !options.constraints && valueConstraints(options.x, options.y)
+
+    return toNodeProps(
+        fromValues
+            ? { ...fromValues, ...options, constraints: fromValues.constraints }
+            : options
+    )
+}
+
+const toNodeProps = ({
     axis,
     constraints,
     elastic,
@@ -192,6 +243,11 @@ export function drag(
 ): VoidFunction {
     const props = toProps(options)
     const scope = activeScope.current
+    const surface: Element | undefined = options.surface
+        ? resolveElements(options.surface)[0]
+        : undefined
+
+    if (surface) props.dragListener = false
 
     /**
      * Run callbacks in the active scope, so work they start is collected.
@@ -226,7 +282,19 @@ export function drag(
             options.axis
         )
 
+        /**
+         * Start the drag from the surface. Each element dragged from it
+         * moves together. Only a primary pointer starts it: a second
+         * finger is a pinch, not another drag.
+         */
+        const stopSurface =
+            surface &&
+            addPointerEvent(surface, "pointerdown", (event) =>
+                controls.start(event)
+            )
+
         return () => {
+            stopSurface?.()
             removeStyles()
             removeListeners?.()
             controls.cancel()
@@ -235,5 +303,11 @@ export function drag(
         }
     })
 
-    return addToScope(() => cleanups.forEach((cleanup) => cleanup()))
+    const removeSurfaceStyles =
+        surface && applyDragStyles(surface as HTMLElement, options.axis)
+
+    return addToScope(() => {
+        cleanups.forEach((cleanup) => cleanup())
+        removeSurfaceStyles?.()
+    })
 }

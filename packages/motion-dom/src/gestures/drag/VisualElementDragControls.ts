@@ -435,7 +435,15 @@ export class BaseDragControls {
             next = applyConstraints(next, constraints, this.elastic[axis])
         }
 
-        this.point ? (this.point[axis] = next) : axisValue.set(next)
+        /**
+         * A value from constrain(value) applies its own elastic, which
+         * drag has already applied, so write to it directly.
+         */
+        this.point
+            ? (this.point[axis] = next)
+            : axisValue.limits
+            ? axisValue.updateAndNotify(next)
+            : axisValue.set(next)
     }
 
     private resolveConstraints() {
@@ -606,9 +614,7 @@ export class BaseDragControls {
                 ...transition,
             }
 
-            const value = this.getAxisMotionValue(axis)
-            addValueToWillChange(this.visualElement, axis)
-            return this.releaseAxis(axis, value, inertia, this.visualElement)
+            return this.startAxisValueAnimation(axis, inertia)
         })
 
         // Run all animations and then resolve the new drag constraints.
@@ -626,13 +632,21 @@ export class BaseDragControls {
     ) {
         const value = this.getAxisMotionValue(axis)
         addValueToWillChange(this.visualElement, axis)
-        return this.releaseAxis(
+        const released = this.releaseAxis(
             axis,
             value,
             transition,
             this.visualElement,
             target
         )
+
+        /**
+         * A value from constrain(value) is already stretched where drag
+         * left it, and the release keeps within its limits by itself.
+         */
+        if (value.limits) value.limits.free = value.animation
+
+        return released
     }
 
     stopAnimation() {
