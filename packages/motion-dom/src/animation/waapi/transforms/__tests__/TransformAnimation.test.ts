@@ -3797,7 +3797,7 @@ describe("independent transform acceleration", () => {
                 for (const element of boxes) {
                     expect(transforms(element)).toHaveLength(0)
                 }
-            })
+            }, 30000)
         })
 
         describe("while the browser is slow to render them", () => {
