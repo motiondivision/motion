@@ -72,6 +72,22 @@ export interface Slot extends Point2 {
 export interface PoseEvents {
     set: (next?: Arrangement, previous?: Arrangement, stopped?: boolean) => void
     geometry: () => void
+    /**
+     * The items were written to the DOM, after any change.
+     */
+    render: () => void
+}
+
+/**
+ * Something observed against a pose's items, like a pointer stream for
+ * `"hit"`. It brings its own detector, so a pose carries none.
+ */
+export interface PoseObservable {
+    observe(
+        name: string,
+        layout: PoseLayout,
+        callback: (...args: any[]) => void
+    ): VoidFunction
 }
 
 /**
@@ -134,6 +150,19 @@ export interface PoseLayout {
         callback: PoseEvents[K]
     ): VoidFunction
 
+    /**
+     * Observe a source against the items, like entries of a pointer:
+     *
+     * ```javascript
+     * layout.on("hit", pointer(stage), ({ index, cause }) => {})
+     * ```
+     */
+    on(
+        name: string,
+        source: PoseObservable,
+        callback: (...args: any[]) => void
+    ): VoidFunction
+
     transition?: PoseTransition
 }
 
@@ -188,6 +217,7 @@ export function pose(
         clear: () => setListeners.clear(),
     }
     const geometry = new SubscriptionManager<PoseEvents["geometry"]>()
+    const rendered = new SubscriptionManager<PoseEvents["render"]>()
     const originals = new Map<HTMLElement, string[]>()
     const props = ["transform", "opacity", "zIndex", "pointerEvents"] as const
 
@@ -282,6 +312,7 @@ export function pose(
         } finally {
             collectMotionValues.current = previous
         }
+        rendered.notify()
 
         for (const value of collected) {
             if (subscriptions.has(value)) continue
@@ -390,9 +421,17 @@ export function pose(
             resize?.disconnect()
             set.clear()
             geometry.clear()
+            rendered.clear()
         },
-        on: (name, callback) =>
-            (name === "set" ? set : geometry).add(callback as any),
+        on: (name: string, callback: any, observed?: any) =>
+            observed
+                ? callback.observe(name, layout, observed)
+                : (name === "set"
+                      ? set
+                      : name === "render"
+                        ? rendered
+                        : geometry
+                  ).add(callback),
     }
 
     if (typeof ResizeObserver !== "undefined" && parent) {
