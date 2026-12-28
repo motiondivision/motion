@@ -5,6 +5,7 @@ import {
     secondsToMilliseconds,
 } from "motion-utils"
 import { frame } from "../../frameloop"
+import { aimFor } from "./aim-for"
 import type { MotionValue, StartAnimation } from "../../value"
 import { MultiValueAnimation, ValueTrack } from "../MultiValueAnimation"
 import { getFinalKeyframe } from "../keyframes/get-final"
@@ -384,7 +385,22 @@ export const startValueAnimation =
     ): StartAnimation =>
     (onComplete) => {
         const ref = shared || {}
-        const valueTransition = getValueTransition(transition, name) || {}
+        let valueTransition = getValueTransition(transition, name) || {}
+
+        /**
+         * A value with resting points, from snap() or paginate(), aims
+         * for one.
+         */
+        const { destination } = value
+        if (destination) {
+            ;[target, valueTransition] = aimFor(
+                value,
+                destination,
+                target,
+                valueTransition
+            )
+        }
+
         const keyframes = Array.isArray(target) ? target : [null, target]
         const plan = getPlan(ref, name, valueTransition, keyframes, element)
         const { base } = plan

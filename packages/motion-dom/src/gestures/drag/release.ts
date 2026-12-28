@@ -1,4 +1,5 @@
 import { MotionGlobalConfig, secondsToMilliseconds } from "motion-utils"
+import { aimFor } from "../../animation/animate/aim-for"
 import { FollowAnimation } from "../../animation/FollowAnimation"
 import { inertia } from "../../animation/generators/inertia"
 import { calcGeneratorDuration } from "../../animation/generators/utils/calc-duration"
@@ -23,8 +24,8 @@ function dragInertia(options: ValueAnimationOptions<number>) {
      * modifying the target of an axis that hasn't moved from its origin,
      * unless the origin is outside its limits.
      */
-    const { keyframes, min = -Infinity, max = Infinity } = options
-    if (!keyframes[0] && min <= 0 && max >= 0) {
+    const { keyframes, min = -Infinity, max = Infinity, modifyTarget } = options
+    if (!keyframes[0] && !modifyTarget && min <= 0 && max >= 0) {
         const state = { done: true, value: 0 }
         return { calculatedDuration: 0, next: () => state }
     }
@@ -53,6 +54,14 @@ export const releaseAxis: ReleaseAxis = (
     element,
     target = 0
 ) => {
+    /**
+     * A value with resting points, like paginate()'s pages, lands on one.
+     */
+    const { destination } = value
+    if (destination) {
+        transition = aimFor(value, destination, target, transition)[1]
+    }
+
     // The development inspector can pause, scrub and replay a release.
     if (process.env.NODE_ENV !== "production" && isInspected()) {
         return releaseWithPlayback(axis, value, transition, element, target)
@@ -76,7 +85,7 @@ export const releaseAxis: ReleaseAxis = (
             transition.duration === 0
         ) {
             frame.update(() => {
-                onUpdate(target)
+                onUpdate(destination ? destination(value.get()) : target)
                 onComplete()
             })
             return
