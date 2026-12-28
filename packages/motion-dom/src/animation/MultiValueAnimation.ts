@@ -1,4 +1,3 @@
-import { secondsToMilliseconds } from "motion-utils"
 import { time } from "../frameloop/sync-time"
 import { animateStyle, setStyle } from "../effects/style/output"
 import { sampleDelta } from "./utils/sample-delta"
@@ -174,7 +173,7 @@ export class ValueTrack<T extends AnyResolvedKeyframe = any>
     at(timestamp: number): number {
         return (
             (this.scrollTimeline && this.group?.scrollTime(this)) ??
-            timeOf(this.parent, this, at(this.parent, timestamp))
+            at(this.parent, timestamp)
         )
     }
 
@@ -469,6 +468,15 @@ export class MultiValueAnimation
     unfollow?: VoidFunction
 
     /**
+     * The time in ms a timeline it's attached to spans: the whole
+     * animation, delays and repeats included, so a stagger keeps its
+     * timing.
+     *
+     * @internal
+     */
+    span?: number
+
+    /**
      * This method is bound to the instance to fix a pattern where
      * animation.stop is returned as a reference from a useEffect.
      */
@@ -630,7 +638,6 @@ export class MultiValueAnimation
         const isUnheld = holdTime === null
         const isFinished = this.state === "finished" && isUnheld
         const isRunning = this.state === "running" && isUnheld
-        const currentSpan = span(this)
         let numActive = this.numPending
         let numOff = 0
         let hasTime = false
@@ -643,9 +650,7 @@ export class MultiValueAnimation
             const delay = options.delay || 0
             const trackDuration = track.totalDuration
 
-            const timeWithoutDelay =
-                timeOf(this, track, clockTime, currentSpan) -
-                (isForwards ? delay : -delay)
+            const timeWithoutDelay = clockTime - (isForwards ? delay : -delay)
             const isInDelayPhase = isForwards
                 ? timeWithoutDelay < 0
                 : timeWithoutDelay > trackDuration
@@ -920,30 +925,6 @@ function setNow(track: ValueTrack, sample: (timestamp: number) => any) {
  */
 const valueAt = (track: ValueTrack, timestamp: number) =>
     track.sampleTime(track.at(timestamp), false, true)
-
-/**
- * A track's time, delay included, at a time of the clock. Following a
- * timeline from JS, the clock runs over the longest value, and each
- * value spans the timeline, as an animation of its own would.
- */
-function timeOf(
-    anim: MultiValueAnimation,
-    { calculatedDuration, options }: ValueTrack,
-    clockTime: number,
-    currentSpan = span(anim)
-) {
-    return currentSpan
-        ? (clockTime * (calculatedDuration + (options.delay || 0))) /
-              currentSpan
-        : clockTime
-}
-
-/**
- * The time the clock runs over while it follows a timeline from JS.
- */
-function span(anim: MultiValueAnimation) {
-    return anim.unfollow && secondsToMilliseconds(anim.iterationDuration)
-}
 
 /**
  * Take a track off WAAPI, leaving its value, with velocity, and the

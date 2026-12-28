@@ -21,19 +21,27 @@ export function attachToAnimation(
      */
     const native =
         canUseNativeTimeline(target) && (target ? !!range : !options.offset)
-    const animations = new Map<Animation, PlaybackDirection>()
+    /**
+     * Each WAAPI animation's own direction, delay and end delay.
+     */
+    const animations = new Map<Animation, [PlaybackDirection, number, number]>()
     const observed = new Set<AnimationPlaybackControls>()
     let stopObserving: VoidFunction | undefined
     let reverse = false
 
     /**
      * When an offset's second point comes first, its range is swapped and
-     * the animation played backwards. The range is set after the direction,
-     * as that's what realigns a running animation with its timeline. Chrome
-     * skips that realignment when the range changes in the frame the
-     * animation starts, leaving it offset for good, so it's replayed too.
+     * the animation played backwards. Its delay and end delay, which hold
+     * it over the parts of the timeline other values use, swap with it.
+     * The range is set after the direction, as that's what realigns a
+     * running animation with its timeline. Chrome skips that realignment
+     * when the range changes in the frame the animation starts, leaving it
+     * offset for good, so it's replayed too.
      */
-    const apply = (direction: PlaybackDirection, waapi: Animation) => {
+    const apply = (
+        [direction, delay, endDelay]: [PlaybackDirection, number, number],
+        waapi: Animation
+    ) => {
         const [start, end] = range!.points
         waapi.effect!.updateTiming({
             direction: reverse
@@ -41,6 +49,8 @@ export function attachToAnimation(
                     ? "reverse"
                     : "alternate-reverse"
                 : direction,
+            delay: reverse ? endDelay : delay,
+            endDelay: reverse ? delay : endDelay,
         })
         Object.assign(waapi, {
             rangeStart: reverse ? end : start,
@@ -61,9 +71,15 @@ export function attachToAnimation(
             onAttach:
                 range &&
                 ((waapi) => {
-                    const direction = waapi.effect!.getTiming().direction!
-                    animations.set(waapi, direction)
-                    apply(direction, waapi)
+                    const { direction, delay, endDelay } =
+                        waapi.effect!.getTiming()
+                    const timing: [PlaybackDirection, number, number] = [
+                        direction!,
+                        delay || 0,
+                        endDelay || 0,
+                    ]
+                    animations.set(waapi, timing)
+                    apply(timing, waapi)
                 }),
             /**
              * Values driven from JS all track the offset with scrollInfo,

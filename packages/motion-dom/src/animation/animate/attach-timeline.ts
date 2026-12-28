@@ -29,10 +29,10 @@ function attachTimeline(
      * only a default is made linear, as a JSAnimation's is.
      */
     let needsFollow = false
+    const tracks = animation.tracks.filter((track) => !track.isStopped)
 
-    for (const track of animation.tracks) {
+    for (const track of tracks) {
         const { options } = track
-        if (track.isStopped) continue
 
         /**
          * A `transform` held on the main thread while too many elements
@@ -51,7 +51,30 @@ function attachTimeline(
                   (options.duration = track.plan.base.duration),
                   track.isReady && initTrack(track))
         }
+    }
+
+    /**
+     * The timeline spans the whole animation, delays and repeats included,
+     * so a stagger keeps its timing. Measured once, as every value reads it.
+     */
+    let span = 0
+    for (const { options, totalDuration } of tracks) {
+        span = Math.max(span, (options.delay || 0) + totalDuration)
+    }
+    span < Infinity || (span = 0)
+    animation.span = span
+
+    for (const track of tracks) {
+        const { native } = track
         if (native && isNative) {
+            /**
+             * Each value is held at its end for the rest of the timeline.
+             */
+            const effect = native.effect!
+            const timing = effect.getComputedTiming()
+            const endDelay =
+                span - (timing.endTime as number) + timing.endDelay!
+            endDelay > 0 && effect.updateTiming({ endDelay })
             watch(native)
             track.isScrolling = true
             native.timeline = timeline.timeline as any
@@ -75,7 +98,10 @@ function attachTimeline(
      * Only values off the native timeline follow it from JS.
      */
     needsFollow && animation.follow(timeline)
-    return () => animation.unfollow?.()
+    return () => {
+        animation.span = undefined
+        animation.unfollow?.()
+    }
 }
 
 /**

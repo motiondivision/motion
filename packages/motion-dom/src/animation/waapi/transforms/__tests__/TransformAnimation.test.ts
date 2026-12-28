@@ -2501,7 +2501,7 @@ describe("independent transform acceleration", () => {
             animation.forEach((a) => a.stop())
         })
 
-        it("doesn't split a span of one value at another's keyframe", async () => {
+        it("splits a linear span of one value at another's keyframe", async () => {
             const element = document.createElement("div")
             const scrollTimeline = {}
             const timeline = {
@@ -2518,16 +2518,21 @@ describe("independent transform acceleration", () => {
             await nextFrame()
 
             /**
-             * Its value at the split would be read from the scroll
-             * position, not the timeline's offset, so it follows the
-             * timeline from JS instead.
+             * Its value at the split is read at the timeline's offset, not
+             * the scroll position, so it stays on the timeline.
              */
             const native = created(element).filter(
                 (a) =>
                     a.timeline === scrollTimeline && !a.cancel.mock.calls.length
             )
-            expect(native).toHaveLength(0)
-            expect(timeline.observe).toHaveBeenCalled()
+            expect(native).toHaveLength(1)
+            expect((native[0].keyframes as any).offset).toEqual([0, 0.5, 1])
+            expect(native[0].keyframes!.transform).toEqual([
+                "translateX(0px) translateY(0px) ",
+                "translateX(100px) translateY(25px) ",
+                "translateX(0px) translateY(50px) ",
+            ])
+            expect(timeline.observe).not.toHaveBeenCalled()
             animation.forEach((a) => a.stop())
         })
 
@@ -3916,14 +3921,20 @@ describe("review: shared WAAPI animation of transform and opacity", () => {
         try {
             const element = document.createElement("div")
             const scrollTimeline = {}
-            const timeline = { timeline: scrollTimeline, observe: jest.fn(() => () => {}) }
+            const timeline = {
+                timeline: scrollTimeline,
+                observe: jest.fn(() => () => {}),
+            }
             const animation = animateElement(
                 element,
                 {
                     transform: ["translateX(0px)", "translateX(90px)"],
                     opacity: [0, 1],
                 },
-                { duration: 1, opacity: { duration: 1, ease: "easeOut" } } as any
+                {
+                    duration: 1,
+                    opacity: { duration: 1, ease: "easeOut" },
+                } as any
             )
             await nextFrame()
             animation.forEach((a) => a.attachTimeline(timeline as any))
@@ -3935,7 +3946,9 @@ describe("review: shared WAAPI animation of transform and opacity", () => {
              * transform's default ease is flattened to linear, which
              * also flattens opacity's explicit easeOut.
              */
-            expect((withOpacity[0] as any).effect.updateTiming).not.toHaveBeenCalledWith({ easing: "linear" })
+            expect(
+                (withOpacity[0] as any).effect.updateTiming
+            ).not.toHaveBeenCalledWith({ easing: "linear" })
         } finally {
             supportsFlags.scrollTimeline = undefined
         }
@@ -3955,7 +3968,11 @@ describe("review: shared WAAPI animation of transform and opacity", () => {
                     duration: 0.1,
                     ease: "linear",
                     onComplete: () =>
-                        animateElement(element, { opacity: 0.2 }, { duration: 1 }),
+                        animateElement(
+                            element,
+                            { opacity: 0.2 },
+                            { duration: 1 }
+                        ),
                 },
                 opacity: {
                     duration: 0.1,

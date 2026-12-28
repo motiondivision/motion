@@ -433,13 +433,17 @@ function nativeOf(
 
     if (isScroll) {
         /**
-         * Over a scroll timeline, the delay holds the first keyframe for its
-         * share of the timeline.
+         * Over a scroll timeline, the timeline spans the whole animation,
+         * so a stagger keeps its timing. The delay holds the first keyframe
+         * for its share, and the last is held for what's left after it.
          */
-        if (delay) {
-            const share = totalDuration / (delay + totalDuration)
-            offsets = offsets.map((o) => 1 - share + o * share)
-            prepend()
+        const length = track.parent.span!
+        offsets = offsets.map((o) => (delay! + o * totalDuration) / length)
+        delay && prepend()
+        if (offsets[offsets.length - 1] < 1) {
+            offsets.push(1)
+            values = [...values, values[values.length - 1]]
+            easings.push("linear")
         }
         start = duration = 0
         iterations = speed = 1
@@ -877,7 +881,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 if (
                     ((kfOffsets[index] !== offsets[i] ||
                         kfOffsets[index + 1] !== end) &&
-                        (isScroll || own !== "linear")) ||
+                        own !== "linear") ||
                     (found && found !== own)
                 ) {
                     isExact = false
@@ -928,7 +932,17 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         (isSample || kfOffsets[index] !== offset)
                     ) {
                         const own = value
-                        value = byKey[key].sampleAt(timeAt(offset))
+                        const track = byKey[key]
+                        /**
+                         * Over a scroll timeline, an offset is a share of
+                         * the time the timeline spans.
+                         */
+                        value = isScroll
+                            ? track.sampleTime(
+                                  offset * track.parent.span!,
+                                  true
+                              )
+                            : track.sampleAt(timeAt(offset))
                         if (typeof value !== typeof own) return true
                     }
                 }
@@ -1471,7 +1485,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 scrollAnimation?.effect?.getComputedTiming().progress
 
             return typeof progress === "number"
-                ? progress * track.iterationDuration * 1000
+                ? progress * track.parent.span!
                 : undefined
         },
 

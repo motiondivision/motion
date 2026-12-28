@@ -1,0 +1,63 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+                height: 4000px;
+            }
+
+            .box {
+                position: fixed;
+                left: 0;
+                width: 50px;
+                height: 50px;
+                background: #0077ff;
+            }
+
+            #target {
+                position: absolute;
+                top: 1500px;
+                left: 300px;
+                width: 50px;
+                height: 200px;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="box" id="a" style="top: 0"></div>
+        <div class="box" id="b" style="top: 60px"></div>
+        <div class="box" id="c" style="top: 120px"></div>
+        <div id="target"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { animate, scroll, stagger } = window.Motion
+            const linear = { ease: "linear", duration: 1, delay: stagger(1) }
+            const values = { opacity: [0, 1], width: [0, 100] }
+
+            const cases = {
+                /**
+                 * A view range whose second point comes first, so it's
+                 * played backwards.
+                 */
+                reversed: () =>
+                    scroll(animate(".box", values, linear), {
+                        target: document.getElementById("target"),
+                        offset: ["start start", "end end"],
+                    }),
+                durations: () =>
+                    scroll(
+                        animate(
+                            "#a",
+                            { x: [0, 200], scale: [1, 2] },
+                            { x: { duration: 1 }, scale: { duration: 2 } }
+                        )
+                    ),
+                repeat: () =>
+                    scroll(animate(".box", values, { ...linear, repeat: 1 })),
+            }
+
+            cases[new URLSearchParams(location.search).get("case")]()
+            window.ready = true
+        </script>
+    </body>
+</html>
