@@ -2302,7 +2302,7 @@ describe("independent transform acceleration", () => {
             await nextFrame()
             const pausedAt = animation[0].time
             animation.forEach((a) => a.play())
-            const playedAt = performance.now()
+            const playedAt = time.now()
             const startIn = (500 - pausedAt * 1000) / 4
 
             const [waapi] = await untilRunning(element, startIn + 30)
