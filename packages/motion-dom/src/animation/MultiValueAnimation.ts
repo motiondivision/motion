@@ -609,8 +609,8 @@ export class MultiValueAnimation
         return this.isOffloaded ? this.driver : undefined
     }
 
-    tick(timestamp: number): AnimationState<any> {
-        if (this.startTime === null) return undefined as any
+    tick(timestamp: number): AnimationState<any> | undefined {
+        if (this.startTime === null) return
 
         anchor(this, timestamp)
 
@@ -634,6 +634,7 @@ export class MultiValueAnimation
         let numActive = this.numPending
         let numOff = 0
         let hasTime = false
+        let state: AnimationState<any> | undefined
 
         for (let i = 0; i < tracks.length; i++) {
             const track = tracks[i]
@@ -643,12 +644,11 @@ export class MultiValueAnimation
             const delay = options.delay || 0
             const trackDuration = track.totalDuration
 
-            const timeWithoutDelay =
-                timeOf(this, track, clockTime, currentSpan) -
-                (isForwards ? delay : -delay)
-            const isInDelayPhase = isForwards
-                ? timeWithoutDelay < 0
-                : timeWithoutDelay > trackDuration
+            // Reverse playback runs the same clock back through the delay.
+            const trackTime = timeOf(this, track, clockTime, currentSpan)
+            const timeWithoutDelay = trackTime - delay
+            const isInDelayPhase = timeWithoutDelay < 0
+            const isAtStart = !isForwards && trackTime <= 0
             const t = isFinished ? trackDuration : Math.max(timeWithoutDelay, 0)
 
             /**
@@ -680,6 +680,7 @@ export class MultiValueAnimation
             if (
                 isInDelayPhase &&
                 !isFinished &&
+                !isAtStart &&
                 (track.value as any).get?.() === options.keyframes[0] &&
                 !track.plan.transition.onUpdate &&
                 !(track.value as any).passiveEffect
@@ -689,15 +690,15 @@ export class MultiValueAnimation
             }
 
             track.generator || initTrack(track)
-            const state = generateTrack(track, t, isInDelayPhase)
+            state = generateTrack(track, t, isInDelayPhase)
             let { value } = state
             const done =
-                !isInDelayPhase &&
-                (isForwards
-                    ? track.calculatedDuration < Infinity
+                isAtStart ||
+                (isForwards &&
+                    !isInDelayPhase &&
+                    (track.calculatedDuration < Infinity
                         ? t >= trackDuration
-                        : state.done
-                    : t <= 0)
+                        : state.done))
 
             const isTrackFinished = isFinished || (isRunning && done)
 
@@ -722,7 +723,8 @@ export class MultiValueAnimation
         this.isOffloaded = numActive > 0 && numActive === numOff
         if (!numActive && (isRunning || isFinished)) this.finish()
 
-        return undefined as any
+        // A JSAnimation has one track, whose generator state it returns.
+        return state
     }
 
     finish() {
@@ -1010,18 +1012,22 @@ export function run(anim: MultiValueAnimation) {
     fire(anim, "onPlay")
 
     const now = anim.driver.now()
+    const speed = anim.playbackSpeed
 
     if (anim.state === "finished") {
-        anim.updateFinished()
-        anim.startTime =
-            now + (anim.playbackSpeed < 0 ? anim.calculatedDuration : 0)
+        // An infinite repeat can only reverse from the end of one iteration.
+        const end =
+            anim.totalDuration < Infinity
+                ? anim.totalDuration
+                : anim.calculatedDuration
+        anim.startTime = now - (speed < 0 ? end / speed : 0)
     } else if (anim.holdTime !== null) {
-        anim.startTime = now - anim.holdTime / (anim.playbackSpeed || 1)
+        anim.startTime = now - anim.holdTime / (speed || 1)
     } else if (!anim.startTime) {
         anim.startTime = startTime ?? (anim.pendingStartTime = now)
     }
 
-    anim.holdTime = null
+    if (speed) anim.holdTime = null
 
     /**
      * Set playState to running only after we've used it in
@@ -1037,7 +1043,7 @@ export function run(anim: MultiValueAnimation) {
  */
 export function hold(anim: MultiValueAnimation) {
     anim.state = "paused"
-    anim.updateTime(time.now())
+    if (anim.driver) anim.updateTime(anim.driver.now())
     anim.holdTime = anim.currentTime
 }
 

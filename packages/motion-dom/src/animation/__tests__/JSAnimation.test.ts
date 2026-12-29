@@ -1,5 +1,6 @@
 import { noop, reverseEasing } from "motion-utils"
 import { frame } from "../../frameloop"
+import { time } from "../../frameloop/sync-time"
 import { GroupAnimation } from "../GroupAnimation"
 import { JSAnimation, animateValue } from "../JSAnimation"
 import { AnyResolvedKeyframe, ValueAnimationOptions } from "../types"
@@ -34,6 +35,163 @@ function testAnimate<V extends AnyResolvedKeyframe>(
 }
 
 describe("JSAnimation", () => {
+    const tween = {
+        keyframes: [0, 100],
+        duration: 100,
+        ease: linear,
+        startTime: 0,
+    }
+
+    test("restoring a nonzero speed resumes a running animation", () => {
+        const animation = animateValue(tween)
+        time.set(20)
+        animation.speed = 0
+        expect(animation.tick(50).value).toBe(20)
+        time.set(60)
+        animation.speed = 1
+        expect(animation.tick(80).value).toBe(40)
+        animation.stop()
+    })
+
+    test("playing at speed zero preserves a paused seek", () => {
+        const animation = animateValue({ ...tween, autoplay: false })
+        animation.speed = 0
+        animation.time = 0.04
+        animation.play()
+        expect(animation.tick(80).value).toBe(40)
+        animation.stop()
+    })
+
+    test("pause and speed changes use the driver's clock", () => {
+        let now = 20
+        const animation = animateValue({
+            ...tween,
+            driver: () => ({ now: () => now, start() {}, stop() {} }),
+        })
+        time.set(5000)
+        animation.speed = 2
+        now = 30
+        animation.pause()
+        expect(animation.tick(50).value).toBe(40)
+        animation.stop()
+    })
+
+    test.each([-0.5, -2])(
+        "replays from the end of the last repeat at speed %p",
+        (speed) => {
+            const animation = animateValue({
+                ...tween,
+                repeat: 1,
+                repeatDelay: 20,
+                repeatType: "reverse",
+            })
+            animation.tick(220)
+            time.set(220)
+            animation.speed = speed
+            animation.play()
+            expect(animation.tick(220).value).toBeCloseTo(0)
+            expect(animation.tick(240).value).toBeCloseTo(-20 * speed)
+            animation.stop()
+        }
+    )
+
+    test("reversing a delayed animation keeps the value and retraces the delay", () => {
+        const animation = animateValue({ ...tween, delay: 20 })
+        expect(animation.tick(70).value).toBe(50)
+        time.set(70)
+        animation.speed = -1
+        expect(animation.tick(70).value).toBe(50)
+        expect(animation.tick(100).value).toBe(20)
+        expect(animation.tick(130).value).toBe(0)
+        expect(animation.state).toBe("running")
+        expect(animation.tick(140)).toEqual({ value: 0, done: true })
+    })
+
+    test("reverse replay starts after the delay at the last keyframe", () => {
+        const animation = animateValue({ ...tween, delay: 20 })
+        animation.tick(120)
+        time.set(120)
+        animation.speed = -1
+        animation.play()
+        expect(animation.tick(120).value).toBe(100)
+        expect(animation.tick(150).value).toBe(70)
+        expect(animation.tick(240)).toEqual({ value: 0, done: true })
+    })
+
+    test("reverses from one iteration when an infinite repeat was completed", () => {
+        const animation = animateValue({ ...tween, repeat: Infinity })
+        animation.complete()
+        animation.tick(10)
+        time.set(10)
+        animation.speed = -1
+        animation.play()
+        expect(animation.tick(60).value).toBe(50)
+        animation.stop()
+    })
+
+    test("cancelling after completion keeps the committed value and allows replay", async () => {
+        const onUpdate = jest.fn()
+        const animation = animateValue({ ...tween, onUpdate })
+        animation.tick(100)
+        const finished = animation.finished
+        animation.cancel()
+        expect(onUpdate).toHaveBeenLastCalledWith(100)
+        expect(animation.state).toBe("finished")
+        expect(animation.finished).toBe(finished)
+        time.set(100)
+        animation.play()
+        expect(animation.finished).not.toBe(finished)
+        expect(animation.tick(150).value).toBe(50)
+        animation.tick(200)
+        await animation.finished
+    })
+
+    test("cancelling a pending complete keeps the pending promise for replay", async () => {
+        const animation = animateValue(tween)
+        const finished = animation.finished
+        animation.complete()
+        animation.cancel()
+        animation.play()
+        expect(animation.finished).toBe(finished)
+        animation.tick(100)
+        await finished
+    })
+
+    test("cancelling reverse playback doesn't complete the animation", () => {
+        const onComplete = jest.fn()
+        const animation = animateValue({ ...tween, onComplete })
+        time.set(40)
+        animation.speed = -1
+        animation.cancel()
+        expect(onComplete).not.toHaveBeenCalled()
+        expect(animation.state).toBe("idle")
+    })
+
+    test("a second complete doesn't restart a finished animation", () => {
+        const onComplete = jest.fn()
+        const animation = animateValue({ ...tween, onComplete })
+        animation.complete()
+        animation.tick(10)
+        animation.complete()
+        animation.tick(20)
+        expect(onComplete).toHaveBeenCalledTimes(1)
+    })
+
+    test("samples a custom easing once per tick", () => {
+        const ease = jest.fn((p: number) => p)
+        const animation = animateValue({ ...tween, ease })
+        expect(animation.tick(50)).toEqual({ value: 50, done: false })
+        expect(ease).toHaveBeenCalledTimes(1)
+        animation.stop()
+    })
+
+    test("a delayed instant animation is not done during its delay", () => {
+        const animation = animateValue({ ...tween, duration: 0, delay: 50 })
+        expect(animation.sample(40)).toEqual({ value: 0, done: false })
+        expect(animation.sample(50)).toEqual({ value: 100, done: true })
+        animation.stop()
+    })
+
     test("Correctly performs an animation with default settings", async () => {
         return new Promise<void>((resolve) =>
             testAnimate(

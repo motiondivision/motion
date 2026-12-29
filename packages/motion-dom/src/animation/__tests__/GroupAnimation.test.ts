@@ -105,6 +105,26 @@ describe("GroupAnimation", () => {
         controls.then(() => {}).then(() => {})
     })
 
+    test("passes a child's rejection to the rejection handler only", async () => {
+        const error = new Error("interrupted")
+        const controls = new GroupAnimationWithThen([
+            createTestAnimationControls({ finished: Promise.reject(error) }),
+        ])
+        const resolve = jest.fn()
+        const reject = jest.fn()
+
+        await controls.then(resolve, reject)
+        expect(reject).toHaveBeenCalledWith(error)
+        expect(resolve).not.toHaveBeenCalled()
+    })
+
+    test("allows a rejection handler without a resolution handler", async () => {
+        const controls = new GroupAnimationWithThen([])
+        const reject = jest.fn()
+        await controls.then(undefined, reject)
+        expect(reject).not.toHaveBeenCalled()
+    })
+
     test("Resolves if all promises are already resolved", async () => {
         const aOnComplete = jest.fn()
         const a = createTestAnimationControls({})
@@ -230,9 +250,14 @@ describe("GroupAnimation", () => {
         expect(controls.duration).toEqual(3)
     })
 
-    test("Returns zero for no animations", async () => {
-        const controls = new GroupAnimation([])
+    test("Returns idle playback defaults when all animations are skipped", () => {
+        const controls = new GroupAnimation([undefined])
 
+        expect(controls.state).toBe("idle")
+        expect(controls.startTime).toBeNull()
+        expect(controls.time).toBe(0)
+        expect(controls.speed).toBe(1)
         expect(controls.duration).toEqual(0)
+        expect(controls.iterationDuration).toEqual(0)
     })
 })

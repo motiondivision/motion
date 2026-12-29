@@ -1,13 +1,5 @@
 import { AnimationPlaybackControls, TimelineWithFallback } from "./types"
 
-type PropNames =
-    | "time"
-    | "speed"
-    | "duration"
-    | "attachTimeline"
-    | "startTime"
-    | "state"
-
 export type AcceptedAnimations = AnimationPlaybackControls
 
 export type GroupedAnimations = AcceptedAnimations[]
@@ -37,13 +29,6 @@ export class GroupAnimation implements AnimationPlaybackControls {
         )
     }
 
-    /**
-     * TODO: Filter out cancelled or stopped animations before returning
-     */
-    private getAll(propName: PropNames) {
-        return this.animations[0][propName] as any
-    }
-
     attachTimeline(timeline: TimelineWithFallback) {
         const subscriptions = this.animations.map((animation) =>
             animation.attachTimeline(timeline)
@@ -58,7 +43,7 @@ export class GroupAnimation implements AnimationPlaybackControls {
     }
 
     get time() {
-        return this.getAll("time")
+        return this.animations[0]?.time ?? 0
     }
 
     /**
@@ -71,7 +56,7 @@ export class GroupAnimation implements AnimationPlaybackControls {
     }
 
     get speed() {
-        return this.getAll("speed")
+        return this.animations[0]?.speed ?? 1
     }
 
     set speed(speed: number) {
@@ -79,11 +64,11 @@ export class GroupAnimation implements AnimationPlaybackControls {
     }
 
     get state() {
-        return this.getAll("state")
+        return this.animations[0]?.state ?? "idle"
     }
 
     get startTime() {
-        return this.getAll("startTime")
+        return this.animations[0]?.startTime ?? null
     }
 
     get duration() {

@@ -25,6 +25,8 @@ import { groupSupport } from "./waapi/transforms/TransformAnimation"
  * it's played or seeked again.
  */
 function revive(anim: MultiValueAnimation) {
+    // complete() marks the animation finished one frame before its promise resolves.
+    if (anim.state === "finished" && !anim.driver) anim.updateFinished()
     for (const track of anim.tracks) {
         if (track.isDone) {
             track.isDone = false
@@ -37,23 +39,14 @@ function revive(anim: MultiValueAnimation) {
 function setTime(anim: MultiValueAnimation, ms: number, isSeek?: boolean) {
     revive(anim)
 
-    /**
-     * Seeking out of "finished" leaves the animation paused, so play()
-     * won't renew finished. Renew it here.
-     */
-    if (anim.state === "finished") anim.updateFinished()
-
     anim.currentTime = ms
     const { driver, playbackSpeed } = anim
 
     if (driver) {
-        if (
-            anim.startTime === null ||
-            anim.holdTime !== null ||
-            !playbackSpeed
-        ) {
+        if (anim.state === "paused" || !playbackSpeed) {
             anim.holdTime = ms
         } else {
+            anim.holdTime = null
             anim.startTime = driver.now() - ms / playbackSpeed
         }
         driver.start(false)
@@ -109,6 +102,7 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     },
 
     complete() {
+        if (this.isStopped || this.state === "finished") return
         if (this.state !== "running") {
             this.play()
         }
@@ -120,9 +114,11 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     },
 
     cancel() {
+        // Once finished, the final value is committed. Seeking still reverts it.
+        if (this.state === "finished" && !this.driver) return
         this.isCancelling = this.isCancelled = true
-        this.holdTime = null
-        this.startTime = 0
+        // Hold at zero so reverse playback can't finish while cancelling.
+        this.holdTime = this.startTime = 0
         this.tick(0)
         teardown(this)
         fire(this, "onCancel")
@@ -153,10 +149,10 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
     },
 
     set speed(newSpeed: number) {
-        const hasChanged = this.playbackSpeed !== newSpeed && this.driver
-        if (hasChanged) this.updateTime(time.now())
+        const driver = this.playbackSpeed !== newSpeed && this.driver
+        if (driver) this.updateTime(driver.now())
         this.playbackSpeed = newSpeed
-        if (hasChanged) setTime(this, this.currentTime)
+        if (driver) setTime(this, this.currentTime)
         natives(this, (native) => (native.playbackRate = newSpeed))
         regroup(this)
     },
