@@ -14,7 +14,7 @@ export const color = {
             ? v
             : v[0] === "#"
             ? parseHex(v)
-            : /^r/i.test(v)
+            : "rR".includes(v[0])
             ? parseRgba(v)
             : parseHsla(v),
     transform: (v: HSLA | RGBA | string) =>
