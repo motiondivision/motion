@@ -16,11 +16,11 @@ export function calcGeneratorDuration<T>(
     let state = generator.next(duration)
     keyframes?.push(state.value)
 
-    while (!state.done && duration < maxDuration) {
-        duration += timeStep
+    while (!state.done && duration < maxDuration && timeStep > 0) {
+        duration = Math.min(duration + timeStep, maxDuration)
         state = generator.next(duration)
         keyframes?.push(state.value)
     }
 
-    return duration >= maxDuration ? Infinity : duration
+    return state.done ? duration : Infinity
 }

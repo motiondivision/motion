@@ -38,6 +38,12 @@ describe("defaultEasing", () => {
     })
 })
 
+test("a single easing applies to every segment", () => {
+    const generator = keyframes({ keyframes: [0, 100, 0], duration: 200 })
+    expect(generator.next(25).value).toBeCloseTo(easeInOut(0.25) * 100)
+    expect(generator.next(125).value).toBeCloseTo(100 - easeInOut(0.25) * 100)
+})
+
 describe("defaultOffset", () => {
     test("returns a default times array", () => {
         expect(defaultOffset([0, 1])).toEqual([0, 1])
@@ -275,4 +281,13 @@ describe("keyframes that hold, move once, then hold", () => {
         expect(generator.next(999).done).toBe(false)
         expect(generator.next(1000).done).toBe(true)
     })
+})
+
+test("a missing segment easing is linear on the single-move path too", () => {
+    const generator = keyframes({
+        keyframes: [0, 0, 100],
+        duration: 100,
+        ease: ["easeIn"],
+    })
+    expect(generator.next(75).value).toBe(50)
 })

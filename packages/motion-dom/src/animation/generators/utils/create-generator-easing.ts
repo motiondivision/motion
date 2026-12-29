@@ -26,7 +26,7 @@ export function createGeneratorEasing(
         keyframes: [0, scale],
     })
     const duration = Math.min(
-        calcGeneratorDuration(generator),
+        generator.calculatedDuration ?? calcGeneratorDuration(generator),
         maxGeneratorDuration
     )
 

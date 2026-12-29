@@ -1,6 +1,6 @@
 import { animateSync } from "../../__tests__/utils"
 import { ValueAnimationOptions } from "../../types"
-import { spring } from "../spring"
+import { getSpringOptions, spring } from "../spring"
 import {
     calcGeneratorDuration,
     maxGeneratorDuration,
@@ -375,7 +375,8 @@ describe("visualDuration", () => {
     test("returns correct duration", () => {
         const generator = spring({ keyframes: [0, 1], visualDuration: 0.5 })
 
-        expect(calcGeneratorDuration(generator)).toBe(1100)
+        // The default physics would settle at 1100ms.
+        expect(calcGeneratorDuration(generator)).toBe(900)
     })
 
     test("correctly resolves shorthand", () => {
@@ -724,3 +725,48 @@ describe("spring NaN guards", () => {
         expect(warn).not.toHaveBeenCalled()
     })
 })
+
+test("a duration spring serializes its precise duration", () => {
+    expect(spring({ keyframes: [0, 1], duration: 321 }).toString()).toMatch(
+        /^321ms linear\(/
+    )
+})
+
+test("an invalid duration can't leave a spring running forever", () => {
+    const generator = spring({ keyframes: [0, 1], duration: NaN })
+    expect(generator.next(1000)).toEqual({ done: true, value: 1 })
+})
+
+test("ignores non-finite velocity when creating or retargeting a spring", () => {
+    const generator = spring({ keyframes: [0, 100], velocity: Infinity })
+    expect(generator.next(0).value).toBe(0)
+    generator.retarget!([100, 200], NaN)
+    expect(generator.next(0).value).toBe(100)
+    expect(generator.next(2000)).toEqual({ done: true, value: 200 })
+})
+
+test("visualDuration alone resolves the same spring as explicit zero bounce", () => {
+    const options = { keyframes: [0, 1], visualDuration: 0.5 }
+    expect(spring(options).toString()).toEqual(
+        spring({ ...options, bounce: 0 }).toString()
+    )
+    expect(spring({ ...options, stiffness: 100 }).toString()).toEqual(
+        spring({ keyframes: [0, 1], stiffness: 100 }).toString()
+    )
+})
+
+test.each([0.000001, 0.05, 0.3, 0.95])(
+    "duration springs resolve their decay envelope for bounce %d",
+    (bounce) => {
+        const { stiffness, damping } = getSpringOptions({
+            duration: 750,
+            bounce,
+        })
+        const decay = damping / 2
+        const angularFreq = Math.sqrt(stiffness - decay * decay)
+        expect((decay / angularFreq) * Math.exp(-decay * 0.75)).toBeCloseTo(
+            0.001,
+            9
+        )
+    }
+)
