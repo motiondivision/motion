@@ -13,19 +13,12 @@ import {
 } from "../sequence/types"
 import { animateSubject } from "./subject"
 
-export function animateSequence(
-    sequence: AnimationSequence,
-    options?: SequenceOptions,
-    scope?: AnimationScope,
-    info?: SequenceInfo
-) {
-    const animations: AnimationPlaybackControlsWithThen[] = []
-
-    /**
-     * Pre-process: replace function segments with MotionValue segments,
-     * subscribe callbacks immediately
-     */
-    const processedSequence = sequence.map((segment) => {
+function resolveCallbacks(sequence: AnimationSequence): AnimationSequence {
+    return sequence.map((segment) => {
+        if (typeof segment === "string") return segment
+        if ("sequence" in segment) {
+            return { ...segment, sequence: resolveCallbacks(segment.sequence) }
+        }
         if (Array.isArray(segment) && typeof segment[0] === "function") {
             const callback = segment[0] as (value: any) => void
             const mv = motionValue(0)
@@ -41,9 +34,18 @@ export function animateSequence(
         }
         return segment
     }) as AnimationSequence
+}
+
+export function animateSequence(
+    sequence: AnimationSequence,
+    options?: SequenceOptions,
+    scope?: AnimationScope,
+    info?: SequenceInfo
+) {
+    const animations: AnimationPlaybackControlsWithThen[] = []
 
     const animationDefinitions = createAnimationsFromSequence(
-        processedSequence,
+        resolveCallbacks(sequence),
         options,
         scope,
         { spring },

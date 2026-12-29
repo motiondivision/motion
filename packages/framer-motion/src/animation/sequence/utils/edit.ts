@@ -1,5 +1,5 @@
 import { mixNumber, UnresolvedValueKeyframe } from "motion-dom"
-import { Easing, getEasingForSegment, removeItem } from "motion-utils"
+import { Easing, getEasingForSegment } from "motion-utils"
 import type { ValueSequence } from "../types"
 
 export function eraseKeyframes(
@@ -7,16 +7,15 @@ export function eraseKeyframes(
     startTime: number,
     endTime: number
 ): void {
+    // Compact in one pass instead of splicing once per overlapping keyframe.
+    let write = 0
     for (let i = 0; i < sequence.length; i++) {
         const keyframe = sequence[i]
-
-        if (keyframe.at > startTime && keyframe.at < endTime) {
-            removeItem(sequence, keyframe)
-
-            // If we remove this item we have to push the pointer back one
-            i--
-        }
+        if (keyframe.at > startTime && keyframe.at < endTime) continue
+        if (write !== i) sequence[write] = keyframe
+        write++
     }
+    sequence.length = write
 }
 
 export function addKeyframes(

@@ -15,6 +15,7 @@ import {
 } from "motion-dom"
 import {
     Easing,
+    easingDefinitionToFunction,
     getEasingForSegment,
     progress,
     reverseEasing,
@@ -32,7 +33,6 @@ import {
     SequenceTime,
     ValueSequence,
 } from "./types"
-import { calculateRepeatDuration } from "./utils/calc-repeat-duration"
 import { calcNextTime } from "./utils/calc-time"
 import { addKeyframes } from "./utils/edit"
 import { normalizeTimes } from "./utils/normalize-times"
@@ -49,7 +49,6 @@ export function createAnimationsFromSequence(
     generators?: { [key: string]: GeneratorFactory },
     info?: SequenceInfo
 ): ResolvedAnimationDefinitions {
-    const defaultDuration = defaultTransition.duration || 0.3
     const animationDefinitions: ResolvedAnimationDefinitions = new Map()
     const sequences = new Map<Element | MotionValue, SequenceMap>()
     const elementCache = {}
@@ -133,18 +132,20 @@ export function createAnimationsFromSequence(
                 elementIndex = 0,
                 numSubjects = 0
             ) => {
-                const valueKeyframesAsList = keyframesAsList(valueKeyframes)
+                let valueKeyframesAsList = keyframesAsList(valueKeyframes)
                 const {
                     delay = 0,
-                    times = defaultOffset(valueKeyframesAsList),
+                    times: offsets,
                     type = defaultTransition.type || "keyframes",
-                    repeat,
+                    repeat = 0,
                     repeatType,
                     repeatDelay = 0,
                     ...remainingTransition
                 } = valueTransition
-                let { ease = defaultTransition.ease || "easeOut", duration } =
-                    valueTransition
+                let {
+                    ease = defaultTransition.ease || "easeOut",
+                    duration = defaultTransition.duration,
+                } = valueTransition
 
                 /**
                  * The value animates as one, so it takes the first mixer
@@ -200,34 +201,30 @@ export function createAnimationsFromSequence(
                         createGenerator
                     )
 
-                    ease = springEasing.ease
+                    ease = absoluteDelta ? springEasing.ease : "linear"
                     duration = springEasing.duration
                 }
 
-                duration ??= defaultDuration
+                duration ??= 0.3
 
                 const startTime = currentTime + calculatedDelay
 
                 /**
-                 * If there's only one time offset of 0, fill in a second with length 1
+                 * The same keyframes and offsets can be used for multiple
+                 * subjects or timeline builds. Only edit our own arrays.
                  */
-                if (times.length === 1 && times[0] === 0) {
-                    times[1] = 1
+                if (numKeyframes === 1) {
+                    valueKeyframesAsList = [null, valueKeyframesAsList[0]]
                 }
 
-                /**
-                 * Fill out if offset if fewer offsets than keyframes
-                 */
-                const remainder = times.length - valueKeyframesAsList.length
-                remainder > 0 && fillOffset(times, remainder)
-
-                /**
-                 * If only one value has been set, ie [1], push a null to the start of
-                 * the keyframe array. This will let us mark a keyframe at this point
-                 * that will later be hydrated with the previous value.
-                 */
-                valueKeyframesAsList.length === 1 &&
-                    valueKeyframesAsList.unshift(null)
+                let times = offsets?.length
+                    ? offsets
+                    : defaultOffset(valueKeyframesAsList)
+                const remainder = valueKeyframesAsList.length - times.length
+                if (remainder > 0) {
+                    times = [...times]
+                    fillOffset(times, remainder)
+                }
 
                 /**
                  * Segments can't express `repeat: Infinity` or very large
@@ -243,102 +240,75 @@ export function createAnimationsFromSequence(
                         )
                 }
 
-                if (repeat && repeat < MAX_REPEAT) {
-                    /**
-                     * Express repeatDelay in units of a single iteration's duration
-                     * so it can be added to the per-iteration time offsets below
-                     * before they're normalized to 0-1.
-                     */
-                    const repeatDelayUnits =
-                        duration > 0 ? repeatDelay / duration : 0
-
-                    duration = calculateRepeatDuration(
-                        duration,
-                        repeat,
-                        repeatDelay
-                    )
-
-                    const originalKeyframes = [...valueKeyframesAsList]
-                    const originalTimes = [...times]
-                    ease = Array.isArray(ease) ? [...ease] : [ease]
-                    const originalEase = [...ease]
+                if (repeat > 0 && repeat < MAX_REPEAT) {
+                    const originalKeyframes = valueKeyframesAsList
+                    const originalTimes = times
+                    const originalEase = ease
+                    const last = originalKeyframes.length - 1
+                    valueKeyframesAsList = []
+                    times = []
+                    ease = []
 
                     /**
-                     * For reverse/mirror, alternate iterations play the segment
-                     * backwards. mirror matches JSAnimation's mirroredGenerator:
-                     * reversed keyframes, easings unchanged. reverse matches
-                     * JSAnimation's iterationProgress = 1 - p: reversed
-                     * keyframes, easing array reversed AND each function easing
-                     * mapped through reverseEasing (string easings unchanged —
-                     * they're resolved later by the keyframes engine).
+                     * Expand in seconds so even an instant segment can hold
+                     * its final value through a repeat delay.
                      */
-                    const isFlipping =
-                        repeatType === "reverse" || repeatType === "mirror"
-                    let flippedKeyframes = originalKeyframes
-                    let flippedEases = originalEase
-                    if (isFlipping) {
-                        flippedKeyframes = [...originalKeyframes].reverse()
-                        if (repeatType === "reverse") {
-                            flippedEases = [...originalEase]
-                                .reverse()
-                                .map((e) =>
-                                    typeof e === "function"
-                                        ? reverseEasing(e)
-                                        : e
+                    for (let i = 0; i <= repeat; i++) {
+                        const delay = i * repeatDelay
+                        const reverse = i % 2 && repeatType === "reverse"
+                        const flip =
+                            reverse || (i % 2 && repeatType === "mirror")
+
+                        if (i) {
+                            if (repeatDelay > 0) {
+                                valueKeyframesAsList.push(
+                                    valueKeyframesAsList[
+                                        valueKeyframesAsList.length - 1
+                                    ]
                                 )
-                        }
-                    }
-
-                    for (
-                        let repeatIndex = 0;
-                        repeatIndex < repeat;
-                        repeatIndex++
-                    ) {
-                        const isFlipped = isFlipping && repeatIndex % 2 === 0
-                        const iterKeyframes = isFlipped
-                            ? flippedKeyframes
-                            : originalKeyframes
-                        const iterEase = isFlipped ? flippedEases : originalEase
-                        const iterStartOffset =
-                            (repeatIndex + 1) * (1 + repeatDelayUnits)
-
-                        /**
-                         * If repeatDelay is set, hold the previous iteration's
-                         * final value through the delay by inserting a keyframe
-                         * at the moment the next iteration begins.
-                         */
-                        if (repeatDelayUnits > 0) {
-                            valueKeyframesAsList.push(
-                                valueKeyframesAsList[
-                                    valueKeyframesAsList.length - 1
-                                ]
-                            )
-                            times.push(iterStartOffset)
+                                times.push(i * duration + delay)
+                                ease.push("linear")
+                            }
                             ease.push("linear")
                         }
 
-                        valueKeyframesAsList.push(...iterKeyframes)
+                        /**
+                         * Mirror changes just the keyframe order. Reverse
+                         * plays the whole curve backwards, including its
+                         * offsets and the easing of each interval.
+                         */
+                        for (let j = 0; j <= last; j++) {
+                            valueKeyframesAsList.push(
+                                originalKeyframes[flip ? last - j : j]
+                            )
+                            const offset = reverse
+                                ? 1 - originalTimes[last - j]
+                                : originalTimes[j]
+                            // Match calculateRepeatDuration at the endpoint,
+                            // including its floating-point operation order.
+                            times.push((i + offset) * duration + delay)
 
-                        for (
-                            let keyframeIndex = 0;
-                            keyframeIndex < iterKeyframes.length;
-                            keyframeIndex++
-                        ) {
-                            times.push(
-                                originalTimes[keyframeIndex] + iterStartOffset
+                            if (j === last) break
+                            const easing = getEasingForSegment(
+                                originalEase,
+                                reverse ? last - 1 - j : j
                             )
                             ease.push(
-                                keyframeIndex === 0
-                                    ? "linear"
-                                    : getEasingForSegment(
-                                          iterEase,
-                                          keyframeIndex - 1
+                                reverse && easing
+                                    ? reverseEasing(
+                                          easingDefinitionToFunction(easing)
                                       )
+                                    : easing
                             )
                         }
                     }
 
-                    normalizeTimes(times, repeat, repeatDelayUnits)
+                    duration = normalizeTimes(
+                        times,
+                        repeat,
+                        repeatDelay,
+                        duration
+                    )
                 }
 
                 const targetTime = startTime + duration
