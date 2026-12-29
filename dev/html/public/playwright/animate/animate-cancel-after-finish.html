@@ -18,12 +18,17 @@
                 justify-content: center;
                 text-align: center;
             }
+
+            #pseudo::before {
+                content: "pseudo";
+            }
         </style>
     </head>
     <body>
         <div class="box" id="mini">mini</div>
         <div class="box" id="js">js</div>
         <div class="box" id="waapi">waapi</div>
+        <div id="pseudo"></div>
         <script type="module" src="/src/inc.js"></script>
         <script type="module">
             const { animateMini, animate, delay } = window.Motion
@@ -44,8 +49,20 @@
                 options
             )
 
+            const pseudo = animate(
+                "#pseudo",
+                { opacity: [0, 0.5] },
+                { ...options, pseudoElement: "::before" }
+            )
+
             // Wait for animations to finish, then cancel (no-op)
             delay(() => {
+                const { opacity } = getComputedStyle(
+                    document.getElementById("pseudo"),
+                    "::before"
+                )
+                document.getElementById("pseudo").dataset.finished = opacity
+                pseudo.cancel()
                 mini.cancel()
                 js.cancel()
                 waapi.cancel()

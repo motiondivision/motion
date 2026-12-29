@@ -1019,7 +1019,7 @@ export function run(anim: MultiValueAnimation) {
         const end =
             anim.totalDuration < Infinity
                 ? anim.totalDuration
-                : anim.calculatedDuration
+                : secondsToMilliseconds(anim.iterationDuration)
         anim.startTime = now - (speed < 0 ? end / speed : 0)
     } else if (anim.holdTime !== null) {
         anim.startTime = now - anim.holdTime / (speed || 1)

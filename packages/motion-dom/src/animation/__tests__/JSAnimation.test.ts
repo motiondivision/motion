@@ -129,6 +129,25 @@ describe("JSAnimation", () => {
         animation.stop()
     })
 
+    test.each([50, 100])(
+        "reverses a completed infinite repeat from its last keyframe with a delay of %p",
+        (delay) => {
+            const animation = animateValue({
+                ...tween,
+                delay,
+                repeat: Infinity,
+            })
+            animation.complete()
+            animation.tick(10)
+            time.set(10)
+            animation.speed = -1
+            animation.play()
+            expect(animation.tick(10).value).toBe(100)
+            expect(animation.tick(60).value).toBe(50)
+            animation.stop()
+        }
+    )
+
     test("cancelling after completion keeps the committed value and allows replay", async () => {
         const onUpdate = jest.fn()
         const animation = animateValue({ ...tween, onUpdate })

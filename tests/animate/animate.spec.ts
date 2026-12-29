@@ -128,6 +128,20 @@ test.describe("animate() methods", () => {
         })
     })
 
+    test("cancel() after finish removes a pseudo-element animation", async ({
+        page,
+    }) => {
+        await waitForAnimation("animate/animate-cancel-after-finish.html", page)
+        // Its final value can't be committed, so the animation holds it.
+        const pseudo = page.locator("#pseudo")
+        await expect(pseudo).toHaveAttribute("data-finished", "0.5")
+        expect(
+            await pseudo.evaluate(
+                (element) => getComputedStyle(element, "::before").opacity
+            )
+        ).toBe("1")
+    })
+
     test("time=0 reverts a finished animation", async ({ page }) => {
         await waitForAnimation(
             "animate/animate-revert-after-finish.html",

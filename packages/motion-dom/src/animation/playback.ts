@@ -115,15 +115,18 @@ const animationPlayback: ThisType<MultiValueAnimation> = {
 
     cancel() {
         // Once finished, the final value is committed. Seeking still reverts it.
-        if (this.state === "finished" && !this.driver) return
-        this.isCancelling = this.isCancelled = true
-        // Hold at zero so reverse playback can't finish while cancelling.
-        this.holdTime = this.startTime = 0
-        this.tick(0)
-        teardown(this)
-        fire(this, "onCancel")
-        endValues(this)
-        this.isCancelling = false
+        if (this.state !== "finished" || this.driver) {
+            this.isCancelling = this.isCancelled = true
+            // Hold at zero so reverse playback can't finish while cancelling.
+            this.holdTime = this.startTime = 0
+            this.tick(0)
+            teardown(this)
+            fire(this, "onCancel")
+            endValues(this)
+            this.isCancelling = false
+        }
+        // A pseudo-element has no inline style to commit its final value to,
+        // so its finished animation still holds it.
         natives(
             this,
             (native) => {

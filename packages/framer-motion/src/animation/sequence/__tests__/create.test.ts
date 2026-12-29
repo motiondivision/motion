@@ -165,6 +165,29 @@ describe("repeated sequence segments", () => {
         expect(ease[2](0.25)).toBeCloseTo(1 - easeIn(0.75))
     })
 
+    test.each(["ease", "ease-in", "steps(4)"])(
+        "leaves the CSS easing %s to the browser on reverse iterations",
+        (ease) => {
+            const animation = createAnimationsFromSequence([
+                [
+                    value,
+                    [0, 100],
+                    {
+                        repeat: 1,
+                        repeatType: "reverse",
+                        ease: ease as Easing,
+                    },
+                ],
+            ])
+            expect(animation.get(value)!.transition.default.ease).toEqual([
+                ease,
+                "linear",
+                ease,
+                ease,
+            ])
+        }
+    )
+
     test("holds instantaneous keyframes throughout repeatDelay", () => {
         const animation = createAnimationsFromSequence([
             [value, [0, 100], { duration: 0, repeat: 1, repeatDelay: 0.5 }],

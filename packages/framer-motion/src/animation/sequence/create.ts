@@ -294,11 +294,15 @@ export function createAnimationsFromSequence(
                                 reverse ? last - 1 - j : j
                             )
                             ease.push(
-                                reverse && easing
-                                    ? reverseEasing(
+                                // CSS easings have no function to reverse.
+                                !reverse ||
+                                    !easing ||
+                                    (typeof easing === "string" &&
+                                        /^ease$|\W/.test(easing))
+                                    ? easing
+                                    : reverseEasing(
                                           easingDefinitionToFunction(easing)
                                       )
-                                    : easing
                             )
                         }
                     }

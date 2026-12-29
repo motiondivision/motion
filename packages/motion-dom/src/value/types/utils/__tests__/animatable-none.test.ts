@@ -68,3 +68,24 @@ test("preserves calc divisors when zeroing mask gradients", () => {
         "linear-gradient(rgba(255, 255, 255, 1) calc(0% / 2), rgba(0, 0, 0, 1))"
     )
 })
+
+test.each([
+    ["calc(50% / (2))", "calc(0% / (2))"],
+    ["calc(50% / (3 * 2))", "calc(0% / (3 * 2))"],
+    ["calc((10% + 50%) / 2)", "calc((0% + 0%) / 2)"],
+])("preserves the whole divisor of %s", (stop, none) => {
+    expect(
+        getAnimatableNone("mask", `linear-gradient(#fff ${stop}, #0000)`)
+    ).toBe(`linear-gradient(rgba(255, 255, 255, 1) ${none}, rgba(0, 0, 0, 1))`)
+})
+
+test("zeroes the size after the slash of a mask shorthand", () => {
+    expect(
+        getAnimatableNone(
+            "mask",
+            "linear-gradient(#fff, #0000) 50% 50% / 200% calc(100% / 2)"
+        )
+    ).toBe(
+        "linear-gradient(rgba(255, 255, 255, 1), rgba(0, 0, 0, 1)) 0% 0% / 0% calc(0% / 2)"
+    )
+})

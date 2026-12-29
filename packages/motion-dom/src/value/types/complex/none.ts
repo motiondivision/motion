@@ -8,9 +8,15 @@ export function getNoneValues(
     { values, split }: ComplexValueInfo,
     alpha: 0 | 1
 ) {
+    let before = ""
     return values.map((value, i) => {
+        before += split[i]
         if (typeof value === "number") {
-            return split[i].trim().endsWith("/") ? value : 0
+            // Outside brackets, a slash separates position from size.
+            return /\/\s*(\([^)]*)?$/.test(before) &&
+                before.split("(").length > before.split(")").length
+                ? value
+                : 0
         }
         return typeof value === "object" ? { ...value, alpha } : value
     })
