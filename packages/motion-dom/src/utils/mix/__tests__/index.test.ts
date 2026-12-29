@@ -76,6 +76,17 @@ describe("mix", () => {
         expect(mix("#000", "#fff")).toBe(mix("#000", "#fff"))
     })
 
+    test("shares mixers between elements that animate several values", () => {
+        const mixAll = () => [
+            mix("0px 0px", "10px 10px"),
+            mix("#000", "#fff"),
+            mix("#000", "#f00"),
+            mix("blur(0px)", "blur(10px)"),
+        ]
+        const first = mixAll()
+        mixAll().forEach((mixer, i) => expect(mixer).toBe(first[i]))
+    })
+
     test("doesn't confuse or keep mixers of different strings", () => {
         const first = mix("0px 0px", "10px 10px")
         const others = Array.from({ length: 50 }, (_, i) =>
