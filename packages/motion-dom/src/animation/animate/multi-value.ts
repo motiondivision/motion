@@ -293,13 +293,33 @@ interface SharedSpring {
 }
 
 /**
- * The springs that values started with at `springsAt`. Each component of
- * a list starts an animation of its own, but they start together, so
- * springs are shared between animations. The last ones are kept until
- * another starts at a later time, so they mustn't hold on to an element.
+ * The springs that values started with at `springsAt`, by curve then by
+ * distance. Each component of a list starts an animation of its own, but
+ * they start together, so springs are shared between animations. The last
+ * ones are kept until another starts at a later time, so they mustn't hold
+ * on to an element.
  */
-let springs: Record<string, SharedSpring> = {}
+let springs: Record<string, Record<string, SharedSpring>> = {}
 let springsAt: number | undefined
+
+const physicsKeys = [
+    "stiffness",
+    "damping",
+    "mass",
+    "duration",
+    "bounce",
+    "visualDuration",
+    "restDelta",
+    "restSpeed",
+]
+
+/**
+ * The physics of the last spring, and its curve. This runs for every value
+ * that springs, and most share theirs with the last one, which is quicker
+ * to compare than to write into a string.
+ */
+let lastPhysics: unknown[] | undefined
+let lastCurve: string
 
 /**
  * A spring made into an easing over a distance, as its applyToOptions()
@@ -307,29 +327,26 @@ let springsAt: number | undefined
  */
 function springEasing(options: any, distance: number) {
     const { velocity, keyframes } = options
-    if (springsAt !== time.now()) {
-        springsAt = time.now()
+    const now = time.now()
+    if (springsAt !== now) {
+        springsAt = now
         springs = {}
     }
 
-    const curve =
-        [
-            options.stiffness,
-            options.damping,
-            options.mass,
-            options.duration,
-            options.bounce,
-            options.visualDuration,
-            options.restDelta,
-            options.restSpeed,
-        ] + ""
+    if (!lastPhysics?.every((value, i) => value === options[physicsKeys[i]])) {
+        lastPhysics = physicsKeys.map((key) => options[key])
+        lastCurve = lastPhysics + ""
+    }
+
+    const curve = lastCurve
+    const byDistance = (springs[curve] ||= {})
 
     /**
      * From rest it's the same for any keyframes. Otherwise its velocity
      * is relative to how far it moves.
      */
-    const key = [curve, distance, velocity && [velocity, keyframes]] + ""
-    let shared = springs[key]
+    const key = velocity ? [distance, velocity, keyframes] + "" : distance
+    let shared = byDistance[key]
 
     if (!shared) {
         const { ease, duration } = createGeneratorEasing(
@@ -337,7 +354,7 @@ function springEasing(options: any, distance: number) {
             distance,
             spring
         )
-        shared = springs[key] = {
+        shared = byDistance[key] = {
             ease,
             duration: secondsToMilliseconds(duration),
             type: keyframesType,
@@ -388,12 +405,15 @@ function resolve(
          * sampled ones, which the browser parses slowly.
          */
         if (isSpring && canAnimateValue) {
-            const { ease, duration, type, curve } = springEasing(
+            const shared = springEasing(
                 options,
                 Math.abs(parseFloat(keyframes[1]) - parseFloat(keyframes[0])) ||
                     100
             )
-            Object.assign(options, { ease, duration, type, curve })
+            options.ease = shared.ease
+            options.duration = shared.duration
+            ;(options as any).type = shared.type
+            ;(options as any).curve = shared.curve
         }
 
         if (
