@@ -4,6 +4,22 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## [Unreleased]
+
+### Changed
+
+-   `animate`: Remove overlapping sequence keyframes in a single pass.
+-   `spring`: Reduce the work needed to calculate duration-based springs.
+
+### Fixed
+
+-   `animate`: Preserve caller-owned keyframes and offsets, run nested sequence callbacks, and correct easing and timing across repeats.
+-   `animate`: Keep playback in sync when changing speed, reversing delayed animations, or replaying after completion.
+-   `animate`: Respect per-value zero delays and handle empty animation groups.
+-   `mix`: Correct percentage colors, multi-turn hues, and CSS variables with whitespace and functional fallbacks.
+-   `motion`: Preserve nested filter expressions and mask divisors when animating from `none`.
+-   `spring`: Honor `visualDuration` on its own and preserve exact durations in generated easings.
+
 ## [15.0.3] 2026-12-11
 
 ### Changed

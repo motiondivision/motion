@@ -134,3 +134,21 @@ test("mixColor mixes immediately with unknown color", () => {
     expect(mixColor("red", "rgba(0, 0, 0, 0)")(0.5)).toBe("rgba(0, 0, 0, 0)")
     expect(mixColor("red", "rgba(0, 0, 0, 0)")(1)).toBe("rgba(0, 0, 0, 0)")
 })
+
+test("normalizes each RGB percentage before mixing", () => {
+    expect(mixColor("rgb(100% 128 50%)", "#000")(0.5)).toBe(
+        "rgba(180, 91, 90, 1)"
+    )
+})
+
+test("percentage alpha is a fraction in both RGB and HSL", () => {
+    expect(mixColor("rgba(0,0,0,25%)", "hsl(0 0% 100% / 75%)")(0.5)).toBe(
+        "rgba(180, 180, 180, 0.5)"
+    )
+})
+
+test.each([840, -600])("wraps multi-turn hue %s before mixing", (hue) => {
+    expect(mixColor(`hsl(${hue} 100% 50%)`, "#000")(0.5)).toBe(
+        "rgba(0, 180, 0, 1)"
+    )
+})

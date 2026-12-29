@@ -42,3 +42,15 @@ describe("containsCSSVariable", () => {
         expect(containsCSSVariable("100px /* var(--foo) */")).toBe(false)
     })
 })
+
+test("accepts whitespace around case-sensitive custom property names", () => {
+    expect(isCSSVariableToken("VAR( --myColor  , #fff )")).toBe(true)
+    expect(isCSSVariableToken("var(--x) ")).toBe(true)
+    expect(containsCSSVariable("calc(10px + var( --gap ))")).toBe(true)
+})
+
+test("distinguishes a single token from a list or a suffix", () => {
+    expect(isCSSVariableToken("var(--a) var(--b)")).toBe(false)
+    expect(isCSSVariableToken("var(--a) /* comment */ 1px")).toBe(false)
+    expect(containsCSSVariable("10px /* comment */ var(--b)")).toBe(true)
+})

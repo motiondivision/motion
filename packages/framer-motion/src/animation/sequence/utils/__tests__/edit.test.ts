@@ -64,7 +64,7 @@ describe("addKeyframes", () => {
     })
 })
 
-describe("addKeyframes appending to a sequence", () => {
+describe("addKeyframes performance", () => {
     /**
      * Reads of the sequence's keyframes, by index.
      */
@@ -107,6 +107,19 @@ describe("addKeyframes appending to a sequence", () => {
             [200, 2],
             [50, 5],
             [150, 6],
+        ])
+    })
+
+    test("erases overlapping keyframes in a single pass", () => {
+        const { sequence, reads } = counted()
+        const size = 1000
+        for (let at = 0; at < size; at++) sequence.push({ at, value: at })
+
+        eraseKeyframes(sequence, 0, size - 1)
+        expect(reads()).toBeLessThanOrEqual(size)
+        expect(sequence).toEqual([
+            { at: 0, value: 0 },
+            { at: size - 1, value: size - 1 },
         ])
     })
 })

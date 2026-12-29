@@ -50,3 +50,16 @@ describe("createGeneratorEasing", () => {
         expect(ease(0.02)).toBe(unscaled(0.02))
     })
 })
+
+test("duration springs retain sub-frame timing in generated easings", () => {
+    const { duration, ease } = createGeneratorEasing(
+        { duration: 123 },
+        100,
+        spring
+    )
+    expect(duration).toBe(0.123)
+    expect(ease(0.9)).toBeCloseTo(
+        spring({ duration: 123, keyframes: [0, 100] }).next(123 * 0.9).value /
+            100
+    )
+})

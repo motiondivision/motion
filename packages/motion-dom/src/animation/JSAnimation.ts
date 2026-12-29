@@ -2,7 +2,6 @@ import { time } from "../frameloop/sync-time"
 import type { MotionValue } from "../value"
 import { calcGeneratorVelocity } from "./generators/utils/velocity"
 import { MultiValueAnimation, ValueTrack } from "./MultiValueAnimation"
-import { generateTrack } from "./track"
 import { supportTimelines } from "./animate/attach-timeline"
 import { supportPlayback } from "./playback"
 import {
@@ -76,13 +75,11 @@ export class JSAnimation<
         const { track, output } = this
         if (this.startTime === null) return track.generator.next(0)
 
-        super.tick(timestamp)
+        const state = super.tick(timestamp)
 
         return {
             value: output.latest,
-            done:
-                this.state === "finished" ||
-                generateTrack(track, this.currentTime, false).done,
+            done: this.state === "finished" || !!state?.done,
         }
     }
 

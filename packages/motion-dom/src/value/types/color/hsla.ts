@@ -1,5 +1,4 @@
 import { alpha as alphaType } from "../numbers"
-import { percent } from "../numbers/units"
 import { HSLA } from "../types"
 import { sanitize } from "../utils/sanitize"
 import { isColorString, splitColor } from "./utils"
@@ -12,10 +11,10 @@ export const hsla = {
             "hsla(" +
             Math.round(hue) +
             ", " +
-            percent.transform(sanitize(saturation)) +
-            ", " +
-            percent.transform(sanitize(lightness)) +
-            ", " +
+            sanitize(saturation) +
+            "%, " +
+            sanitize(lightness) +
+            "%, " +
             sanitize(alphaType.transform(alpha)) +
             ")"
         )

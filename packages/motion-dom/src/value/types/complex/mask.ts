@@ -1,18 +1,10 @@
-import { complex } from "."
+import { analyseComplexValue, buildTransformer, complex } from "."
 import { AnyResolvedKeyframe } from "../../../animation/types"
+import { getNoneValues } from "./none"
 
 export const mask = /* @__PURE__ */ Object.assign({}, complex, {
     getAnimatableNone: (v: AnyResolvedKeyframe) => {
-        const parsed = complex.parse(v)
-        const transformer = complex.createTransformer(v)
-        return transformer(
-            parsed.map((v) =>
-                typeof v === "number"
-                    ? 0
-                    : typeof v === "object"
-                    ? { ...v, alpha: 1 }
-                    : v
-            )
-        )
+        const info = analyseComplexValue(v)
+        return buildTransformer(info)(getNoneValues(info, 1))
     },
 })

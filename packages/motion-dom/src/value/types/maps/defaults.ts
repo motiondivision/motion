@@ -26,6 +26,8 @@ export const defaultValueTypes: ValueTypeMap = /* @__PURE__ */ Object.assign(
         borderLeftColor: color,
         filter,
         WebkitFilter: filter,
+        backdropFilter: filter,
+        WebkitBackdropFilter: filter,
         mask,
         WebkitMask: mask,
     }

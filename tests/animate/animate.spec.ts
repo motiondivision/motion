@@ -128,6 +128,20 @@ test.describe("animate() methods", () => {
         })
     })
 
+    test("cancel() after finish removes a pseudo-element animation", async ({
+        page,
+    }) => {
+        await waitForAnimation("animate/animate-cancel-after-finish.html", page)
+        // Its final value can't be committed, so the animation holds it.
+        const pseudo = page.locator("#pseudo")
+        await expect(pseudo).toHaveAttribute("data-finished", "0.5")
+        expect(
+            await pseudo.evaluate(
+                (element) => getComputedStyle(element, "::before").opacity
+            )
+        ).toBe("1")
+    })
+
     test("time=0 reverts a finished animation", async ({ page }) => {
         await waitForAnimation(
             "animate/animate-revert-after-finish.html",
@@ -514,6 +528,16 @@ test.describe("animate() options", () => {
             const style = await box.getAttribute("style")
             expect(style).toContain("opacity: var(--opacity-end)")
         })
+    })
+
+    test("interpolates a spaced variable and percentage color fallback", async ({
+        page,
+    }) => {
+        await page.goto("animate/animate-css-vars.html")
+        await expect(page.locator("#fallback")).toHaveCSS(
+            "color",
+            "rgba(180, 0, 0, 0.5)"
+        )
     })
 
     test("css vars on SVG elements are written to style", async ({ page }) => {

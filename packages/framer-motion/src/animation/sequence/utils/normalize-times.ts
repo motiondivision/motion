@@ -1,19 +1,18 @@
+import { calculateRepeatDuration } from "./calc-repeat-duration"
+
 /**
- * Take an array of times that represent repeated keyframes. For instance
- * if we have original times of [0, 0.5, 1] then our repeated times will
- * be [0, 0.5, 1, 1, 1.5, 2]. Loop over the times and scale them back
- * down to a 0-1 scale.
- *
- * `repeatDelayUnits` is the repeatDelay expressed in units of a single
- * iteration's duration, so the total span equals `(repeat + 1) + repeat * repeatDelayUnits`.
+ * Map repeated keyframe times in seconds to offsets across the full
+ * segment, including the delays between iterations.
  */
 export function normalizeTimes(
     times: number[],
     repeat: number,
-    repeatDelayUnits = 0
-): void {
-    const totalUnits = repeat + 1 + repeat * repeatDelayUnits
-    for (let i = 0; i < times.length; i++) {
-        times[i] = times[i] / totalUnits
+    repeatDelay = 0,
+    duration = 1
+): number {
+    const total = calculateRepeatDuration(duration, repeat, repeatDelay)
+    if (total) {
+        for (let i = 0; i < times.length; i++) times[i] /= total
     }
+    return total
 }

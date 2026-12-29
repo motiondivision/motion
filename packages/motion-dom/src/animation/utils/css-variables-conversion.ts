@@ -1,26 +1,21 @@
 import { invariant, isNumericalString } from "motion-utils"
 import { AnyResolvedKeyframe } from "../types"
-import { CSSVariableToken, isCSSVariableToken } from "./is-css-variable"
+import {
+    CSSVariableToken,
+    isCSSVariableToken,
+    matchCSSVariable,
+} from "./is-css-variable"
 
 /**
- * Parse Framer's special CSS variable format into a CSS token and a fallback.
+ * Split a CSS variable into its case-sensitive name and optional fallback.
  *
  * ```
  * `var(--foo, #fff)` => [`--foo`, '#fff']
  * ```
- *
- * @param current
  */
-
-const splitCSSVariableRegex =
-    // eslint-disable-next-line redos-detector/no-unsafe-regex -- false positive, as it can match a lot of words
-    /^var\(--(?:([\w-]+)|([\w-]+), ?([a-zA-Z\d ()%#.,-]+))\)/u
 export function parseCSSVariable(current: string) {
-    const match = splitCSSVariableRegex.exec(current)
-    if (!match) return [,]
-
-    const [, token1, token2, fallback] = match
-    return [`--${token1 ?? token2}`, fallback]
+    const match = matchCSSVariable(current)
+    return match ? [match[1], match[2]?.trim()] : [,]
 }
 
 const maxDepth = 4

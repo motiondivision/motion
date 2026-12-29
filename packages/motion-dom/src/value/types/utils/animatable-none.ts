@@ -18,7 +18,10 @@ export function getAnimatableNone(key: string, value: string) {
      * value, colors included, uses the complex one.
      */
     lastNone = (
-        key === "filter" || key === "WebkitFilter"
+        key === "filter" ||
+        key === "WebkitFilter" ||
+        key === "backdropFilter" ||
+        key === "WebkitBackdropFilter"
             ? filter
             : key === "mask" || key === "WebkitMask"
             ? mask

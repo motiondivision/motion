@@ -3,7 +3,7 @@ import { AnyResolvedKeyframe } from "../../../animation/types"
 /*#__NO_SIDE_EFFECTS__*/
 const createUnitType = (unit: string) => ({
     test: (v: AnyResolvedKeyframe) =>
-        typeof v === "string" && v.endsWith(unit) && v.split(" ").length === 1,
+        typeof v === "string" && v.endsWith(unit) && !/\s/.test(v),
     parse: parseFloat,
     transform: (v: number | string) => `${v}${unit}`,
 })
@@ -16,6 +16,6 @@ export const vw = /*@__PURE__*/ createUnitType("vw")
 
 export const progressPercentage = /*@__PURE__*/ (() => ({
     ...percent,
-    parse: (v: string) => percent.parse(v) / 100,
+    parse: (v: string) => parseFloat(v) / 100,
     transform: (v: number) => percent.transform(v * 100),
 }))()

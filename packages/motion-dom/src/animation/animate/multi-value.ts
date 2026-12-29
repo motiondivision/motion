@@ -385,7 +385,7 @@ export const startValueAnimation =
     (onComplete) => {
         const ref = shared || {}
         const valueTransition = getValueTransition(transition, name) || {}
-        const keyframes = Array.isArray(target) ? target : [null, target]
+        let keyframes = Array.isArray(target) ? target : [null, target]
         const plan = getPlan(ref, name, valueTransition, keyframes, element)
         const { base } = plan
 
@@ -397,7 +397,7 @@ export const startValueAnimation =
             : -(
                   (transition.elapsed || 0) -
                   secondsToMilliseconds(
-                      valueTransition.delay || transition.delay || 0
+                      valueTransition.delay ?? transition.delay ?? 0
                   )
               )
 
@@ -405,7 +405,10 @@ export const startValueAnimation =
          * Support deprecated way to set initial value. Prefer keyframe
          * syntax.
          */
-        if (base.from !== undefined) keyframes[0] = base.from
+        if (base.from !== undefined) {
+            keyframes = [...keyframes]
+            keyframes[0] = base.from
+        }
 
         /**
          * Set straight to the target, without an animation.

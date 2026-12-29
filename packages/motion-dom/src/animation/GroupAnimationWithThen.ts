@@ -5,7 +5,7 @@ export class GroupAnimationWithThen
     extends GroupAnimation
     implements AnimationPlaybackControlsWithThen
 {
-    then(onResolve: VoidFunction, _onReject?: VoidFunction) {
-        return this.finished.finally(onResolve).then(() => {})
+    then(onResolve?: VoidFunction, onReject?: VoidFunction) {
+        return this.finished.then(() => onResolve?.(), onReject)
     }
 }

@@ -62,3 +62,28 @@ test("mixComplex will only interpolate values outside of CSS variables", () => {
     expect(mixer(0.5)).toBe("rgba(180, 180, 180, 1) 0 var(--grey, 10px) 5px")
     expect(mixer(1)).toBe("rgba(0, 0, 0, 1) 0 var(--grey, 10px) 0px")
 })
+
+test("recognizes mixed-case color function names", () => {
+    expect(mixComplex("0px RgB(255 0 0)", "8px HSL(0 0% 0%)")(0.5)).toBe(
+        "4px rgba(180, 0, 0, 1)"
+    )
+})
+
+test("mixes color functions with whitespace inside the parentheses", () => {
+    expect(mixComplex("0px rgb( 0 0 0 / .5 )", "8px #fff")(0.5)).toBe(
+        "4px rgba(180, 180, 180, 0.75)"
+    )
+})
+
+test.each([
+    "var( --a)",
+    "VAR(--a)",
+    "var(--a2,)",
+    "var(--a, /* red */ red)",
+    "var(--a, /* ( */ ) )",
+])("mixes %s without recursion or NaN", (token) => {
+    const from = token + " 0px"
+    const mixer = mixComplex(from, "var(--b) 10px")
+    expect(mixer(0)).toBe(from)
+    expect(mixer(0.5)).toBe("var(--b) 5px")
+})
