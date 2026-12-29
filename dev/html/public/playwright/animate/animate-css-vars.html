@@ -27,9 +27,23 @@
         <div class="box" id="mini">mini</div>
         <div class="box" id="js">js</div>
         <div class="box" id="waapi">waapi</div>
+        <div id="fallback" style="--startColor: rgb(0 0 0 / 25%)"></div>
         <script type="module" src="/src/inc.js"></script>
         <script type="module">
             const { animateMini, animate, delay, spring } = window.Motion
+
+            // Sample a JS color animation while both variables are resolved.
+            const color = animate(
+                "#fallback",
+                {
+                    color: [
+                        "var( --startColor )",
+                        "var(--missing, rgb(100% 0% 0% / 75%))",
+                    ],
+                },
+                { duration: 1, autoplay: false, ease: "linear", onUpdate() {} }
+            )
+            color.time = 0.5
 
             const options = {
                 duration: 0.2,

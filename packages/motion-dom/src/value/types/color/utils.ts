@@ -1,5 +1,4 @@
 import { Color, HSLA, RGBA } from "../types"
-import { floatRegex } from "../utils/float-regex"
 import { singleColorRegex } from "../utils/single-color-regex"
 
 /**
@@ -10,24 +9,35 @@ export const isColorString = (type: string, testProp?: string) => (v: any) => {
     return Boolean(
         (typeof v === "string" &&
             singleColorRegex.test(v) &&
-            v.startsWith(type)) ||
+            v.toLowerCase().startsWith(type)) ||
             (testProp &&
                 v != null &&
                 Object.prototype.hasOwnProperty.call(v, testProp))
     )
 }
 
+function parseChannel(value: string, max?: number) {
+    const channel = parseFloat(value)
+    return max && value.endsWith("%") ? (channel * max) / 100 : channel
+}
+
 export const splitColor =
-    <V extends RGBA | HSLA>(aName: string, bName: string, cName: string) =>
+    <V extends RGBA | HSLA>(
+        aName: string,
+        bName: string,
+        cName: string,
+        max?: number
+    ) =>
     (v: string | Color): V => {
         if (typeof v !== "string") return v as any
 
-        const [a, b, c, alpha] = v.match(floatRegex) as any
+        // Keep percentage signs so each RGB channel can use its own unit.
+        const [a, b, c, alpha] = v.match(/-?[\d.]+(?:e[-+]?\d+)?%?/gi)!
 
         return {
-            [aName]: parseFloat(a),
-            [bName]: parseFloat(b),
-            [cName]: parseFloat(c),
-            alpha: alpha !== undefined ? parseFloat(alpha) : 1,
+            [aName]: parseChannel(a, max),
+            [bName]: parseChannel(b, max),
+            [cName]: parseChannel(c, max),
+            alpha: alpha !== undefined ? parseChannel(alpha, 1) : 1,
         } as V
     }

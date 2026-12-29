@@ -402,6 +402,8 @@ describe("unit transformers", () => {
         expect(px.test(10)).toBe(false)
         expect(px.test("10px")).toBe(true)
         expect(px.test("blur(10px)")).toBe(false)
+        expect(px.test("10px\t20px")).toBe(false)
+        expect(percent.test("5%\n10%")).toBe(false)
         expect(percent.test("10px")).toBe(false)
         expect(percent.test("10%")).toBe(true)
         expect(percent.test("blur(10%)")).toBe(false)

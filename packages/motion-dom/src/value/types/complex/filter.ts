@@ -1,9 +1,12 @@
 import { complex } from "."
-import { floatRegex } from "../utils/float-regex"
 
 /**
- * Properties that should default to 1 or 100%
+ * Only replace simple numeric filter arguments. Nested functions like
+ * drop-shadow(... rgba(...)) and references like url(#filter2) must stay intact.
  */
+const numericFilter =
+    /\b(blur|brightness|contrast|grayscale|hue-rotate|invert|opacity|saturate|sepia)\(\s*[-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?([a-z%]*)\s*\)/giu
+
 const maxDefaults = /* @__PURE__ */ new Set([
     "brightness",
     "contrast",
@@ -11,26 +14,14 @@ const maxDefaults = /* @__PURE__ */ new Set([
     "opacity",
 ])
 
-function applyDefaultFilter(v: string) {
-    const [name, value] = v.slice(0, -1).split("(")
-
-    if (name === "drop-shadow") return v
-
-    const [number] = value.match(floatRegex) || []
-    if (!number) return v
-
-    const unit = value.replace(number, "")
-    let defaultValue = maxDefaults.has(name) ? 1 : 0
-    if (number !== value) defaultValue *= 100
-
-    return name + "(" + defaultValue + unit + ")"
-}
-
-const functionRegex = /\b([a-z-]*)\(.*?\)/gu
-
 export const filter = /* @__PURE__ */ Object.assign({}, complex, {
-    getAnimatableNone: (v: string) => {
-        const functions = v.match(functionRegex)
-        return functions ? functions.map(applyDefaultFilter).join(" ") : v
-    },
+    getAnimatableNone: (v: string) =>
+        v.replace(numericFilter, (_, name, unit) => {
+            const neutral = maxDefaults.has(name.toLowerCase())
+                ? unit === "%"
+                    ? 100
+                    : 1
+                : 0
+            return name + "(" + neutral + unit + ")"
+        }),
 })

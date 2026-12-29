@@ -13,7 +13,13 @@ export { getDefaultTransition } from "./animation/utils/default-transitions"
 export { getFinalKeyframe } from "./animation/keyframes/get-final"
 export * from "./animation/utils/get-value-transition"
 export * from "./animation/utils/resolve-transition"
-export * from "./animation/utils/is-css-variable"
+export {
+    containsCSSVariable,
+    isCSSVariableName,
+    isCSSVariableToken,
+    type CSSVariableName,
+    type CSSVariableToken,
+} from "./animation/utils/is-css-variable"
 export { isTransitionDefined } from "./animation/utils/is-transition-defined"
 export * from "./animation/utils/make-animation-instant"
 

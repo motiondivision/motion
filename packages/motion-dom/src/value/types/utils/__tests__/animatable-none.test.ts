@@ -23,3 +23,48 @@ describe("getAnimatableNone", () => {
         )
     })
 })
+
+test("preserves nested shadow colors and subsequent filters", () => {
+    const shadow = "drop-shadow(0 4px 12px rgba(0,0,0,0.5))"
+    expect(getAnimatableNone("filter", shadow + " blur(5px)")).toBe(
+        shadow + " blur(0px)"
+    )
+})
+
+test("doesn't rewrite numbers in filter references", () => {
+    expect(getAnimatableNone("filter", "url(#blur2) contrast(50%)")).toBe(
+        "url(#blur2) contrast(100%)"
+    )
+})
+
+test("keeps nested filter expressions intact", () => {
+    const filter = "blur(calc(var(--blur) / 2)) brightness(var(--level, 1))"
+    expect(getAnimatableNone("filter", filter)).toBe(filter)
+})
+
+test("distinguishes unitless filter arguments from percentages despite whitespace", () => {
+    expect(getAnimatableNone("filter", "brightness( 0.4 )")).toBe(
+        "brightness(1)"
+    )
+})
+
+test("filter defaults are case insensitive", () => {
+    expect(getAnimatableNone("filter", "CONTRAST(30%)")).toBe("CONTRAST(100%)")
+})
+
+test.each(["backdropFilter", "WebkitBackdropFilter"])(
+    "uses neutral filter functions for %s",
+    (key) => {
+        expect(getAnimatableNone(key, "brightness(2) saturate(50%)")).toBe(
+            "brightness(1) saturate(100%)"
+        )
+    }
+)
+
+test("preserves calc divisors when zeroing mask gradients", () => {
+    expect(
+        getAnimatableNone("mask", "linear-gradient(#fff calc(50% / 2), #0000)")
+    ).toBe(
+        "linear-gradient(rgba(255, 255, 255, 1) calc(0% / 2), rgba(0, 0, 0, 1))"
+    )
+})

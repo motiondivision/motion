@@ -516,6 +516,16 @@ test.describe("animate() options", () => {
         })
     })
 
+    test("interpolates a spaced variable and percentage color fallback", async ({
+        page,
+    }) => {
+        await page.goto("animate/animate-css-vars.html")
+        await expect(page.locator("#fallback")).toHaveCSS(
+            "color",
+            "rgba(180, 0, 0, 0.5)"
+        )
+    })
+
     test("css vars on SVG elements are written to style", async ({ page }) => {
         await waitForAnimation("animate/animate-svg-css-vars.html", page, 1000)
 
