@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react"
 import { createRef } from "react"
 import { frame, motion, motionValue } from "../../"
 import { blur, focus, render } from "../../jest.setup"
@@ -174,5 +175,75 @@ describe("focus", () => {
         })
 
         return expect(promise).resolves.toBe(1)
+    })
+
+    test("blur only ends whileFocus on the element that had focus", async () => {
+        const ref = createRef<HTMLAnchorElement>()
+        const otherRef = createRef<HTMLAnchorElement>()
+        const opacity = motionValue(1)
+        const props = { href: "#", transition: { type: false as const } }
+
+        const { container } = render(
+            <>
+                <motion.a
+                    ref={ref}
+                    data-testid="focused"
+                    whileFocus={{ opacity: 0.1 }}
+                    style={{ opacity }}
+                    {...props}
+                />
+                <motion.a
+                    ref={otherRef}
+                    data-testid="other"
+                    whileFocus={{ opacity: 0.1 }}
+                    {...props}
+                />
+            </>
+        )
+
+        ref.current!.matches = () => true
+        otherRef.current!.matches = () => false
+
+        focus(container, "focused")
+        blur(container, "other")
+        await nextFrame()
+        expect(opacity.get()).toBe(0.1)
+
+        blur(container, "focused")
+        await nextFrame()
+        expect(opacity.get()).toBe(1)
+    })
+
+    test("blur doesn't end whileFocus that a parent started", async () => {
+        const ref = createRef<HTMLAnchorElement>()
+        const y = motionValue(0)
+
+        const { container } = render(
+            <motion.a
+                ref={ref}
+                href="#"
+                data-testid="parent"
+                whileFocus="focused"
+                transition={{ type: false }}
+            >
+                <motion.span
+                    data-testid="child"
+                    variants={{ focused: {} }}
+                    whileFocus={{ y: 5 }}
+                    transition={{ type: false }}
+                    style={{ y }}
+                />
+            </motion.a>
+        )
+
+        ref.current!.matches = () => true
+
+        focus(container, "parent")
+        await nextFrame()
+        expect(y.get()).toBe(5)
+
+        fireEvent.blur(container.querySelector("[data-testid=child]")!)
+        await nextFrame()
+        expect(y.get()).toBe(5)
     })
 })

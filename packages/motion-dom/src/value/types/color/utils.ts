@@ -1,33 +1,26 @@
-import { Color, HSLA, RGBA } from "../types"
-import { floatRegex } from "../utils/float-regex"
 import { singleColorRegex } from "../utils/single-color-regex"
 
 /**
  * Returns true if the provided string is a color, ie rgba(0,0,0,0) or #000,
  * but false if a number or multiple colors
  */
-export const isColorString = (type: string, testProp?: string) => (v: any) => {
-    return Boolean(
-        (typeof v === "string" &&
-            singleColorRegex.test(v) &&
-            v.startsWith(type)) ||
-            (testProp &&
-                v != null &&
-                Object.prototype.hasOwnProperty.call(v, testProp))
-    )
-}
+export const isColorString = (type: string, testProp?: string) => (v: any) =>
+    typeof v === "string"
+        ? v.startsWith(type) && singleColorRegex.test(v)
+        : v?.[testProp!] !== undefined
 
-export const splitColor =
-    <V extends RGBA | HSLA>(aName: string, bName: string, cName: string) =>
-    (v: string | Color): V => {
-        if (typeof v !== "string") return v as any
-
-        const [a, b, c, alpha] = v.match(floatRegex) as any
-
-        return {
-            [aName]: parseFloat(a),
-            [bName]: parseFloat(b),
-            [cName]: parseFloat(c),
-            alpha: alpha !== undefined ? parseFloat(alpha) : 1,
-        } as V
+/**
+ * The channels of a color string. A percentage is a share of the channel's
+ * range, so 50% alpha is 0.5 and 100% red is 255.
+ */
+export const parseChannels = (v: string, range: number): number[] => {
+    const channels: any[] = v.match(/-?[\d.]+(?:e[-+]?\d+)?%?/gi)!
+    for (let i = 0; i < channels.length; i++) {
+        const number = +channels[i]
+        // Only a percentage isn't a number
+        channels[i] = isNaN(number)
+            ? (parseFloat(channels[i]) * (i > 2 ? 1 : range)) / 100
+            : number
     }
+    return channels
+}

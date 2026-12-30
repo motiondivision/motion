@@ -1,3 +1,5 @@
+import { sanitize } from "../../value/types/utils/sanitize"
+
 /*
   Value in range from progress
 
@@ -25,3 +27,9 @@ export const mixNumber = (from: number, to: number, progress: number) => {
 
 export const createNumberMixer = (from: number, to: number) => (p: number) =>
     mixNumber(from, to, p)
+
+/**
+ * Numbers inside strings are rounded to five decimal places.
+ */
+export const mixSanitized = (from: number, to: number) => (p: number) =>
+    sanitize(mixNumber(from, to, p))

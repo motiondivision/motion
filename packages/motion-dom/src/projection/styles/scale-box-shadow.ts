@@ -1,3 +1,4 @@
+import { color } from "../../value/types/color"
 import {
     analyseComplexValue,
     buildTransformer,
@@ -21,13 +22,20 @@ export const correctBoxShadow: ScaleCorrectorDefinition = {
             lastShadow = latest
             lastValues = info.values
             lastTemplate = buildTransformer(info)
+
+            // The color doesn't scale, so it's turned into a string here
+            for (let i = 0; i < lastValues.length; i++) {
+                const value = lastValues[i]
+                if (typeof value !== "number") {
+                    lastValues[i] = color.transform(value)
+                }
+            }
         }
 
         // TODO: Doesn't support multiple shadows
         if (lastValues.length > 5) return latest
 
-        const shadow = lastValues.slice()
-        const template = lastTemplate
+        const shadow = lastValues.slice() as number[]
         const offset = typeof shadow[0] !== "number" ? 1 : 0
 
         // Calculate the overall context scale
@@ -35,8 +43,8 @@ export const correctBoxShadow: ScaleCorrectorDefinition = {
         const yScale = projectionDelta!.y.scale * treeScale!.y
 
         // Scale x/y
-        ;(shadow[0 + offset] as number) /= xScale
-        ;(shadow[1 + offset] as number) /= yScale
+        shadow[offset] /= xScale
+        shadow[1 + offset] /= yScale
 
         /**
          * Ideally we'd correct x and y scales individually, but because blur and
@@ -46,14 +54,11 @@ export const correctBoxShadow: ScaleCorrectorDefinition = {
          */
         const averageScale = mixNumber(xScale, yScale, 0.5)
 
-        // Blur
-        if (typeof shadow[2 + offset] === "number")
-            (shadow[2 + offset] as number) /= averageScale
+        // Blur and spread
+        for (let i = 2 + offset; i < 4 + offset; i++) {
+            if (typeof shadow[i] === "number") shadow[i] /= averageScale
+        }
 
-        // Spread
-        if (typeof shadow[3 + offset] === "number")
-            (shadow[3 + offset] as number) /= averageScale
-
-        return template(shadow)
+        return lastTemplate(shadow)
     },
 }
