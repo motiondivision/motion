@@ -3747,9 +3747,24 @@ describe("independent transform acceleration", () => {
                 isBlocking = false
 
                 /**
+                 * A machine busy with other suites can pause this one, which
+                 * reads as other scripts. The frames and the timer read the
+                 * clock every few ms, so skip any longer gap.
+                 */
+                const now = performance.now.bind(performance)
+                let last = now()
+                let skipped = 0
+                jest.spyOn(performance, "now").mockImplementation(() => {
+                    const time = now()
+                    skipped += Math.max(time - last - 15, 0)
+                    last = time
+                    return time - skipped
+                })
+
+                /**
                  * Other scripts count from a quarter of the frame's own
                  * work. Frames this slow keep that above how late a
-                 * timer runs on a machine that's busy with other suites.
+                 * timer usually runs.
                  */
                 const slow = () => {
                     const end = performance.now() + 80
