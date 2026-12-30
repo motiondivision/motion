@@ -4,6 +4,16 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## [15.0.4] 2026-12-30
+
+### Fixed
+
+-   `mixColor`: Handles `alpha` defined in `%`.
+-   `scroll`: No longer freeze the page when the target is a shape inside an SVG `<g>`.
+-   `scroll`: Stopping the same scroll listener twice no longer double counts.
+-   Performance improvements.
+-   Bundle size reductions.
+
 ## [15.0.3] 2026-12-11
 
 ### Changed
