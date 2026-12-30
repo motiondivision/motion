@@ -171,11 +171,53 @@ function Constraints({ motion = asyncMotion }) {
     )
 }
 
+/**
+ * An element that's dragged while the layout code arrives, then moved by a
+ * render before the pointer moves again.
+ */
+function Shift({ motion = asyncMotion }) {
+    const [hasLayout, setLayout] = useState(false)
+    const [height, setHeight] = useState(0)
+    ;(window as any).addLayout = () => setLayout(true)
+    ;(window as any).shift = () => setHeight(150)
+
+    return (
+        <div style={{ height: 600 }}>
+            <div style={{ height }} />
+            <motion.div
+                id="drag"
+                drag
+                layout={hasLayout}
+                dragMomentum={false}
+                style={{ ...box, width: 100, background: "blue" }}
+            />
+        </div>
+    )
+}
+
+/**
+ * A rotated element that scales up while it's dragged.
+ */
+function Rotated({ motion = asyncMotion }) {
+    return (
+        <motion.div
+            id="drag"
+            drag
+            dragMomentum={false}
+            whileDrag={{ scale: 2 }}
+            transition={linear(10)}
+            style={{ ...box, width: 100, rotate: 90 }}
+        />
+    )
+}
+
 const cases: Record<string, typeof Layout> = {
     constraints: Constraints,
     layout: Layout,
     presence: Presence,
+    rotated: Rotated,
     shared: Shared,
+    shift: Shift,
     hidden: Hidden,
 }
 

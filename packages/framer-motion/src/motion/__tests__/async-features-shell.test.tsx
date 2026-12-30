@@ -69,11 +69,8 @@ describe("MeasureLayout of a component that fetches the layout feature", () => {
         const { container, rerender } = render(<Component isVisible />)
         await settle()
 
-        /**
-         * Its node only measures, so there's no layout animation to wait
-         * for.
-         */
-        expect(projectionOf(container.querySelector("#drags")!)).toBeTruthy()
+        // Without a node, there's no layout animation to wait for.
+        expect(projectionOf(container.querySelector("#drags")!)).toBeFalsy()
 
         rerender(<Component isVisible={false} />)
         await settle()

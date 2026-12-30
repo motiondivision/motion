@@ -177,7 +177,7 @@ describe("PanSession release velocity", () => {
     })
 })
 
-describe("PanSession immediate", () => {
+describe("PanSession lifecycle", () => {
     let session: PanSession | undefined
 
     afterEach(() => {
@@ -195,6 +195,33 @@ describe("PanSession immediate", () => {
         })
         return down
     }
+
+    test("a queued move and release use the latest handlers", () => {
+        const initial = jest.fn()
+        const onMove = jest.fn()
+        const onEnd = jest.fn()
+        session = new PanSession(press(), { onMove: initial })
+
+        pointer(window, "pointermove", 130, 100)
+        session.updateHandlers({ onMove, onEnd })
+        pointer(window, "pointerup", 130, 100)
+
+        expect(initial).not.toHaveBeenCalled()
+        expect(onMove).toHaveBeenCalledTimes(1)
+        expect(onEnd).toHaveBeenCalledTimes(1)
+    })
+
+    test("end cancels a queued move and removes the release listener", async () => {
+        const onMove = jest.fn()
+        const onEnd = jest.fn()
+        session = new PanSession(press(), { onMove, onEnd })
+        pointer(window, "pointermove", 140, 100)
+        session.end()
+        pointer(window, "pointerup", 140, 100)
+        await nextFrame()
+        expect(onMove).not.toHaveBeenCalled()
+        expect(onEnd).not.toHaveBeenCalled()
+    })
 
     test("starts panning from the event, without waiting for a move", () => {
         const onStart = jest.fn()

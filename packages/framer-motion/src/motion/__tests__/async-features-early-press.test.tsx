@@ -7,7 +7,7 @@ import { pointerDown, pointerMove, pointerUp, render } from "../../jest.setup"
 import { featureLoaders } from "../../render/components/motion-async/loaders"
 import { motion } from "../../render/components/motion-async/proxy"
 import { getInitializedFeatureDefinitions } from "../features/definitions"
-import { dragMeasure } from "../features/drag-measure"
+import { drag as dragFeatures } from "../features/drag"
 import { layout } from "../features/layout"
 
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -28,7 +28,7 @@ function hold() {
         featureLoaders[name].promise = undefined
     }
     featureLoaders.layout.load = () => held.then(() => layout)
-    featureLoaders.drag.load = () => held.then(() => dragMeasure)
+    featureLoaders.drag.load = () => held.then(() => dragFeatures)
 
     return () =>
         act(async () => {
