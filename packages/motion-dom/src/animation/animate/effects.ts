@@ -121,9 +121,8 @@ export function animateValues(
          * over any stale transitionEnd callbacks from previous animations.
          */
         if (
-            !value.isAnimating() &&
+            target === (value.animation || value.get()) &&
             !Array.isArray(target) &&
-            target === value.get() &&
             !velocity
         ) {
             frame.update(() => value.set(target))

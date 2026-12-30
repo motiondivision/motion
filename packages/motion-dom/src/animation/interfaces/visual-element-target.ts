@@ -117,9 +117,8 @@ export function animateTarget(
          * over any stale transitionEnd callbacks from previous animations.
          */
         if (
-            !value.isAnimating() &&
+            valueTarget === (value.animation || value.get()) &&
             !Array.isArray(valueTarget) &&
-            valueTarget === value.get() &&
             !valueTransition.velocity
         ) {
             frame.update(() => value.set(valueTarget as any))

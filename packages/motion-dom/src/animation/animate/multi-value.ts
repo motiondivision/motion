@@ -365,6 +365,24 @@ function springEasing(options: any, distance: number) {
     return shared
 }
 
+/**
+ * A spring from rest follows the same curve over any distance. Only when
+ * it's near and slow enough to stop depends on how far it moves. So it's
+ * made into an easing over the distance the value moves, shared by the
+ * values that move as far. An element's transforms then compose into two
+ * keyframes rather than many sampled ones, which the browser parses slowly.
+ */
+function runAsEasing(options: any, keyframes: any[]) {
+    const shared = springEasing(
+        options,
+        Math.abs(parseFloat(keyframes[1]) - parseFloat(keyframes[0])) || 100
+    )
+    options.ease = shared.ease
+    options.duration = shared.duration
+    options.type = shared.type
+    options.curve = shared.curve
+}
+
 function resolve(
     track: ValueTrack,
     parent: MultiValueAnimation,
@@ -396,25 +414,7 @@ function resolve(
         ;(options as any).finalKeyframe = finalKeyframe
         options.keyframes = keyframes
 
-        /**
-         * A spring from rest follows the same curve over any distance.
-         * Only when it's near and slow enough to stop depends on how far
-         * it moves. So it's made into an easing over the distance the
-         * value moves, shared by the values that move as far. An element's
-         * transforms then compose into two keyframes rather than many
-         * sampled ones, which the browser parses slowly.
-         */
-        if (isSpring && canAnimateValue) {
-            const shared = springEasing(
-                options,
-                Math.abs(parseFloat(keyframes[1]) - parseFloat(keyframes[0])) ||
-                    100
-            )
-            options.ease = shared.ease
-            options.duration = shared.duration
-            ;(options as any).type = shared.type
-            ;(options as any).curve = shared.curve
-        }
+        isSpring && canAnimateValue && runAsEasing(options, keyframes)
 
         if (
             canAnimateValue &&
