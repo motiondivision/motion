@@ -1,6 +1,6 @@
 {
     "name": "framer-motion",
-    "version": "15.0.3",
+    "version": "15.0.4",
     "description": "A simple and powerful JavaScript animation library",
     "main": "dist/cjs/index.js",
     "module": "dist/es/index.mjs",
@@ -111,8 +111,8 @@
         "measure": "rollup -c ./rollup.size.config.mjs"
     },
     "dependencies": {
-        "motion-dom": "15.0.3",
-        "motion-utils": "15.0.0"
+        "motion-dom": "15.0.4",
+        "motion-utils": "15.0.4"
     },
     "devDependencies": {
         "@radix-ui/react-dialog": "^1.1.15",
@@ -144,7 +144,7 @@
     "bundlesize": [
         {
             "path": "./dist/size-rollup-motion.js",
-            "maxSize": "48.9 kB"
+            "maxSize": "49.05 kB"
         },
         {
             "path": "./dist/size-rollup-m.js",
@@ -152,11 +152,11 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-animation.js",
-            "maxSize": "32.95 kB"
+            "maxSize": "33 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-max.js",
-            "maxSize": "49.05 kB"
+            "maxSize": "49.2 kB"
         },
         {
             "path": "./dist/size-rollup-m-dom-drag.js",
@@ -164,7 +164,7 @@
         },
         {
             "path": "./dist/size-rollup-m-dom-layout.js",
-            "maxSize": "45.05 kB"
+            "maxSize": "45.2 kB"
         },
         {
             "path": "./dist/size-rollup-animate.js",
@@ -172,7 +172,7 @@
         },
         {
             "path": "./dist/size-rollup-scroll.js",
-            "maxSize": "3.77 kB"
+            "maxSize": "3.78 kB"
         },
         {
             "path": "./dist/size-rollup-waapi-animate.js",
@@ -180,7 +180,7 @@
         },
         {
             "path": "./dist/size-rollup-remix.js",
-            "maxSize": "55.2 kB"
+            "maxSize": "55.35 kB"
         }
     ],
     "gitHead": "78f3ff51b5508f7e8c1c283d8e80bcd26fec37d7"

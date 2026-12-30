@@ -802,6 +802,28 @@ describe("independent transform acceleration", () => {
         expect(element.style.transform).toContain("translateY")
     })
 
+    it("syncs its value straight away when demoted for good", async () => {
+        const element = document.createElement("div")
+
+        animateElement(
+            element,
+            { x: [0, 100] },
+            { duration: 1, ease: "linear" }
+        )
+        await nextFrame()
+        const group = groups.transformGroups.get(element)!
+        const [track] = (group as any).tracks_ as Set<{
+            value: { get(): number }
+        }>
+
+        await wait(300)
+        group.demote_()
+
+        // Projection reads it straight away, before the next frame.
+        expect(track.value.get()).toBeGreaterThan(20)
+        expect(running(element)).toHaveLength(0)
+    })
+
     it("leaves an inertia animation with no velocity where it started", async () => {
         const element = document.createElement("div")
         const onComplete = jest.fn()
@@ -4011,14 +4033,20 @@ describe("review: shared WAAPI animation of transform and opacity", () => {
         try {
             const element = document.createElement("div")
             const scrollTimeline = {}
-            const timeline = { timeline: scrollTimeline, observe: jest.fn(() => () => {}) }
+            const timeline = {
+                timeline: scrollTimeline,
+                observe: jest.fn(() => () => {}),
+            }
             const animation = animateElement(
                 element,
                 {
                     transform: ["translateX(0px)", "translateX(90px)"],
                     opacity: [0, 1],
                 },
-                { duration: 1, opacity: { duration: 1, ease: "easeOut" } } as any
+                {
+                    duration: 1,
+                    opacity: { duration: 1, ease: "easeOut" },
+                } as any
             )
             await nextFrame()
             animation.forEach((a) => a.attachTimeline(timeline as any))
@@ -4030,7 +4058,9 @@ describe("review: shared WAAPI animation of transform and opacity", () => {
              * transform's default ease is flattened to linear, which
              * also flattens opacity's explicit easeOut.
              */
-            expect((withOpacity[0] as any).effect.updateTiming).not.toHaveBeenCalledWith({ easing: "linear" })
+            expect(
+                (withOpacity[0] as any).effect.updateTiming
+            ).not.toHaveBeenCalledWith({ easing: "linear" })
         } finally {
             supportsFlags.scrollTimeline = undefined
         }
@@ -4050,7 +4080,11 @@ describe("review: shared WAAPI animation of transform and opacity", () => {
                     duration: 0.1,
                     ease: "linear",
                     onComplete: () =>
-                        animateElement(element, { opacity: 0.2 }, { duration: 1 }),
+                        animateElement(
+                            element,
+                            { opacity: 0.2 },
+                            { duration: 1 }
+                        ),
                 },
                 opacity: {
                     duration: 0.1,

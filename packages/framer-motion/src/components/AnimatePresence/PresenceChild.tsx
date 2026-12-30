@@ -6,7 +6,7 @@ import {
     PresenceContext,
     type PresenceContextProps,
 } from "../../context/PresenceContext"
-import type { VisualElement } from "motion-dom"
+import { frame, type VisualElement } from "motion-dom"
 import { VariantLabels } from "../../motion/types"
 import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
@@ -36,7 +36,7 @@ export const PresenceChild = ({
     mode,
     anchorX,
     anchorY,
-    root
+    root,
 }: PresenceChildProps) => {
     /**
      * Motion components only bundle the feature that runs `exit` animations
@@ -55,21 +55,18 @@ export const PresenceChild = ({
      */
     const popNode = useRef<VisualElement>()
 
-    /**
-     * An exit is complete when no `motion` components are left to wait for.
-     */
-    const checkEmpty = () => {
-        if (!isPresent && !presenceChildren.size) onExitComplete?.()
-    }
-
     // Written in a layout effect (not render) so discarded concurrent
-    // renders can't leave the ref pointing at uncommitted state.
-    const latestCheckEmpty = useRef<VoidFunction>()
+    // renders can't leave the refs pointing at uncommitted state.
+    const isPresentRef = useRef(isPresent)
+    const onExitCompleteRef = useRef(onExitComplete)
     useIsomorphicLayoutEffect(() => {
-        latestCheckEmpty.current = checkEmpty
+        isPresentRef.current = isPresent
+        onExitCompleteRef.current = onExitComplete
     })
 
+    let isReusedContext = true
     let context = useMemo((): PresenceContextProps => {
+        isReusedContext = false
         return {
             id,
             initial,
@@ -78,9 +75,7 @@ export const PresenceChild = ({
             onExitComplete: (childId: string) => {
                 presenceChildren.set(childId, true)
 
-                if ([...presenceChildren.values()].every(Boolean)) {
-                    onExitComplete?.()
-                }
+                if (allComplete(presenceChildren)) onExitComplete?.()
             },
             register: (childId: string, node?: VisualElement) => {
                 presenceChildren.set(childId, false)
@@ -88,8 +83,20 @@ export const PresenceChild = ({
                     popNode.current = node
                 }
                 return () => {
+                    const pending = presenceChildren.get(childId) === false
                     presenceChildren.delete(childId)
-                    latestCheckEmpty.current?.()
+                    /**
+                     * A consumer that replaces this one registers after
+                     * this cleanup, as late as the commit's passive
+                     * effects, so check once those have run.
+                     */
+                    pending &&
+                        frame.postRender(
+                            () =>
+                                !isPresentRef.current &&
+                                allComplete(presenceChildren) &&
+                                onExitCompleteRef.current?.()
+                        )
                 }
             },
         }
@@ -100,7 +107,7 @@ export const PresenceChild = ({
      * we want to make a new context value to ensure they get re-rendered
      * so they can detect that layout change.
      */
-    if (presenceAffectsLayout) {
+    if (presenceAffectsLayout && isReusedContext) {
         context = { ...context }
     }
 
@@ -112,10 +119,22 @@ export const PresenceChild = ({
      * If there's no `motion` components to fire exit animations, we want to remove this
      * component immediately.
      */
-    React.useEffect(checkEmpty, [isPresent])
+    React.useEffect(() => {
+        !isPresent &&
+            !presenceChildren.size &&
+            onExitComplete &&
+            onExitComplete()
+    }, [isPresent])
 
     children = (
-        <PopChild pop={mode === "popLayout"} isPresent={isPresent} anchorX={anchorX} anchorY={anchorY} root={root} popNode={popNode}>
+        <PopChild
+            pop={mode === "popLayout"}
+            isPresent={isPresent}
+            anchorX={anchorX}
+            anchorY={anchorY}
+            root={root}
+            popNode={popNode}
+        >
             {children}
         </PopChild>
     )
@@ -129,4 +148,11 @@ export const PresenceChild = ({
 
 function newChildrenMap(): Map<string, boolean> {
     return new Map()
+}
+
+function allComplete(children: Map<string, boolean>) {
+    for (const isComplete of children.values()) {
+        if (!isComplete) return false
+    }
+    return true
 }

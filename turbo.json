@@ -31,6 +31,10 @@
         "test-e2e": {
             "dependsOn": ["build"]
         },
+        "//#test-playwright-release": {
+            "env": ["CI", "PLAYWRIGHT_*"],
+            "outputLogs": "new-only"
+        },
         "test-ci": {
             "dependsOn": ["^build"],
             "cache": false,

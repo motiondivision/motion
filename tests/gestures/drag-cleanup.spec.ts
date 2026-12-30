@@ -97,3 +97,34 @@ test("drag: starts from a CSS variable x while a rotation runs", async ({
     })
     expect(value).toBe(70)
 })
+
+test("drag: constraints whose element arrives later are watched once a drag starts", async ({
+    page,
+}) => {
+    await page.evaluate(async () => {
+        const { drag } = (window as any).MotionDOM
+        const nextFrame = () => new Promise(requestAnimationFrame)
+        const ref: { current: Element | null } = { current: null }
+        const w = window as any
+        w.measures = 0
+        drag(document.getElementById("box")!, {
+            constraints: ref,
+            onMeasureConstraints: () => void w.measures++,
+        })
+        for (let i = 0; i < 3; i++) await nextFrame()
+        ref.current = document.getElementById("container")
+    })
+    await page.mouse.move(50, 50)
+    await page.mouse.down()
+    await page.mouse.move(60, 50, { steps: 5 })
+    await page.mouse.up()
+    await frames(page, 3)
+    const before = await page.evaluate(() => (window as any).measures)
+    await page.evaluate(() => {
+        document.getElementById("container")!.style.width = "300px"
+    })
+    await frames(page, 4)
+    const after = await page.evaluate(() => (window as any).measures)
+    expect(before).toBeGreaterThan(0)
+    expect(after).toBeGreaterThan(before)
+})

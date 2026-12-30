@@ -233,6 +233,37 @@ const demoteTransforms = (node: IProjectionNode) =>
     transformGroups.get(node.instance)?.demote_() &&
     node.resetSkewAndRotation()
 
+/**
+ * The two ends of a shared layout animation are placed in page space
+ * with their ancestors' transforms, from latestValues, which an
+ * accelerated transform doesn't update. So while any shared animation
+ * runs, their ancestors' transforms run on the main thread. Once none
+ * does, they're rebuilt, and move back to the compositor.
+ */
+const heldAncestors = new Set<object>()
+let isSharing: unknown
+
+const holdAncestors = (node: IProjectionNode) =>
+    node.path.forEach(({ instance }) => {
+        const group = transformGroups.get(instance as object)
+        /**
+         * One on a scroll timeline couldn't come back to the compositor.
+         */
+        group &&
+            !group.isScrolling_ &&
+            group.demote_(true) &&
+            heldAncestors.add(instance as object)
+    })
+
+const holdSharedAncestors = (node: IProjectionNode) =>
+    node.resumingFrom &&
+    ((isSharing = 1), holdAncestors(node), holdAncestors(node.resumingFrom))
+
+const releaseAncestor = (instance: object) => {
+    transformGroups.get(instance)?.schedule_(true)
+    heldAncestors.delete(instance)
+}
+
 function cancelTreeOptimisedTransformAnimations(
     projectionNode: IProjectionNode
 ) {
@@ -1174,6 +1205,9 @@ export function createProjectionNode<I>({
         updateProjection() {
             this.projectionUpdateScheduled = false
 
+            isSharing = 0
+            this.nodes!.forEach(holdSharedAncestors)
+            isSharing || heldAncestors.forEach(releaseAncestor)
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
             this.nodes!.forEach(calcProjection)
@@ -1997,6 +2031,13 @@ export function createProjectionNode<I>({
          * Animation
          */
         animationValues?: ResolvedValues
+
+        /**
+         * The crossfade a shared animation started: the other element's
+         * values, whether opacity crossfades, whether this is the stack's
+         * only member, and the progress it last mixed to.
+         */
+        crossfade?: [ResolvedValues, boolean, boolean, number]
         pendingAnimation?: Process
         currentAnimation?: AnimationPlaybackControlsWithThen
         mixTargetDelta: (progress: number) => void
@@ -2046,6 +2087,29 @@ export function createProjectionNode<I>({
                 !isOnlyMember &&
                 this.options.crossfade !== false &&
                 !this.path.some(hasOpacityCrossfade)
+
+            /**
+             * A relayout mid-crossfade measures this element against itself,
+             * so it isn't shared, but the crossfade isn't done (even if the
+             * other element has gone). It carries on along the same curves,
+             * from the progress it reached, over this animation.
+             */
+            const resumed =
+                !isSharedLayoutAnimation &&
+                this.animationValues &&
+                this.crossfade
+            const crossfade: [ResolvedValues, boolean, boolean, number] =
+                resumed
+                    ? [...resumed]
+                    : [
+                          snapshotLatestValues,
+                          shouldCrossfadeOpacity,
+                          isOnlyMember,
+                          0,
+                      ]
+            const from = crossfade[3]
+            this.crossfade =
+                isSharedLayoutAnimation || resumed ? crossfade : undefined
 
             this.animationProgress = 0
 
@@ -2193,16 +2257,16 @@ export function createProjectionNode<I>({
                     copyBoxInto(prevRelativeTarget, this.relativeTarget)
                 }
 
-                if (isSharedLayoutAnimation) {
+                if (this.crossfade === crossfade) {
                     this.animationValues = mixedValues
 
                     mixValues(
                         mixedValues,
-                        snapshotLatestValues,
+                        crossfade[0],
                         this.latestValues,
-                        progress,
-                        shouldCrossfadeOpacity,
-                        isOnlyMember
+                        (crossfade[3] = from + (1 - from) * progress),
+                        crossfade[1],
+                        crossfade[2]
                     )
                 }
 
@@ -2429,9 +2493,17 @@ export function createProjectionNode<I>({
             }
 
             this.getStack()?.exitAnimationComplete()
+
+            /**
+             * Projection may not update again, so check now whether held
+             * ancestors can go back to the compositor.
+             */
+            heldAncestors.size && this.root.scheduleUpdateProjection()
+
             this.resumingFrom =
                 this.currentAnimation =
                 this.animationValues =
+                this.crossfade =
                 this.impulse =
                     undefined
 
@@ -3060,10 +3132,20 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      * correcting.
      */
     if (
-        node.isProjectionDirty !== parent.isProjectionDirty &&
-        !node.isProjecting()
+        node.isProjectionDirty !== parent.isProjectionDirty ||
+        parent.isSharedProjectionDirty
     ) {
-        node.isProjectionDirty = parent.isProjectionDirty
+        if (!node.isProjecting()) {
+            node.isProjectionDirty = parent.isProjectionDirty
+        } else if (!node.relativeTarget) {
+            /**
+             * A target that isn't relative to a parent is fixed in page
+             * space, so its projection changes whenever any ancestor moves.
+             * Without this, a node whose own animation has ended keeps a
+             * stale transform while an ancestor is still animating.
+             */
+            node.isProjectionDirty = true
+        }
     }
 
     /**
