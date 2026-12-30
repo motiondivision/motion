@@ -1174,16 +1174,24 @@ export function createProjectionNode<I>({
         updateProjection() {
             this.projectionUpdateScheduled = false
 
-            this.nodes!.forEach(propagateDirtyNodes)
-            this.nodes!.forEach(resolveTargetDelta)
-            this.nodes!.forEach(calcProjection)
+            /**
+             * The nodes this frame can change, still in depth order. Most
+             * of a page's layout nodes are usually at rest.
+             */
+            const active: IProjectionNode[] = []
+            this.nodes!.forEach((node: IProjectionNode) => {
+                propagateDirtyNodes(node)
+                isActive(node) && active.push(node)
+            })
+            active.forEach(resolveTargetDelta)
+            active.forEach(calcProjection)
 
             /**
              * Give the nodes that start to move a layer each, if they fit
              * the layer budget.
              */
             layers = compositorLayers
-            this.nodes!.forEach(finishFrame)
+            active.forEach(finishFrame)
             if (starting.length) {
                 const { x, y } = this.scroll?.offset || { x: 0, y: 0 }
                 const { innerWidth, innerHeight } = window
@@ -1588,6 +1596,18 @@ export function createProjectionNode<I>({
          * Frame calculations
          */
         resolvedRelativeTargetAt: number = 0.0
+
+        /**
+         * Whether the parent's projection changed this frame in a way that
+         * changes this node's.
+         */
+        isParentDirty = false
+
+        /**
+         * Whether the target changed size, or the layout it's drawn from
+         * did, when the target was last resolved.
+         */
+        hasResized = true
         resolveTargetDelta(forceRecalculation = false) {
             /**
              * Once the dirty status of nodes has been spread through the tree, we also
@@ -1605,16 +1625,37 @@ export function createProjectionNode<I>({
              * We don't use transform for this step of processing so we don't
              * need to check whether any nodes have changed transform.
              */
+            const { parent, projectionDelta } = this
+
+            /**
+             * A node that keeps its place in its parent draws the same
+             * transform wherever the parent goes, until the parent's size
+             * changes. A scaled node isn't skipped, as its origin point
+             * places its children. Nor is one with a layoutId, as other
+             * nodes can project into its target.
+             */
+            this.isParentDirty = !!(
+                parent?.isProjectionDirty &&
+                (this.options.layoutId ||
+                    !this.relativeTarget ||
+                    this.relativeParent !== parent ||
+                    parent.hasResized ||
+                    projectionDelta?.x.scale !== 1 ||
+                    projectionDelta.y.scale !== 1)
+            )
+
             const canSkip = !(
                 forceRecalculation ||
                 (isShared && this.isSharedProjectionDirty) ||
                 this.isProjectionDirty ||
-                this.parent?.isProjectionDirty ||
+                this.isParentDirty ||
                 this.attemptToResolveRelativeTarget ||
                 this.root.updateBlockedByResize
             )
 
             if (canSkip) return
+
+            this.hasResized = true
 
             const { layout, layoutId } = this.options
 
@@ -1665,6 +1706,8 @@ export function createProjectionNode<I>({
              * Lazy-init target data structure
              */
             this.target ||= createBox()
+            const width = calcLength(this.target.x)
+            const height = calcLength(this.target.y)
 
             /**
              * If we've got a relative box for this component, resolve it into a target relative to the parent.
@@ -1709,6 +1752,14 @@ export function createProjectionNode<I>({
                  */
                 copyBoxInto(this.target, this.layout.layoutBox)
             }
+
+            /**
+             * The lengths of a box that only moves differ by rounding.
+             */
+            this.hasResized =
+                !projectionDelta ||
+                !isNear(calcLength(this.target.x), width, 1e-6) ||
+                !isNear(calcLength(this.target.y), height, 1e-6)
 
             /**
              * If we've been told to attempt to resolve a relative target, do so.
@@ -1824,8 +1875,8 @@ export function createProjectionNode<I>({
 
             /**
              * We can't skip if:
-             * - This is a normal layout animation and this node or its
-             *   nearest projecting parent is dirty.
+             * - This is a normal layout animation and this node is dirty, or
+             *   its nearest projecting parent is and doesn't just carry it.
              * - This is a shared layout animation and this node's shared
              *   projection or transform is dirty.
              * - We have resolved the target this frame, as we must recalculate
@@ -1835,7 +1886,7 @@ export function createProjectionNode<I>({
             if (
                 !(
                     this.isProjectionDirty ||
-                    this.parent?.isProjectionDirty ||
+                    this.isParentDirty ||
                     (isShared &&
                         (this.isSharedProjectionDirty ||
                             this.isTransformDirty)) ||
@@ -1920,9 +1971,8 @@ export function createProjectionNode<I>({
                 return
             }
 
-            if (!this.projectionDelta || !this.prevProjectionDelta) {
-                this.createProjectionDeltas()
-            }
+            const isNew = !this.projectionDelta || !this.prevProjectionDelta
+            if (isNew) this.createProjectionDeltas()
 
             /**
              * Swap the two deltas, to keep the last frame's to compare with
@@ -1944,6 +1994,7 @@ export function createProjectionNode<I>({
             calcBoxDelta(delta, this.layoutCorrected, target, this.latestValues)
 
             if (
+                isNew ||
                 this.treeScale.x !== prevTreeScaleX ||
                 this.treeScale.y !== prevTreeScaleY ||
                 !axisDeltaEquals(delta.x, prevDelta.x) ||
@@ -3079,6 +3130,22 @@ export function propagateDirtyNodes(node: IProjectionNode) {
 
     node.isTransformDirty ||= parent.isTransformDirty
 }
+
+/**
+ * Whether a node has anything to work out in a projection frame, once dirty
+ * flags have spread: it's dirty, projecting, holds a layer or follows
+ * another node.
+ */
+const isActive = (node: IProjectionNode) =>
+    node.isProjectionDirty ||
+    node.isSharedProjectionDirty ||
+    node.isTransformDirty ||
+    node.targetDelta ||
+    node.relativeTarget ||
+    node.hasLayer !== undefined ||
+    node.resumingFrom ||
+    node.getLead() !== node ||
+    node.root!.updateBlockedByResize
 
 export function cleanDirtyNodes(node: IProjectionNode) {
     node.isProjectionDirty =
