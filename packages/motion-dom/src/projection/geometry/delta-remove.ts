@@ -91,12 +91,6 @@ export function removeAxisTransforms(
 }
 
 /**
- * The names of the motion values we want to apply as translation, scale and origin.
- */
-const xKeys = ["x", "scaleX", "originX"]
-const yKeys = ["y", "scaleY", "originY"]
-
-/**
  * Remove a transforms from an box. This is essentially the steps of applyAxisBox in reverse
  * and acts as a bridge between motion values and removeAxisDelta
  */
@@ -106,6 +100,22 @@ export function removeBoxTransforms(
     originBox?: Box,
     sourceBox?: Box
 ): void {
-    removeAxisTransforms(box.x, transforms, xKeys, originBox?.x, sourceBox?.x)
-    removeAxisTransforms(box.y, transforms, yKeys, originBox?.y, sourceBox?.y)
+    removeAxisDelta(
+        box.x,
+        transforms.x,
+        transforms.scaleX as number,
+        transforms.originX as number,
+        transforms.scale as number,
+        originBox?.x,
+        sourceBox?.x
+    )
+    removeAxisDelta(
+        box.y,
+        transforms.y,
+        transforms.scaleY as number,
+        transforms.originY as number,
+        transforms.scale as number,
+        originBox?.y,
+        sourceBox?.y
+    )
 }

@@ -25,10 +25,9 @@ export function scrapeMotionValuesFromProps(
             (isMotionValue(props[key as keyof typeof props]) ||
                 isMotionValue(prevProps[key as keyof typeof prevProps]))
         ) {
-            const targetKey =
-                transformPropOrder.indexOf(key) !== -1
-                    ? "attr" + key.charAt(0).toUpperCase() + key.substring(1)
-                    : key
+            const targetKey = transformPropOrder.includes(key)
+                ? "attr" + key[0].toUpperCase() + key.slice(1)
+                : key
 
             newValues[targetKey] = props[key as keyof typeof props]
         }

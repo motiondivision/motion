@@ -85,6 +85,9 @@ describe("complex value type", () => {
         expect(complex.test("none")).toBe(false)
         expect(complex.test("url(image.png)")).toBe(false)
         expect(complex.test("var(--color)")).toBe(false)
+        expect(complex.test("1px solid #fab")).toBe(true)
+        expect(complex.test("solid #FAB")).toBe(true)
+        expect(complex.test("url(#fa)")).toBe(false)
         // Results don't depend on previous calls
         expect(complex.test("3px")).toBe(true)
         expect(complex.test("3px")).toBe(true)
@@ -274,6 +277,21 @@ describe("rgba()", () => {
         expect(rgba.parse(red)).toEqual(red)
     })
 
+    it("should read percentages as a share of each channel's range", () => {
+        expect(rgba.parse("rgb(255 0 0 / 50%)")).toEqual({ ...red, alpha: 0.5 })
+        expect(rgba.parse("rgba(255, 0, 0, 12.5%)")).toEqual({
+            ...red,
+            alpha: 0.125,
+        })
+        expect(rgba.parse("rgb(100% 0% 0% / 100%)")).toEqual(red)
+        expect(rgba.parse("rgb(100%, 20%, 50%)")).toEqual({
+            red: 255,
+            green: 51,
+            blue: 127.5,
+            alpha: 1,
+        })
+    })
+
     it("should correctly combine rgba value", () => {
         expect(rgba.transform(red)).toEqual("rgba(255, 0, 0, 1)")
         expect(rgba.transform(redOutOfRange)).toEqual("rgba(255, 0, 0, 1)")
@@ -321,6 +339,12 @@ describe("hsla()", () => {
             lightness: 76.66804,
             alpha: 0.5,
         })
+        expect(hsla.parse("hsl(177 37.4978% 76.66804% / 50%)")).toEqual({
+            hue: 177,
+            saturation: 37.4978,
+            lightness: 76.66804,
+            alpha: 0.5,
+        })
         expect(hsla.parse(hslaTestColor)).toEqual(hslaTestColor)
     })
 
@@ -356,6 +380,9 @@ describe("color()", () => {
         expect(color.parse("#f00")).toEqual(red)
         expect(color.parse("#f00f")).toEqual(red)
         expect(color.parse("hsla(170, 50%, 45%, 1)")).toEqual(hslaTestColor)
+        expect(color.parse("RGB(255, 0, 0)")).toEqual(red)
+        expect(color.parse("HSL(170, 50%, 45%)")).toEqual(hslaTestColor)
+        expect(color.parse(red)).toEqual(red)
     })
 
     it("should correctly combine color value", () => {
@@ -382,6 +409,13 @@ describe("color()", () => {
         expect(color.test("hsl(0, 0%,0%)")).toBe(true)
         expect(color.test("hsla(180, 360%, 360%, 0.5)")).toBe(true)
         expect(color.test("hsla(180, 360%, 360%, 0.5) 0px")).toBe(false)
+        expect(color.test("RGB(0, 0, 0)")).toBe(true)
+        expect(color.test({ red: 0 })).toBe(true)
+        expect(color.test({ hue: 0 })).toBe(true)
+        expect(color.test({ x: 0 })).toBe(false)
+        expect(color.test(0)).toBe(false)
+        expect(color.test(null)).toBe(false)
+        expect(color.test(undefined)).toBe(false)
         expect(color.test("greensock")).toBe(false)
         expect(color.test("filter(190deg)")).toBe(false)
     })

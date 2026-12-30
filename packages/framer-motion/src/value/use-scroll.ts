@@ -10,9 +10,9 @@ import {
     supportsViewTimeline,
 } from "motion-dom"
 import { invariant } from "motion-utils"
-import { RefObject, useCallback, useEffect, useRef } from "react"
+import { RefObject, useEffect, useRef } from "react"
 import { scroll } from "../render/dom/scroll"
-import { AxisScrollInfo, ScrollInfoOptions } from "../render/dom/scroll/types"
+import { ScrollInfo, ScrollInfoOptions } from "../render/dom/scroll/types"
 import { offsetToViewTimelineRange } from "../render/dom/scroll/utils/offset-to-range"
 import { useConstant } from "../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../utils/use-isomorphic-effect"
@@ -36,17 +36,22 @@ const createScrollMotionValues = () => ({
     scrollYLength: motionValue(0),
 })
 
-const isRefPending = (ref?: RefObject<HTMLElement | null>) => {
-    if (!ref) return false
-    return !ref.current
-}
+const isRefPending = (ref?: RefObject<HTMLElement | null>) =>
+    !!ref && !ref.current
 
-function makeAccelerateConfig(
-    axis: "x" | "y",
-    options: Omit<UseScrollOptions, "container" | "target">,
-    container?: RefObject<HTMLElement | null>,
-    target?: RefObject<HTMLElement | null>
-) {
+const attach = (
+    onScroll: Parameters<typeof scroll>[0],
+    { container, target, ...options }: UseScrollOptions
+) =>
+    scroll(onScroll, {
+        ...options,
+        container: container?.current || undefined,
+        target: target?.current || undefined,
+    })
+
+function makeAccelerateConfig(axis: "x" | "y", options: UseScrollOptions) {
+    const { container, target } = options
+
     return {
         bind: bindAccelerate,
         // Refs attach child-first; defer so target.current is populated
@@ -62,12 +67,7 @@ function makeAccelerateConfig(
                     microtask.read(start)
                     return
                 }
-                cleanup = scroll(animation, {
-                    ...options,
-                    axis,
-                    container: container?.current || undefined,
-                    target: target?.current || undefined,
-                })
+                cleanup = attach(animation, { ...options, axis })
             }
             microtask.read(start)
             return () => {
@@ -92,72 +92,32 @@ function canAccelerateScroll(
         : supportsScrollTimeline() && !offset
 }
 
-export function useScroll({
-    container,
-    target,
-    ...options
-}: UseScrollOptions = {}) {
+export function useScroll(options: UseScrollOptions = {}) {
+    const { container, target, offset } = options
     const values = useConstant(createScrollMotionValues)
 
-    if (canAccelerateScroll(target, options.offset)) {
-        values.scrollXProgress.accelerate = makeAccelerateConfig(
-            "x",
-            options,
-            container,
-            target
-        )
-        values.scrollYProgress.accelerate = makeAccelerateConfig(
-            "y",
-            options,
-            container,
-            target
-        )
+    if (canAccelerateScroll(target, offset)) {
+        values.scrollXProgress.accelerate = makeAccelerateConfig("x", options)
+        values.scrollYProgress.accelerate = makeAccelerateConfig("y", options)
     }
 
-    const scrollAnimation = useRef<VoidFunction | null>(null)
     const needsStart = useRef(false)
+    const deps = [container, target, JSON.stringify(offset)]
 
-    const start = useCallback(() => {
-        scrollAnimation.current = scroll(
-            (
-                _progress: number,
-                {
-                    x,
-                    y,
-                }: {
-                    x: AxisScrollInfo
-                    y: AxisScrollInfo
-                }
-            ) => {
-                values.scrollX.set(x.current)
-                values.scrollXProgress.set(x.progress)
-                values.scrollXLength.set(x.scrollLength)
-                values.scrollY.set(y.current)
-                values.scrollYProgress.set(y.progress)
-                values.scrollYLength.set(y.scrollLength)
-            },
-            {
-                ...options,
-                container: container?.current || undefined,
-                target: target?.current || undefined,
-            }
-        )
-
-        return () => {
-            scrollAnimation.current?.()
-        }
-    }, [container, target, JSON.stringify(options.offset)])
+    const start = () =>
+        attach((_progress: number, { x, y }: ScrollInfo) => {
+            values.scrollX.set(x.current)
+            values.scrollXProgress.set(x.progress)
+            values.scrollXLength.set(x.scrollLength)
+            values.scrollY.set(y.current)
+            values.scrollYProgress.set(y.progress)
+            values.scrollYLength.set(y.scrollLength)
+        }, options)
 
     useIsomorphicLayoutEffect(() => {
-        needsStart.current = false
-
-        if (isRefPending(container) || isRefPending(target)) {
-            needsStart.current = true
-            return
-        } else {
-            return start()
-        }
-    }, [start])
+        needsStart.current = isRefPending(container) || isRefPending(target)
+        if (!needsStart.current) return start()
+    }, deps)
 
     useEffect(() => {
         if (!needsStart.current) return
@@ -188,7 +148,7 @@ export function useScroll({
             cancelMicrotask(tryStart)
             cleanup?.()
         }
-    }, [start])
+    }, deps)
 
     return values
 }

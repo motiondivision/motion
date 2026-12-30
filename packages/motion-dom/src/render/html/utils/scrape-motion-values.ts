@@ -12,8 +12,6 @@ export function scrapeMotionValuesFromProps(
     const prevStyle = (prevProps as any)?.style
     const newValues: { [key: string]: any } = {}
 
-    if (!style) return newValues
-
     for (const key in style) {
         if (
             isMotionValue(style[key]) ||

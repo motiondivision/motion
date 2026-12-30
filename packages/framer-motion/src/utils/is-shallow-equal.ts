@@ -1,3 +1,5 @@
+const isSame = (a: any, b: any) => a === b
+
 /**
  * Whether two plain objects or arrays hold the same values, by `isEqual`.
  * Anything else, like a motion value or a class instance, is only equal
@@ -6,7 +8,7 @@
 export function isShallowEqual(
     a: any,
     b: any,
-    isEqual: (a: any, b: any) => boolean = (x, y) => x === y
+    isEqual: (a: any, b: any) => boolean = isSame
 ): boolean {
     if (a === b) return true
     const type = a?.constructor

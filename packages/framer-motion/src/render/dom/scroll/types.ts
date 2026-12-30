@@ -1,3 +1,5 @@
+import type { Insets } from "./offsets/inset"
+
 export interface ScrollOptions {
     source?: HTMLElement
     container?: Element
@@ -36,8 +38,8 @@ export interface ScrollInfo {
 export type OnScrollInfo = (info: ScrollInfo) => void
 
 export interface OnScrollHandler {
-    measure: (containerInfo: ScrollInfo) => void
-    notify: (containerInfo: ScrollInfo) => void
+    measure: (containerInfo: ScrollInfo, insets?: Insets) => void
+    notify: VoidFunction
 }
 
 export type SupportedEdgeUnit = "px" | "vw" | "vh" | "%"
