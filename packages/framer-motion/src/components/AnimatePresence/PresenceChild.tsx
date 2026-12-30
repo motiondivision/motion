@@ -6,7 +6,7 @@ import {
     PresenceContext,
     type PresenceContextProps,
 } from "../../context/PresenceContext"
-import type { VisualElement } from "motion-dom"
+import { frame, type VisualElement } from "motion-dom"
 import { VariantLabels } from "../../motion/types"
 import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
@@ -36,7 +36,7 @@ export const PresenceChild = ({
     mode,
     anchorX,
     anchorY,
-    root
+    root,
 }: PresenceChildProps) => {
     /**
      * Motion components only bundle the feature that runs `exit` animations
@@ -75,11 +75,7 @@ export const PresenceChild = ({
             onExitComplete: (childId: string) => {
                 presenceChildren.set(childId, true)
 
-                for (const isComplete of presenceChildren.values()) {
-                    if (!isComplete) return // can stop searching when any is incomplete
-                }
-
-                onExitComplete && onExitComplete()
+                if (allComplete(presenceChildren)) onExitComplete?.()
             },
             register: (childId: string, node?: VisualElement) => {
                 presenceChildren.set(childId, false)
@@ -87,10 +83,20 @@ export const PresenceChild = ({
                     popNode.current = node
                 }
                 return () => {
+                    const pending = presenceChildren.get(childId) === false
                     presenceChildren.delete(childId)
-                    !isPresentRef.current &&
-                        !presenceChildren.size &&
-                        onExitCompleteRef.current?.()
+                    /**
+                     * A consumer that replaces this one registers after
+                     * this cleanup, as late as the commit's passive
+                     * effects, so check once those have run.
+                     */
+                    pending &&
+                        frame.postRender(
+                            () =>
+                                !isPresentRef.current &&
+                                allComplete(presenceChildren) &&
+                                onExitCompleteRef.current?.()
+                        )
                 }
             },
         }
@@ -121,7 +127,14 @@ export const PresenceChild = ({
     }, [isPresent])
 
     children = (
-        <PopChild pop={mode === "popLayout"} isPresent={isPresent} anchorX={anchorX} anchorY={anchorY} root={root} popNode={popNode}>
+        <PopChild
+            pop={mode === "popLayout"}
+            isPresent={isPresent}
+            anchorX={anchorX}
+            anchorY={anchorY}
+            root={root}
+            popNode={popNode}
+        >
             {children}
         </PopChild>
     )
@@ -135,4 +148,11 @@ export const PresenceChild = ({
 
 function newChildrenMap(): Map<string, boolean> {
     return new Map()
+}
+
+function allComplete(children: Map<string, boolean>) {
+    for (const isComplete of children.values()) {
+        if (!isComplete) return false
+    }
+    return true
 }
