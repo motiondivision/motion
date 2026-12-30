@@ -1,7 +1,8 @@
-import { act, useEffect } from "react"
+import { act, useEffect, useState } from "react"
 import { AnimatePresence } from ".."
 import { render } from "../../../jest.setup"
 import { usePresence } from "../use-presence"
+import { nextFrame } from "../../../gestures/__tests__/utils"
 
 type CB = () => void
 
@@ -40,6 +41,84 @@ describe("usePresence", () => {
         })
 
         await promise
+    })
+
+    test("Releases the child when the last pending consumer unmounts", async () => {
+        const onExitComplete = jest.fn()
+        let setPending: (count: number) => void
+
+        function Pending() {
+            usePresence()
+            return null
+        }
+
+        function Page() {
+            const [count, setCount] = useState(2)
+            setPending = setCount
+            const [isPresent, safeToRemove] = usePresence()
+            useEffect(() => {
+                if (!isPresent) safeToRemove()
+            }, [isPresent, safeToRemove])
+
+            return (
+                <div>
+                    {count > 0 && <Pending />}
+                    {count > 1 && <Pending />}
+                </div>
+            )
+        }
+
+        const { container, rerender } = render(
+            <AnimatePresence onExitComplete={onExitComplete}>
+                <Page key="page" />
+            </AnimatePresence>
+        )
+        rerender(<AnimatePresence onExitComplete={onExitComplete} />)
+        act(() => setPending(1))
+        expect(container.firstChild).toBeTruthy()
+        expect(onExitComplete).not.toHaveBeenCalled()
+
+        act(() => setPending(0))
+        await act(() => nextFrame())
+        expect(container.firstChild).toBeNull()
+        expect(onExitComplete).toHaveBeenCalledTimes(1)
+    })
+
+    test("Holds the child when a pending consumer is replaced", async () => {
+        const onExitComplete = jest.fn()
+        let setPendingKey: (key: string) => void
+
+        function Pending() {
+            usePresence()
+            return null
+        }
+
+        function Page() {
+            const [pendingKey, setKey] = useState("a")
+            setPendingKey = setKey
+            const [isPresent, safeToRemove] = usePresence()
+            useEffect(() => {
+                if (!isPresent) safeToRemove()
+            }, [isPresent, safeToRemove])
+
+            return (
+                <div>
+                    <Pending key={pendingKey} />
+                </div>
+            )
+        }
+
+        const { container, rerender } = render(
+            <AnimatePresence onExitComplete={onExitComplete}>
+                <Page key="page" />
+            </AnimatePresence>
+        )
+        rerender(<AnimatePresence onExitComplete={onExitComplete} />)
+        act(() => setPendingKey("b"))
+        await act(() => nextFrame())
+
+        expect(container.firstChild).toBeTruthy()
+        expect(onExitComplete).not.toHaveBeenCalled()
     })
 
     test("Multiple children can exit", async () => {
