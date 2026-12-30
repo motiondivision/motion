@@ -1,8 +1,10 @@
 import { Axis, invariant, noop, Point } from "motion-utils"
 import type { ValueAnimationTransition } from "../../animation/types"
+import { getVariableValue } from "../../animation/utils/css-variables-conversion"
+import { isCSSVariableToken } from "../../animation/utils/is-css-variable"
 import { addDomEvent } from "../../events/add-dom-event"
 import { addPointerEvent } from "../../events/add-pointer-event"
-import { frame } from "../../frameloop/frame"
+import { cancelFrame, frame } from "../../frameloop/frame"
 import type { MotionNodeOptions } from "../../node/types"
 import {
     convertBoundingBoxToBox,
@@ -20,7 +22,7 @@ import type { VisualElement } from "../../render/VisualElement"
 import { addToScope } from "../../scope/active"
 import { mixNumber } from "../../utils/mix/number"
 import type { MotionValue } from "../../value"
-import { px } from "../../value/types/numbers/units"
+import { percent, px } from "../../value/types/numbers/units"
 import { addValueToWillChange } from "../../value/will-change/add-will-change"
 import type { PanInfo } from "../pan/types"
 import { PanSession } from "../pan/PanSession"
@@ -695,19 +697,36 @@ export class BaseDragControls {
 
     /**
      * An axis's value in px, the unit of pointer offsets and constraints.
-     * A value in any other unit, or one with a CSS variable or calc(), is
-     * resolved by the browser.
+     * A CSS variable is resolved first. px and % values are converted
+     * directly. Any other unit, or calc(), is resolved by the browser.
      */
     private readPosition(axis: DragDirection): number {
-        const current = this.getAxisMotionValue(axis).get() || 0
-        return px.test(current)
-            ? parseFloat(current)
-            : typeof current === "string"
-            ? this.withTransform(
-                  `translate${axis.toUpperCase()}(${current})`,
-                  (element) => readTransformValue(element, axis)
-              )
-            : current
+        const element = this.visualElement.current!
+        let current = this.getAxisMotionValue(axis).get() || 0
+
+        if (isCSSVariableToken(current)) {
+            current = getVariableValue(current, element) || 0
+        }
+
+        if (typeof current !== "string") return current
+        if (px.test(current)) return parseFloat(current)
+
+        /**
+         * A translate percentage is of the element's own size, which its
+         * transform doesn't change.
+         */
+        if (percent.test(current)) {
+            return (
+                (element[axis === "x" ? "offsetWidth" : "offsetHeight"] *
+                    parseFloat(current)) /
+                100
+            )
+        }
+
+        return this.withTransform(
+            `translate${axis.toUpperCase()}(${current})`,
+            (el) => readTransformValue(el, axis)
+        )
     }
 
     /**
@@ -879,6 +898,7 @@ export class BaseDragControls {
         return () => {
             stopResizeListener()
             stopPointerListener()
+            cancelFrame(measureConstraints)
             this.stopProjection?.()
             this.measureConstraints = undefined
             stopResizeObservers?.()

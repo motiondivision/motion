@@ -57,6 +57,36 @@ describe("calcAxisDelta", () => {
     })
 })
 
+describe("calcAxisDelta precision", () => {
+    const calc = (source: number[], target: number[]) => {
+        const { x } = createDelta()
+        calcAxisDelta(
+            x,
+            { min: source[0], max: source[1] },
+            { min: target[0], max: target[1] }
+        )
+        return [x.translate, x.scale]
+    }
+
+    test("snaps changes too small to see", () => {
+        expect(calc([0, 1000], [0.005, 1000.005])).toEqual([0, 1])
+        expect(calc([0, 1000], [-0.005, 999.995])).toEqual([0, 1])
+        expect(calc([-1000, 1000], [-1000.05, 1000.05])).toEqual([0, 1])
+    })
+
+    test("keeps changes that can be seen", () => {
+        expect(calc([0, 100], [0.5, 100.5])).toEqual([0.5, 1])
+        expect(calc([0, 100], [-0.5, 99.5])).toEqual([-0.5, 1])
+        expect(calc([-500, 500], [-501, 501])).toEqual([0, 1.002])
+        expect(calc([-500, 500], [-499, 499])).toEqual([0, 0.998])
+    })
+
+    test("resets a scale or translate that isn't a number", () => {
+        expect(calc([10, 10], [20, 20])).toEqual([10, 1])
+        expect(calc([0, 10], [NaN, NaN])).toEqual([0, 1])
+    })
+})
+
 describe("calcRelativeBox", () => {
     test("Resolves relative box from parent.min (default anchor=0)", () => {
         const target = createBox()

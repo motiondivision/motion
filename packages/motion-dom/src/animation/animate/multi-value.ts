@@ -578,7 +578,7 @@ export const startValueAnimation =
         const isSpring =
             composition && (type === "spring" || type === spring) && !velocity
 
-        const track = parent.add(options, value, plan, onComplete)
+        const track = parent.add_(options, value, plan, onComplete)
         track.composition = composition
 
         resolve(track, parent, value, resolveElement, isSpring)

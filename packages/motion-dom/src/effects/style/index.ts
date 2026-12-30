@@ -17,6 +17,7 @@ import type { MotionNode, NodeRender } from "../../node/MotionNode"
 import type { ResolvedValues } from "../../node/types"
 import { MotionValue } from "../../value"
 import { numberValueTypes } from "../../value/types/maps/number"
+import type { ValueTypeMap } from "../../value/types/maps/types"
 import { px } from "../../value/types/numbers/units"
 import { getValueAsType } from "../../value/types/utils/get-as-type"
 import { createSelectorEffect } from "../utils/create-dom-effect"
@@ -55,14 +56,15 @@ export const sharedRender = (
     create: () => NodeRender
 ) => {
     const shared = (node.shared ||= {})
-    return (shared[name] ||= Object.assign(create(), { shared: true }))
+    if (!shared[name]) (shared[name] = create()).shared = true
+    return shared[name]
 }
 
 /**
  * SVG lengths that are CSS properties. Written as attributes they stay
  * unitless, but as styles they need a unit: Firefox drops `cx: 10`.
  */
-const svgLength = /^(c[xy]|r[xy]?)$/
+const svgLengths: ValueTypeMap = { cx: px, cy: px, r: px, rx: px, ry: px }
 
 /**
  * A latest value in its default unit, e.g. `originX: 50` -> `"50%"`.
@@ -70,7 +72,7 @@ const svgLength = /^(c[xy]|r[xy]?)$/
 const styleValue = (node: RenderSource, key: string) =>
     getValueAsType(
         node.latestValues[key],
-        numberValueTypes[key] || (svgLength.test(key) ? px : undefined)
+        numberValueTypes[key] || svgLengths[key]
     )
 
 /**
@@ -96,8 +98,6 @@ export const getTransformRender = (
          * without binding it, so it visits them all.
          */
         const keys: string[] = []
-        const isAnimating = (key: string) =>
-            (node as MotionNode).values?.get(key)?.isAnimating()
         const order = node.scheduleRender ? undefined : keys
         const { style } = element
 
@@ -140,7 +140,9 @@ export const getTransformRender = (
                 transform === "none" &&
                 style.transform &&
                 style.transform !== "none" &&
-                keys.some(isAnimating)
+                keys.some((key) =>
+                    (node as MotionNode).values?.get(key)?.isAnimating()
+                )
             style.transform = isHeld ? "translateX(0px)" : transform
 
             /**
@@ -159,7 +161,8 @@ export const getTransformRender = (
             }
         }
 
-        return Object.assign(render, { keys })
+        render.keys = keys
+        return render
     }) as NodeRender & { keys: string[] }
 
     /**

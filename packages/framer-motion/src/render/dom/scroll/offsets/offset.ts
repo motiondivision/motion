@@ -1,7 +1,5 @@
-import { Edge, EdgeString, Intersection, ProgressIntersection } from "../types"
+import { Edge, Intersection, ProgressIntersection } from "../types"
 import { namedEdges, resolveEdge } from "./edge"
-
-const defaultOffset: ProgressIntersection = [0, 0]
 
 export function resolveOffset(
     offset: Edge | Intersection | ProgressIntersection,
@@ -9,36 +7,27 @@ export function resolveOffset(
     targetLength: number,
     targetInset: number
 ) {
-    let offsetDefinition: ProgressIntersection | [EdgeString, EdgeString] =
-        Array.isArray(offset) ? offset : defaultOffset
+    let target: Edge = 0
+    let container: Edge = 0
 
-    let targetPoint = 0
-    let containerPoint = 0
-
-    if (typeof offset === "number") {
+    if (typeof offset === "string") {
         /**
-         * If we're provided offset: [0, 0.5, 1] then each number x should become
-         * [x, x], so we default to the behaviour of mapping 0 => 0 of both target
-         * and container etc.
+         * A named edge like "end" applies to both the target and container.
+         * A length like "100px" only applies to the target, leaving the
+         * container at 0.
          */
-        offsetDefinition = [offset, offset]
-    } else if (typeof offset === "string") {
-        offset = offset.trim() as EdgeString
-
-        if (offset.includes(" ")) {
-            offsetDefinition = offset.split(" ") as [EdgeString, EdgeString]
-        } else {
-            /**
-             * If we're provided a definition like "100px" then we want to apply
-             * that only to the top of the target point, leaving the container at 0.
-             * Whereas a named offset like "end" should be applied to both.
-             */
-            offsetDefinition = [offset, namedEdges[offset as keyof typeof namedEdges] ? offset : `0`]
-        }
+        const edges = offset.trim().split(" ") as Edge[]
+        target = edges[0]
+        container = edges[1] ?? (target in namedEdges ? target : 0)
+    } else if (Array.isArray(offset)) {
+        target = offset[0]
+        container = offset[1]
+    } else if (typeof offset === "number") {
+        target = container = offset
     }
 
-    targetPoint = resolveEdge(offsetDefinition[0], targetLength, targetInset)
-    containerPoint = resolveEdge(offsetDefinition[1], containerLength)
-
-    return targetPoint - containerPoint
+    return (
+        resolveEdge(target, targetLength, targetInset) -
+        resolveEdge(container, containerLength)
+    )
 }

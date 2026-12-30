@@ -1,17 +1,13 @@
-import { pipe, warning } from "motion-utils"
+import { warning } from "motion-utils"
 import { AnyResolvedKeyframe } from "../../animation/types"
 import { isCSSVariableToken } from "../../animation/utils/is-css-variable"
 import { color } from "../../value/types/color"
-import {
-    analyseComplexValue,
-    buildTransformer,
-    ComplexValueInfo,
-    ComplexValues,
-} from "../../value/types/complex"
+import { analyseComplexValue, ComplexValues } from "../../value/types/complex"
 import { HSLA, RGBA } from "../../value/types/types"
 import { mixColor } from "./color"
 import { mixImmediate } from "./immediate"
-import { createNumberMixer } from "./number"
+import { createNumberMixer, mixSanitized } from "./number"
+import { Mixer } from "./types"
 import { invisibleValues, mixVisibility } from "./visibility"
 
 type MixableArray = Array<number | RGBA | HSLA | string>
@@ -72,52 +68,55 @@ export function mixObject(a: MixableObject, b: MixableObject) {
     }
 }
 
-/**
- * The values of one type, in order.
- */
-const valuesOf = ({ values, types }: ComplexValueInfo, type: string) =>
-    values.filter((_, i) => types[i] === type)
-
-/**
- * The origin's values in the order of the target's types.
- */
-function matchOrder(
-    origin: ComplexValueInfo,
-    { types }: ComplexValueInfo
-): ComplexValues {
-    const indexes = { color: 0, var: 0, number: 0 }
-    const byType: { [type: string]: ComplexValues } = {}
-    return types.map(
-        (type) =>
-            (byType[type] ||= valuesOf(origin, type))[indexes[type]++] ?? 0
-    )
-}
-
 export const mixComplex = (
     origin: AnyResolvedKeyframe,
     target: AnyResolvedKeyframe
-) => {
-    const originStats = analyseComplexValue(origin)
-    const targetStats = analyseComplexValue(target)
-    const extra = (type: string) =>
-        valuesOf(originStats, type).length - valuesOf(targetStats, type).length
-    const canInterpolate =
-        !extra("var") && !extra("color") && extra("number") >= 0
+): Mixer<string> => {
+    const { values } = analyseComplexValue(origin)
+    const { values: targetValues, split } = analyseComplexValue(target)
 
-    if (canInterpolate) {
+    /**
+     * Pair each target value with the next origin value of the same type:
+     * numbers with numbers, colors with colors, variables with variables.
+     */
+    const byType: { [type: string]: ComplexValues } = {
+        number: [],
+        object: [],
+        string: [],
+    }
+    values.reverse().forEach((value) => byType[typeof value].push(value))
+    const originValues = targetValues.map((value) => byType[typeof value].pop())
+
+    if (
+        // Only numbers can be left without a pair, and only in the origin
+        !byType.object.length &&
+        !byType.string.length &&
+        !originValues.includes(undefined)
+    ) {
         if (
-            (invisibleValues.has(origin as string) &&
-                !targetStats.values.length) ||
-            (invisibleValues.has(target as string) &&
-                !originStats.values.length)
+            !values.length &&
+            !targetValues.length &&
+            (invisibleValues.has(origin as string) ||
+                invisibleValues.has(target as string))
         ) {
             return mixVisibility(origin as string, target as string)
         }
 
-        return pipe(
-            mixArray(matchOrder(originStats, targetStats), targetStats.values),
-            buildTransformer(targetStats)
+        const mixers = targetValues.map((value, i) =>
+            (typeof value === "number"
+                ? mixSanitized
+                : typeof value === "string"
+                ? mixImmediate
+                : mixColor)(originValues[i] as any, value as any)
         )
+
+        return (p: number) => {
+            let output = split[0]
+            for (let i = 0; i < mixers.length; i++) {
+                output += mixers[i](p) + split[i + 1]
+            }
+            return output
+        }
     } else {
         process.env.NODE_ENV !== "production" &&
             warning(
@@ -126,6 +125,6 @@ export const mixComplex = (
                 "complex-values-different"
             )
 
-        return mixImmediate(origin, target)
+        return mixImmediate(origin, target) as Mixer<string>
     }
 }

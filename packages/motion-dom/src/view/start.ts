@@ -7,7 +7,7 @@ import { getValueTransition } from "../animation/utils/get-value-transition"
 import { mapEasingToNativeEasing } from "../animation/waapi/easing/map-easing"
 import { applyGeneratorOptions } from "../animation/waapi/utils/apply-generator"
 import { cornerRadiusProps } from "../utils/border-radius"
-import { ElementOrSelector } from "../utils/resolve-elements"
+import { ElementOrSelector, resolveElements } from "../utils/resolve-elements"
 import type { ViewTransitionBuilder } from "./index"
 import type {
     ViewTransitionTarget,
@@ -160,6 +160,11 @@ export async function startViewAnimation({
      * its new-snapshot target so both ends share a layer and morph.
      */
     const pairNames = new Map<ViewTransitionTargetDefinition, string[]>()
+    /**
+     * The old-snapshot elements of each paired subject, whose names are
+     * transferred to the new end.
+     */
+    const pairFrom = new Map<ViewTransitionTargetDefinition, Element[]>()
 
     /**
      * Resolve any selector/Element targets to layer names, assigning a
@@ -187,14 +192,17 @@ export async function startViewAnimation({
                  * new end alone supplies this name's `new` measurements.
                  */
                 if (oldNames) {
-                    nameRegistry.forEach((name, element) => {
-                        if (oldNames.includes(name)) {
-                            ;(element as HTMLElement).style?.removeProperty(
-                                "view-transition-name"
-                            )
-                            nameRegistry.delete(element)
-                        }
+                    pairFrom.get(definition)!.forEach((element) => {
+                        ;(element as HTMLElement).style?.removeProperty(
+                            "view-transition-name"
+                        )
+                        nameRegistry.delete(element)
                     })
+                } else if (pair !== undefined) {
+                    pairFrom.set(
+                        definition,
+                        resolveElements(definition as ElementOrSelector)
+                    )
                 }
 
                 names = assignViewTransitionNames(

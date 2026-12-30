@@ -19,7 +19,12 @@ export function setupGesture(
         signal: gestureAbortController.signal,
     }
 
-    const cancel = addToScope(() => gestureAbortController.abort())
+    /**
+     * Abort with a reason. Without one, the browser makes a DOMException and
+     * captures a stack trace for it, which costs more than the rest of
+     * unmounting an element.
+     */
+    const cancel = addToScope(() => gestureAbortController.abort(0))
 
     return [elements, eventOptions, cancel]
 }

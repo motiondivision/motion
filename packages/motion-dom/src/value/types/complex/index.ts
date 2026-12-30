@@ -5,35 +5,28 @@ import { Color } from "../types"
 import { sanitize } from "../utils/sanitize"
 
 /**
- * Non-global copies of floatRegex and colorRegex so test() can use .test()
- * (no match array, stops at the first token) without lastIndex state.
- * Literals rather than new RegExp(x.source), so importing this module has
- * no side effects. Keep them in step with ../utils.
+ * Matches any number, or a hex color without digits. Every rgb() and hsl()
+ * color has a digit, so this finds each value complexRegex does.
  */
-const hasFloat = /-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?/
-const hasColor =
-    /(?:#[\da-f]{3,8}|(?:rgb|hsl)a?\((?:-?[\d.]+(?:e[-+]?\d+)?%?[,\s]+){2}-?[\d.]+(?:e[-+]?\d+)?%?\s*(?:[,/]\s*)?(?:(?:\b\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?)?%?\))/i
+const hasValue = /\d|#[a-f]{3}/i
 
 function test(v: any) {
     return isNaN(v) && typeof v === "string" && hasComplexValues(v)
 }
 
-const NUMBER_TOKEN = "number"
-const COLOR_TOKEN = "color"
-const VAR_TOKEN = "var"
-const VAR_FUNCTION_TOKEN = "var("
 const SPLIT_TOKEN = "${}"
 
+/**
+ * Numbers are parsed as numbers and colors as objects. CSS variables are
+ * kept as strings.
+ */
 export type ComplexValues = Array<
     CSSVariableToken | AnyResolvedKeyframe | Color
 >
 
-export type ComplexValueType = "color" | "number" | "var"
-
 export interface ComplexValueInfo {
     values: ComplexValues
     split: string[]
-    types: ComplexValueType[]
 }
 
 // this regex consists of the `singleCssVariableRegex|rgbHSLValueRegex|digitRegex`.
@@ -47,56 +40,45 @@ const complexRegex =
  * used, so it's enough to look for a number or a color.
  */
 export function hasComplexValues(value: AnyResolvedKeyframe) {
-    const asString = value.toString()
-    return hasFloat.test(asString) || hasColor.test(asString)
+    return hasValue.test(value.toString())
 }
 
 export function analyseComplexValue(
     value: AnyResolvedKeyframe
 ): ComplexValueInfo {
-    const originalValue = value.toString()
-
     const values: ComplexValues = []
-    const types: ComplexValueType[] = []
 
-    const tokenised = originalValue.replace(complexRegex, (parsedValue) => {
-        if (color.test(parsedValue)) {
-            types.push(COLOR_TOKEN)
-            values.push(color.parse(parsedValue))
-        } else if (parsedValue.startsWith(VAR_FUNCTION_TOKEN)) {
-            types.push(VAR_TOKEN)
-            values.push(parsedValue)
-        } else {
-            types.push(NUMBER_TOKEN)
-            values.push(parseFloat(parsedValue))
-        }
-        return SPLIT_TOKEN
-    })
-    const split = tokenised.split(SPLIT_TOKEN)
+    const split = value
+        .toString()
+        .replace(complexRegex, (token) => {
+            const number = parseFloat(token)
+            values.push(
+                !isNaN(number)
+                    ? number
+                    : color.test(token)
+                    ? color.parse(token)
+                    : token
+            )
+            return SPLIT_TOKEN
+        })
+        .split(SPLIT_TOKEN)
 
-    return { values, split, types }
+    return { values, split }
 }
 
 function parseComplexValue(v: AnyResolvedKeyframe) {
     return analyseComplexValue(v).values
 }
 
-export function buildTransformer({ split, types }: ComplexValueInfo) {
-    const numSections = split.length
-    return (v: Array<CSSVariableToken | Color | number | string>) => {
-        let output = ""
-        for (let i = 0; i < numSections; i++) {
-            output += split[i]
-            if (v[i] !== undefined) {
-                const type = types[i]
-                if (type === NUMBER_TOKEN) {
-                    output += sanitize(v[i] as number)
-                } else if (type === COLOR_TOKEN) {
-                    output += color.transform(v[i] as Color)
-                } else {
-                    output += v[i]
-                }
-            }
+export function buildTransformer({ split }: ComplexValueInfo) {
+    return (v: ComplexValues) => {
+        let output = split[0]
+        for (let i = 1; i < split.length; i++) {
+            const value = v[i - 1]
+            output +=
+                (typeof value === "number"
+                    ? sanitize(value)
+                    : color.transform(value)) + split[i]
         }
 
         return output
@@ -128,7 +110,7 @@ const convertToZero = (
     if (typeof value === "number") {
         return splitBefore?.trim().endsWith("/") ? value : 0
     }
-    return color.test(value) ? color.getAnimatableNone(value as string) : value
+    return typeof value === "object" ? { ...value, alpha: 0 } : value
 }
 
 function getAnimatableNone(v: AnyResolvedKeyframe) {

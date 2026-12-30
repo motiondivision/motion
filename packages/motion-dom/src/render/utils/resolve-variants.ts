@@ -51,7 +51,7 @@ export function resolveVariantFromProps(
     definition = resolveFunction(definition)
 
     if (typeof definition === "string") {
-        definition = props.variants && props.variants[definition]
+        definition = props.variants?.[definition]
     }
 
     return resolveFunction(definition)

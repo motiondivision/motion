@@ -62,3 +62,47 @@ test("mixComplex will only interpolate values outside of CSS variables", () => {
     expect(mixer(0.5)).toBe("rgba(180, 180, 180, 1) 0 var(--grey, 10px) 5px")
     expect(mixer(1)).toBe("rgba(0, 0, 0, 1) 0 var(--grey, 10px) 0px")
 })
+
+test("mixComplex pairs values of the same type in order", () => {
+    expect(
+        mixComplex(
+            "#fff var(--a) 1px 2px #000",
+            "10px var(--b) #000 20px rgb(255, 255, 255)"
+        )(0.5)
+    ).toBe("5.5px var(--b) rgba(180, 180, 180, 1) 11px rgba(180, 180, 180, 1)")
+})
+
+test("mixComplex doesn't mix when a value has no pair", () => {
+    const expectImmediate = (from: string, to: string) => {
+        const mixer = mixComplex(from, to)
+        expect(mixer(0)).toBe(from)
+        expect(mixer(0.5)).toBe(to)
+    }
+
+    expectImmediate("1px #000", "1px #000 #fff")
+    expectImmediate("1px #000 #fff", "1px #000")
+    expectImmediate("1px var(--a)", "1px 2px")
+    expectImmediate("1px var(--a)", "1px")
+    expectImmediate("1px", "1px 2px")
+})
+
+test("mixComplex mixes upper case colors and variables", () => {
+    expect(mixComplex("0px RGB(0, 0, 0)", "10px RGBA(255 0 0 / 0)")(0.5)).toBe(
+        "5px rgba(180, 0, 0, 0.5)"
+    )
+    expect(mixComplex("0px HSL(0, 0%, 0%)", "10px #FFF")(0.5)).toBe(
+        "5px rgba(180, 180, 180, 1)"
+    )
+    expect(mixComplex("0px VAR(--a)", "10px VAR(--b)")(0.5)).toBe(
+        "5px VAR(--b)"
+    )
+})
+
+test("mixComplex reads percentage alpha in a shadow", () => {
+    expect(
+        mixComplex(
+            "0px 0px 0px rgb(0 0 0 / 0%)",
+            "0px 10px 20px rgb(0 0 0 / 50%)"
+        )(0.5)
+    ).toBe("0px 5px 10px rgba(0, 0, 0, 0.25)")
+})

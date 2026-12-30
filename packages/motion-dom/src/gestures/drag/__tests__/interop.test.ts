@@ -199,6 +199,51 @@ describe("drag() and animateLayout()", () => {
         expect(values(element).x).toBe(60)
     })
 
+    test("keeps a projection node a component gave a dragged element when animateLayout() first runs", async () => {
+        let isolatedDrag!: typeof drag
+        let isolatedAnimateLayout!: typeof animateLayout
+        let isolatedStore!: typeof visualElementStore
+        let isolatedUtils!: typeof import("./utils")
+
+        jest.isolateModules(() => {
+            isolatedAnimateLayout =
+                require("../../../layout/animate-layout").animateLayout
+            isolatedDrag = require("..").drag
+            isolatedStore = require("../../../render/store").visualElementStore
+            isolatedUtils = require("./utils")
+        })
+
+        const element = isolatedUtils.createElement()
+        const stop = isolatedDrag(element)
+
+        /**
+         * Like a `motion` component whose layout features load after the
+         * drag starts (LazyMotion).
+         */
+        const visualElement = isolatedStore.get(element)!
+        const owned: any = {
+            instance: element,
+            options: { layoutId: "card" },
+            setOptions(options: object) {
+                owned.options = { ...owned.options, ...options }
+            },
+            addEventListener: () => () => {},
+            unmount: jest.fn(),
+        }
+        visualElement.projection = owned
+
+        const other = isolatedUtils.createElement()
+        other.setAttribute("data-layout", "")
+        await isolatedAnimateLayout(other, () => {})
+
+        expect(visualElement.projection === owned).toBe(true)
+        expect(owned.options.layoutId).toBe("card")
+
+        stop()
+        expect(owned.unmount).not.toHaveBeenCalled()
+        expect(visualElement.projection === owned).toBe(true)
+    })
+
     test("gives a dragged element a projection node when animateLayout() runs later without top-level registration", async () => {
         let isolatedDrag!: typeof drag
         let isolatedAnimateLayout!: typeof animateLayout

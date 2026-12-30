@@ -1,15 +1,11 @@
-export const isPrimaryPointer = (event: PointerEvent) => {
-    if (event.pointerType === "mouse") {
-        return typeof event.button !== "number" || event.button <= 0
-    } else {
-        /**
-         * isPrimary is true for all mice buttons, whereas every touch point
-         * is regarded as its own input. So subsequent concurrent touch points
-         * will be false.
-         *
-         * Specifically match against false here as incomplete versions of
-         * PointerEvents in very old browser might have it set as undefined.
-         */
-        return event.isPrimary !== false
-    }
-}
+/**
+ * isPrimary is true for every mouse button, so check that a mouse isn't using
+ * a secondary one. Every touch point is regarded as its own input, so later
+ * concurrent touch points aren't primary.
+ *
+ * Incomplete PointerEvents, which don't set these, count as primary.
+ */
+export const isPrimaryPointer = (event: PointerEvent) =>
+    event.pointerType === "mouse"
+        ? !(event.button > 0)
+        : event.isPrimary !== false

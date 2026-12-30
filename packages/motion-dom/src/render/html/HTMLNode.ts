@@ -1,4 +1,5 @@
 import { addStyleValue, readStyleValue } from "../../effects/style"
+import { layoutProjection } from "../../gestures/drag/projection"
 import { MotionNode } from "../../node/MotionNode"
 import type { MotionValue } from "../../value"
 import type { IProjectionNode } from "../../projection/node/types"
@@ -36,12 +37,14 @@ export class HTMLNode extends MotionNode<HTMLElement> {
     }
 
     /**
-     * The element's computed transform is the one this node renders, for
-     * its projection or drag, and values can't all be told apart in a
-     * matrix. One the node has no value for is its default.
+     * While the node has a projection node or a drag, the element's
+     * computed transform is the one this node renders, and values can't
+     * all be told apart in a matrix. One the node has no value for is its
+     * default. Otherwise it's read from the element.
      */
     read = (element: HTMLElement, key: string) =>
-        transformProps.has(key)
+        transformProps.has(key) &&
+        (this.projection || layoutProjection.dragged.has(element))
             ? defaultTransformValue(key)
             : readStyleValue(element, key)
 

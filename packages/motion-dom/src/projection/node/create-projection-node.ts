@@ -2123,7 +2123,7 @@ export function createProjectionNode<I>({
                      * Springs are linear, so each edge's own velocity adds
                      * the impulse response on top of the mix.
                      */
-                    if (impulse && this.startVelocity) {
+                    if (impulse !== undefined && this.startVelocity) {
                         const { min, max } = this.layout!.layoutBox[axis]
                         const length = max - min
                         const v = this.startVelocity as number[]
@@ -2303,18 +2303,37 @@ export function createProjectionNode<I>({
                                 type: (o: any) => {
                                     const main = spring(o)
                                     /**
-                                     * Coarse rest thresholds, as most edges
-                                     * take a fraction of the response.
+                                     * The fastest start velocity (px/s) of
+                                     * any edge, which the response is
+                                     * scaled by.
+                                     */
+                                    const fastest = Math.max(
+                                        ...[
+                                            ...((velocity as number[]) || []),
+                                            ...(this.relativeStart || []),
+                                        ].map(Math.abs)
+                                    )
+                                    /**
+                                     * The response is never cut short, as
+                                     * an edge takes a share of it that can
+                                     * be larger than 1. It comes to rest
+                                     * with the main spring once the fastest
+                                     * edge's share is within the rest
+                                     * thresholds, in px, like a spring of
+                                     * its own would.
                                      */
                                     const kick =
-                                        (velocity || this.relativeStart) &&
+                                        fastest > 0 &&
                                         spring({
-                                            restDelta: 0.1,
-                                            restSpeed: 1,
                                             ...o,
                                             keyframes: [0, 0],
                                             velocity: 1000,
+                                            restDelta: 0,
+                                            restSpeed: 0,
                                         })
+                                    const share = fastest / 1000
+                                    const restDelta = o.restDelta || 0.5
+                                    const restSpeed = o.restSpeed || 2
                                     let time = 0
                                     const getVelocity = () => [
                                         main.velocity!(time),
@@ -2330,21 +2349,31 @@ export function createProjectionNode<I>({
                                                 added ? added.value / 1000 : 0,
                                                 getVelocity,
                                             ]
-                                            if (added && !added.done) {
+                                            if (
+                                                added &&
+                                                (Math.abs(added.value * share) >
+                                                    restDelta ||
+                                                    Math.abs(
+                                                        kick.velocity!(t) *
+                                                            share
+                                                    ) > restSpeed)
+                                            ) {
                                                 state.done = false
                                             }
                                             return state
                                         },
                                     }
-                                    if (!kick) return generator
 
                                     /**
                                      * Measure the duration now, then go back
                                      * to the start, so a delay shows the
-                                     * start and not the end.
+                                     * start and hands on the velocity it
+                                     * has there, not at the end.
                                      */
-                                    generator.calculatedDuration =
-                                        calcGeneratorDuration(generator)
+                                    if (kick || main.calculatedDuration == null) {
+                                        generator.calculatedDuration =
+                                            calcGeneratorDuration(generator)
+                                    }
                                     generator.next(0)
                                     return generator
                                 },

@@ -36,9 +36,18 @@ const alwaysMeasure = (node: IProjectionNode) =>
  * Give an element a node in the shared layout projection tree.
  */
 export const projectDragged = (dragged: Dragged) => {
-    const [node, release] = layoutProjection.create!(dragged.element)
-    alwaysMeasure(node)
-    dragged.release = release
+    /**
+     * An element that's since been given a node, e.g. by a `motion`
+     * component once LazyMotion loads layout, keeps it.
+     */
+    const owned = visualElementStore.get(dragged.element)?.projection
+    if (owned?.instance) {
+        alwaysMeasure(owned)
+    } else {
+        const [node, release] = layoutProjection.create!(dragged.element)
+        alwaysMeasure(node)
+        dragged.release = release
+    }
     dragged.controls.forEach((controls) => controls.followProjection())
 }
 

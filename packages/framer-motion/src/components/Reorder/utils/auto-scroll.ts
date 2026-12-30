@@ -4,19 +4,20 @@ const threshold = 50
 // Pixels per millisecond (25px per frame at 60fps)
 const maxSpeed = 1.5
 
-const overflowStyles = new Set(["auto", "scroll"])
-
-type ActiveEdge = "start" | "end" | null
+const scrollingOverflow = /^(?:auto|scroll)$/u
 
 interface ScrollState {
-    edge: ActiveEdge
+    /**
+     * -1 for "start" (top/left), 1 for "end" (bottom/right).
+     */
+    edge: number
     limit: number
 }
 
 /**
  * Per axis and scrollable element, for the current drag: the edge it's
- * auto-scrolling towards, "start" (top/left) or "end" (bottom/right), and
- * its scroll limit when that began (Bug 1 fix). A drag in a Reorder.Board
+ * auto-scrolling towards, and its scroll limit when that began, which stops
+ * the item growing the content as it's dragged. A drag in a Reorder.Board
  * scrolls on both axes, often of one element (like the page), and can
  * scroll several, so they're kept per axis and all cleared when it ends.
  */
@@ -30,74 +31,8 @@ export function resetAutoScrollState(): void {
     scrollStates.y.clear()
 }
 
-function isScrollableElement(element: Element, axis: "x" | "y"): boolean {
-    const style = getComputedStyle(element)
-    const overflow = axis === "x" ? style.overflowX : style.overflowY
-
-    const isDocumentScroll =
-        element === document.body ||
-        element === document.documentElement
-
-    /**
-     * An element that scrolls on one axis computes overflow auto on both
-     * (e.g. a column of a board that scrolls the other way), so it must also
-     * have content to scroll on this one.
-     */
-    return (
-        isDocumentScroll ||
-        (overflowStyles.has(overflow) &&
-            (axis === "x"
-                ? element.scrollWidth > element.clientWidth
-                : element.scrollHeight > element.clientHeight))
-    )
-}
-
-function findScrollableAncestor(
-    element: Element | null,
-    axis: "x" | "y"
-): HTMLElement | null {
-    let current = element?.parentElement
-    while (current) {
-        if (isScrollableElement(current, axis)) {
-            return current
-        }
-        current = current.parentElement
-    }
-    return null
-}
-
-/**
- * Speed ramps up towards the edge and is capped at maxSpeed once the
- * pointer reaches or passes it. This runs from onDrag, within a frame, so
- * scale by the frame's elapsed time to scroll at the same speed whatever
- * the display's refresh rate.
- */
-function scrollSpeed(distanceFromEdge: number): number {
-    const intensity = Math.min(1, 1 - distanceFromEdge / threshold)
-    return maxSpeed * intensity * intensity * frameData.delta
-}
-
-function getScrollAmount(
-    pointerPosition: number,
-    scrollElement: HTMLElement,
-    axis: "x" | "y"
-): { amount: number; edge: ActiveEdge } {
-    const rect = scrollElement.getBoundingClientRect()
-
-    const start = axis === "x" ? Math.max(0, rect.left) : Math.max(0, rect.top)
-    const end = axis === "x" ? Math.min(window.innerWidth, rect.right) : Math.min(window.innerHeight, rect.bottom)
-
-    const distanceFromStart = pointerPosition - start
-    const distanceFromEnd = end - pointerPosition
-
-    if (distanceFromStart < threshold) {
-        return { amount: -scrollSpeed(distanceFromStart), edge: "start" }
-    } else if (distanceFromEnd < threshold) {
-        return { amount: scrollSpeed(distanceFromEnd), edge: "end" }
-    }
-
-    return { amount: 0, edge: null }
-}
+const isDocumentScroll = (element: Element) =>
+    element === document.body || element === document.documentElement
 
 export function autoScrollIfNeeded(
     groupElement: Element | null,
@@ -105,78 +40,87 @@ export function autoScrollIfNeeded(
     axis: "x" | "y",
     velocity: number
 ): void {
-    if (!groupElement) return
+    const isX = axis === "x"
+    const start = isX ? "left" : "top"
+    const scrollSize = isX ? "scrollWidth" : "scrollHeight"
+    const clientSize = isX ? "clientWidth" : "clientHeight"
 
-    const scrollableAncestor = findScrollableAncestor(groupElement, axis)
-    if (!scrollableAncestor) return
+    /**
+     * An element that scrolls on one axis computes overflow auto on both
+     * (e.g. a column of a board that scrolls the other way), so it must also
+     * have content to scroll on this one.
+     */
+    const canScroll = (element: Element) =>
+        isDocumentScroll(element) ||
+        (scrollingOverflow.test(
+            getComputedStyle(element)[isX ? "overflowX" : "overflowY"]
+        ) &&
+            element[scrollSize] > element[clientSize])
 
-    // Convert pointer position from page coordinates to viewport coordinates.
-    // The gesture system uses pageX/pageY but getBoundingClientRect() returns
-    // viewport-relative coordinates, so we need to account for page scroll.
-    const viewportPointerPosition =
-        pointerPosition - (axis === "x" ? window.scrollX : window.scrollY)
+    let element = groupElement?.parentElement
+    while (element && !canScroll(element)) element = element.parentElement
+    if (!element) return
 
-    const { amount: scrollAmount, edge } = getScrollAmount(
-        viewportPointerPosition,
-        scrollableAncestor,
-        axis
-    )
+    const isDocument = isDocumentScroll(element)
+    const windowSize = window[isX ? "innerWidth" : "innerHeight"]
+    const windowScroll = window[isX ? "scrollX" : "scrollY"]
+    const scrollOffset = isX ? "scrollLeft" : "scrollTop"
+    const rect = element.getBoundingClientRect()
+
+    /**
+     * The gesture system uses pageX/pageY but getBoundingClientRect()
+     * returns viewport-relative coordinates, so account for page scroll.
+     */
+    const pointer = pointerPosition - windowScroll
+    const distanceFromStart = pointer - Math.max(0, rect[start])
+    const distanceFromEnd =
+        Math.min(windowSize, rect[isX ? "right" : "bottom"]) - pointer
 
     const states = scrollStates[axis]
+    const edge =
+        distanceFromStart < threshold ? -1 : distanceFromEnd < threshold ? 1 : 0
 
     // If not in any threshold zone, clear this axis' state
-    if (edge === null) {
-        states.delete(scrollableAncestor)
+    if (!edge) {
+        states.delete(element)
         return
     }
 
-    let state = states.get(scrollableAncestor)
+    let state = states.get(element)
 
-    const isDocumentScroll =
-        scrollableAncestor === document.body ||
-        scrollableAncestor === document.documentElement
-
-    // If not currently scrolling this edge, check velocity to see if we should start
     if (state?.edge !== edge) {
         // Only start scrolling if velocity is towards the edge
-        const shouldStart =
-            (edge === "start" && velocity < 0) ||
-            (edge === "end" && velocity > 0)
-        if (!shouldStart) return
+        if (!(velocity * edge > 0)) return
 
-        // Activate this edge, and record the initial scroll limit
-        // (prevents infinite scroll)
         state = {
             edge,
             limit:
-                axis === "x"
-                    ? scrollableAncestor.scrollWidth - (isDocumentScroll ? window.innerWidth : scrollableAncestor.clientWidth)
-                    : scrollableAncestor.scrollHeight - (isDocumentScroll ? window.innerHeight : scrollableAncestor.clientHeight),
+                element[scrollSize] -
+                (isDocument ? windowSize : element[clientSize]),
         }
-        states.set(scrollableAncestor, state)
+        states.set(element, state)
     }
 
-    // Cap scrolling at initial limit (prevents infinite scroll)
-    if (scrollAmount > 0) {
-        const currentScroll =
-            axis === "x"
-                ? (isDocumentScroll ? window.scrollX : scrollableAncestor.scrollLeft)
-                : (isDocumentScroll ? window.scrollY : scrollableAncestor.scrollTop)
-        if (currentScroll >= state.limit) return
+    if (
+        edge > 0 &&
+        (isDocument ? windowScroll : element[scrollOffset]) >= state.limit
+    ) {
+        return
     }
 
-    // Apply scroll
-    if (axis === "x") {
-        if (isDocumentScroll) {
-            window.scrollBy({ left: scrollAmount })
-        } else {
-            scrollableAncestor.scrollLeft += scrollAmount
-        }
-    } else {
-        if (isDocumentScroll) {
-            window.scrollBy({ top: scrollAmount })
-        } else {
-            scrollableAncestor.scrollTop += scrollAmount
-        }
-    }
+    /**
+     * Speed ramps up towards the edge and is capped at maxSpeed once the
+     * pointer reaches or passes it. This runs from onDrag, within a frame, so
+     * scale by the frame's elapsed time to scroll at the same speed whatever
+     * the display's refresh rate.
+     */
+    const intensity = Math.min(
+        1,
+        1 - (edge < 0 ? distanceFromStart : distanceFromEnd) / threshold
+    )
+    const amount = edge * maxSpeed * intensity * intensity * frameData.delta
+
+    isDocument
+        ? window.scrollBy({ [start]: amount })
+        : (element[scrollOffset] += amount)
 }
