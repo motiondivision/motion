@@ -136,6 +136,46 @@ describe("node", () => {
         expect(childInstance.resetTransform).toBeCalledTimes(1)
     })
 
+    test("A page-space target below a clean projecting parent takes a dirty ancestor", async () => {
+        const box = () => ({
+            x: { min: 0, max: 100 },
+            y: { min: 0, max: 100 },
+        })
+        const mount = (parent?: any) => {
+            const node = createTestNode(parent)
+            node.mount({ resetTransform: jest.fn(), box: box() })
+            return node
+        }
+
+        const a = mount()
+        const b = mount(a)
+        const relative = mount(b)
+        const pageSpace = mount(b)
+
+        for (const node of [a, b, relative, pageSpace]) node.willUpdate()
+        a.root.didUpdate()
+        await nextFrame()
+
+        const delta = () => ({
+            x: { translate: 10, scale: 1, origin: 0.5, originPoint: 50 },
+            y: { translate: 10, scale: 1, origin: 0.5, originPoint: 50 },
+        })
+
+        // a moves, b is projecting but its own animation has ended
+        a.setTargetDelta(delta())
+        b.relativeTarget = box()
+        relative.relativeTarget = box()
+        pageSpace.targetDelta = delta()
+
+        for (const node of [a, b, relative, pageSpace]) {
+            propagateDirtyNodes(node as IProjectionNode)
+        }
+
+        expect(b.isProjectionDirty).toEqual(false)
+        expect(relative.isProjectionDirty).toEqual(false)
+        expect(pageSpace.isProjectionDirty).toEqual(true)
+    })
+
     test("Subtrees with updated targets propagate isProjectionDirty to children", async () => {
         const a = createTestNode(undefined, {})
 
