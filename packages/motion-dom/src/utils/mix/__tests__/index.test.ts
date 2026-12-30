@@ -1,4 +1,5 @@
 import { mix } from "../"
+import { mixComplex } from "../complex"
 
 describe("mix", () => {
     test("Supports legacy immediate call syntax", () => {
@@ -53,6 +54,51 @@ describe("mix", () => {
         // Exponents fall through to the complex mixer, which reads 1e2 as 100
         expect(mix("1e2px", "3e2px")(0.5)).toBe("200px")
         expect(mix("10px 0px", "20px 10px")(0.5)).toBe("15px 5px")
+    })
+
+    test("mixes single values with different units in the target's unit", () => {
+        const pairs = [
+            ["0", "100px"],
+            ["10px", "20PX"],
+            ["-5%", "1.5em"],
+            ["10px", "0"],
+        ]
+        for (const [from, to] of pairs) {
+            for (const p of [-0.2, 0, 0.3, 1, 1.2]) {
+                expect(mix(from, to)(p)).toBe(mixComplex(from, to)(p))
+            }
+        }
+        expect(mix("10px", "20PX")(0.5)).toBe("15PX")
+    })
+
+    test("shares a mixer between the same strings", () => {
+        expect(mix("0px #000", "2px #fff")).toBe(mix("0px #000", "2px #fff"))
+        expect(mix("#000", "#fff")).toBe(mix("#000", "#fff"))
+    })
+
+    test("shares mixers between elements that animate several values", () => {
+        const mixAll = () => [
+            mix("0px 0px", "10px 10px"),
+            mix("#000", "#fff"),
+            mix("#000", "#f00"),
+            mix("blur(0px)", "blur(10px)"),
+        ]
+        const first = mixAll()
+        mixAll().forEach((mixer, i) => expect(mixer).toBe(first[i]))
+    })
+
+    test("doesn't confuse or keep mixers of different strings", () => {
+        const first = mix("0px 0px", "10px 10px")
+        const others = Array.from({ length: 50 }, (_, i) =>
+            mix(`0px ${i}px`, `10px ${i}px`)
+        )
+
+        others.forEach((mixer, i) => expect(mixer(0.5)).toBe(`5px ${i}px`))
+        expect(first(0.5)).toBe("5px 5px")
+        expect(mix("0px 0px", "10px 10px")).not.toBe(first)
+        expect(mix("0px 0px", "10px 10px")(0.5)).toBe("5px 5px")
+        expect(mix("10px 10px", "0px 0px")(0.1)).toBe("9px 9px")
+        expect(mix("4px 4px", "0px 0px")(0.5)).toBe("2px 2px")
     })
 
     test("mixes binary visibility", () => {

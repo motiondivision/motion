@@ -20,58 +20,41 @@ export function checkReorder<T>(
             x: center(layout.x) + offset.x,
             y: center(layout.y) + offset.y,
         }
-        const lines = getLines(order)
-        const sourceLine = lines.find((line) =>
-            line.items.includes(order[index])
-        )!
-        const targetLine = lines.reduce((closest, line) =>
-            distanceToLine(point.y, line) < distanceToLine(point.y, closest)
-                ? line
-                : closest
+        const targetLine = nearest(getLines(order), (line) =>
+            Math.max(line.min - point.y, 0, point.y - line.max)
         )
 
-        if (targetLine !== sourceLine) {
+        if (!targetLine.items.includes(order[index])) {
             return moveToLine(order, index, point.x, targetLine, direction)
         }
 
-        const currentDistance = distanceToBox(point, layout)
-        let target = -1
-        let targetDistance = currentDistance
+        let target = index
+        let shortest = distanceToBox(point, layout)
 
-        order.forEach((item, targetIndex) => {
-            if (targetIndex === index) return
+        order.forEach((item, i) => {
             const distance = distanceToBox(point, item.layout)
-            if (distance < targetDistance) {
-                target = targetIndex
-                targetDistance = distance
+            if (distance < shortest) {
+                target = i
+                shortest = distance
             }
         })
 
-        return target === -1
+        return target === index
             ? order
             : moveItem(order, index, index + Math.sign(target - index))
     }
 
-    if (!velocity[axis]) return order
-
-    const nextOffset = velocity[axis] > 0 ? 1 : -1
-    const nextItem = order[index + nextOffset]
+    const step = Math.sign(velocity[axis])
+    const nextItem = order[index + step]
 
     if (!nextItem) return order
 
-    const item = order[index]
-    const itemLayout = item.layout[axis]
-    const nextLayout = nextItem.layout[axis]
-    const nextItemCenter = center(nextLayout)
+    const { min, max } = order[index].layout[axis]
+    const edge = (step > 0 ? max : min) + offset[axis]
 
-    if (
-        (nextOffset === 1 && itemLayout.max + offset[axis] > nextItemCenter) ||
-        (nextOffset === -1 && itemLayout.min + offset[axis] < nextItemCenter)
-    ) {
-        return moveItem(order, index, index + nextOffset)
-    }
-
-    return order
+    return (edge - center(nextItem.layout[axis])) * step > 0
+        ? moveItem(order, index, index + step)
+        : order
 }
 
 /**
@@ -102,13 +85,13 @@ export function keyTarget<T>(
                 lines.findIndex(({ items }) => items.includes(order[index])) +
                     step
             ]
-        const distance = (item: ItemData<T>) =>
-            Math.abs(center(item.layout.x) - center(order[index].layout.x))
 
         target = line
             ? order.indexOf(
-                  line.items.reduce((nearest, item) =>
-                      distance(item) < distance(nearest) ? item : nearest
+                  nearest(line.items, (item) =>
+                      Math.abs(
+                          center(item.layout.x) - center(order[index].layout.x)
+                      )
                   )
               )
             : -1
@@ -118,6 +101,14 @@ export function keyTarget<T>(
 }
 
 const center = ({ min, max }: Axis) => mixNumber(min, max, 0.5)
+
+/**
+ * The first item with the smallest `distance`.
+ */
+const nearest = <T>(items: T[], distance: (item: T) => number) =>
+    items.reduce((closest, item) =>
+        distance(item) < distance(closest) ? item : closest
+    )
 
 interface Line<T> {
     items: ItemData<T>[]
@@ -144,10 +135,6 @@ function getLines<T>(order: ItemData<T>[]) {
     return lines
 }
 
-function distanceToLine<T>(y: number, line: Line<T>) {
-    return y < line.min ? line.min - y : y > line.max ? y - line.max : 0
-}
-
 function moveToLine<T>(
     order: ItemData<T>[],
     index: number,
@@ -155,20 +142,18 @@ function moveToLine<T>(
     line: Line<T>,
     direction: "ltr" | "rtl"
 ) {
-    const remaining = order.filter((_, itemIndex) => itemIndex !== index)
     const before = line.items.find((item) => {
         const itemCenter = center(item.layout.x)
         return direction === "ltr" ? x < itemCenter : x > itemCenter
     })
-    const targetIndex = before
-        ? remaining.indexOf(before)
-        : remaining.indexOf(line.items[line.items.length - 1]) + 1
-    const nextOrder = [...remaining]
-    nextOrder.splice(targetIndex, 0, order[index])
+    let target = before
+        ? order.indexOf(before)
+        : order.indexOf(line.items[line.items.length - 1]) + 1
 
-    return nextOrder.every((item, itemIndex) => item === order[itemIndex])
-        ? order
-        : nextOrder
+    // Moving the item out shifts those after it back one
+    if (target > index) target--
+
+    return target === index ? order : moveItem(order, index, target)
 }
 
 function distanceToBox(point: Point, box: ItemData<unknown>["layout"]) {

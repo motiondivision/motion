@@ -145,4 +145,35 @@ describe("scrollInfo measures each container once per frame", () => {
         stopA()
         stopB()
     })
+
+    test("An offset parent shared by targets is measured again each frame", async () => {
+        const { container } = createContainer(400)
+        const parent = document.createElement("div")
+        container.appendChild(parent)
+        let parentTop = 1000
+        Object.defineProperty(parent, "offsetTop", { get: () => parentTop })
+        Object.defineProperty(parent, "offsetParent", {
+            get: () => container,
+        })
+
+        const targetOffsets: number[] = []
+        const stops = [10, 20].map((offsetTop, i) => {
+            const target = document.createElement("div")
+            parent.appendChild(target)
+            mockMeasurements(target, { offsetTop, offsetParent: parent })
+            return scrollInfo(
+                (info) => (targetOffsets[i] = info.y.targetOffset),
+                { container, target }
+            )
+        })
+
+        await nextFrame()
+        expect(targetOffsets).toEqual([1010, 1020])
+
+        parentTop = 2000
+        await scrollContainer(container)
+        expect(targetOffsets).toEqual([2010, 2020])
+
+        stops.forEach((stop) => stop())
+    })
 })

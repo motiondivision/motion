@@ -2,6 +2,7 @@ import { bindToScope } from "../scope/active"
 import { ElementOrSelector } from "../utils/resolve-elements"
 import { isDragActive } from "./drag/state/is-active"
 import { EventOptions } from "./types"
+import { listen, pressEndEvents } from "./utils/listen"
 import { setupGesture } from "./utils/setup"
 
 /**
@@ -50,52 +51,38 @@ export function hover(
     elements.forEach((element) => {
         let isPressed = false
         let deferredHoverEnd = false
+        let removePressEnd: VoidFunction
         let hoverEndCallback: OnHoverEndEvent | undefined
-
-        const removePointerLeave = () => {
-            element.removeEventListener(
-                "pointerleave",
-                onPointerLeave as EventListener
-            )
-        }
 
         const endHover = (event: PointerEvent) => {
             if (hoverEndCallback) {
                 hoverEndCallback(event)
                 hoverEndCallback = undefined
             }
-            removePointerLeave()
-        }
-
-        const onPointerUp = (event: Event) => {
-            isPressed = false
-            window.removeEventListener(
-                "pointerup",
-                onPointerUp as EventListener
+            element.removeEventListener(
+                "pointerleave",
+                onPointerLeave as EventListener
             )
-            window.removeEventListener(
-                "pointercancel",
-                onPointerUp as EventListener
-            )
-
-            if (deferredHoverEnd) {
-                deferredHoverEnd = false
-                endHover(event as PointerEvent)
-            }
         }
 
         const onPointerDown = () => {
             isPressed = true
-            window.addEventListener(
-                "pointerup",
-                onPointerUp as EventListener,
+            removePressEnd = listen(
+                window,
+                pressEndEvents,
+                onPointerUp,
                 eventOptions
             )
-            window.addEventListener(
-                "pointercancel",
-                onPointerUp as EventListener,
-                eventOptions
-            )
+        }
+
+        const onPointerUp = (event: PointerEvent) => {
+            isPressed = false
+            removePressEnd()
+
+            if (deferredHoverEnd) {
+                deferredHoverEnd = false
+                endHover(event)
+            }
         }
 
         const onPointerLeave = (leaveEvent: PointerEvent) => {

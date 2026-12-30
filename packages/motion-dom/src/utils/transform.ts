@@ -100,19 +100,8 @@ export function transform<T>(
     outputRange: T[],
     options?: TransformOptions<T>
 ): (inputValue: number) => T
-export function transform<T>(
-    ...args:
-        | [number, number[], T[], TransformOptions<T>?]
-        | [number[], T[], TransformOptions<T>?]
-) {
-    const useImmediate = !Array.isArray(args[0])
-    const argOffset = useImmediate ? 0 : -1
-    const inputValue = args[0 + argOffset] as number
-    const inputRange = args[1 + argOffset] as number[]
-    const outputRange = args[2 + argOffset] as T[]
-    const options = args[3 + argOffset] as TransformOptions<T>
-
-    const interpolator = interpolate(inputRange, outputRange, options)
-
-    return useImmediate ? interpolator(inputValue) : interpolator
+export function transform(input: any, range: any, output?: any, options?: any) {
+    return Array.isArray(input)
+        ? interpolate(input, range, output)
+        : interpolate(range, output, options)(input)
 }

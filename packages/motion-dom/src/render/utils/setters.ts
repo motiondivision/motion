@@ -1,50 +1,29 @@
 import { motionValue } from "../../value"
 import { resolveVariant } from "./resolve-dynamic-variants"
-import { isKeyframesTarget } from "./is-keyframes-target"
 import type { AnimationDefinition } from "../../node/types"
-import type {
-    AnyResolvedKeyframe,
-    UnresolvedValueKeyframe,
-    ValueKeyframesDefinition,
-} from "../../animation/types"
 import type { VisualElement } from "../VisualElement"
 
 /**
- * Set VisualElement's MotionValue, creating a new MotionValue for it if
- * it doesn't exist.
+ * Set an element's values to a target, with no animation. Creates the
+ * MotionValues that don't exist. Keyframes set their last value.
  */
-function setMotionValue(
-    visualElement: VisualElement,
-    key: string,
-    value: AnyResolvedKeyframe
-) {
-    if (visualElement.hasValue(key)) {
-        visualElement.getValue(key)!.set(value)
-    } else {
-        visualElement.addValue(key, motionValue(value))
-    }
-}
-
-function resolveFinalValueInKeyframes(
-    v: ValueKeyframesDefinition
-): UnresolvedValueKeyframe {
-    // TODO maybe throw if v.length - 1 is placeholder token?
-    return isKeyframesTarget(v) ? v[v.length - 1] || 0 : v
-}
-
 export function setTarget(
     visualElement: VisualElement,
     definition: AnimationDefinition
 ) {
-    const resolved = resolveVariant(visualElement, definition)
-    let { transitionEnd = {}, transition = {}, ...target } = resolved || {}
+    const { transitionEnd, transition, ...target } =
+        resolveVariant(visualElement, definition) || {}
 
-    target = { ...target, ...transitionEnd }
+    Object.assign(target, transitionEnd)
 
     for (const key in target) {
-        const value = resolveFinalValueInKeyframes(
-            target[key as keyof typeof target] as any
-        )
-        setMotionValue(visualElement, key, value as AnyResolvedKeyframe)
+        const keyframes = target[key as keyof typeof target] as any
+        const value = Array.isArray(keyframes)
+            ? keyframes[keyframes.length - 1] || 0
+            : keyframes
+
+        visualElement.hasValue(key)
+            ? visualElement.getValue(key)!.set(value)
+            : visualElement.addValue(key, motionValue(value))
     }
 }
