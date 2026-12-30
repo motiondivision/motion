@@ -110,6 +110,23 @@ describe("correctBoxShadow", () => {
         )
     })
 
+    test("Keeps the color of a shadow, wherever it's written", () => {
+        node.treeScale = { x: 1, y: 1 }
+        const expectShadow = (shadow: string, corrected: string) => {
+            expect(correctBoxShadow.correct(shadow, node)).toBe(corrected)
+            expect(correctBoxShadow.correct(shadow, node)).toBe(corrected)
+        }
+        expectShadow(
+            "rgba(255, 0, 0, 0.5) 1px 2px 4px",
+            "rgba(255, 0, 0, 0.5) 2px 4px 8px"
+        )
+        expectShadow(
+            "1px 2px hsla(120, 50%, 50%, 0.4)",
+            "2px 4px hsla(120, 50%, 50%, 0.4)"
+        )
+        expectShadow("1px 2px 3px red", "2px 4px 6px red")
+    })
+
     test("Parses an unchanged shadow once across frames", () => {
         const complex = require("../../../value/types/complex")
         const analyse = jest.spyOn(complex, "analyseComplexValue")

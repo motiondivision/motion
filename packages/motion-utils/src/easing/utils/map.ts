@@ -22,10 +22,6 @@ const easingLookup = {
     anticipate,
 }
 
-const isValidEasing = (easing: Easing): easing is keyof typeof easingLookup => {
-    return typeof easing === "string"
-}
-
 export const easingDefinitionToFunction = (
     definition: Easing
 ): EasingFunction => {
@@ -39,9 +35,13 @@ export const easingDefinitionToFunction = (
                 "cubic-bezier-length"
             )
 
-        const [x1, y1, x2, y2] = definition
-        return cubicBezier(x1, y1, x2, y2)
-    } else if (isValidEasing(definition)) {
+        return cubicBezier(
+            definition[0],
+            definition[1],
+            definition[2],
+            definition[3]
+        )
+    } else if (typeof definition === "string") {
         // Else lookup from table
         typeof process !== "undefined" &&
             process.env.NODE_ENV !== "production" &&

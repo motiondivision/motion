@@ -16,5 +16,5 @@ export function isControllingVariants(props: MotionNodeOptions) {
 }
 
 export function isVariantNode(props: MotionNodeOptions) {
-    return Boolean(isControllingVariants(props) || props.variants)
+    return Boolean(props.variants || isControllingVariants(props))
 }

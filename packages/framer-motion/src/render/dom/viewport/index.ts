@@ -20,18 +20,13 @@ export interface InViewOptions {
     amount?: "some" | "all" | number
 }
 
-const thresholds = {
-    some: 0,
-    all: 1,
-}
-
 export function inView(
     elementOrSelector: ElementOrSelector,
     onStart: (
         element: Element,
         entry: IntersectionObserverEntry
     ) => void | ViewChangeHandler,
-    { root, margin: rootMargin, amount = "some" }: InViewOptions = {}
+    { root, margin: rootMargin, amount }: InViewOptions = {}
 ): VoidFunction {
     const elements = resolveElements(elementOrSelector)
     onStart = bindToScope(onStart)
@@ -65,7 +60,8 @@ export function inView(
     const observer = new IntersectionObserver(onIntersectionChange, {
         root,
         rootMargin,
-        threshold: typeof amount === "number" ? amount : thresholds[amount],
+        threshold:
+            typeof amount === "number" ? amount : amount === "all" ? 1 : 0,
     })
 
     elements.forEach((element) => observer.observe(element))

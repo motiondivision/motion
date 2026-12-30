@@ -49,44 +49,15 @@ function bezierPoint(
 
 function bezierTangentAngle(
     t: number,
-    originX: number,
-    controlX: number,
-    targetX: number,
-    originY: number,
-    controlY: number,
-    targetY: number
+    origin: Point2D,
+    control: Point2D,
+    target: Point2D
 ): number {
     const dx =
-        2 * (1 - t) * (controlX - originX) + 2 * t * (targetX - controlX)
+        2 * (1 - t) * (control.x - origin.x) + 2 * t * (target.x - control.x)
     const dy =
-        2 * (1 - t) * (controlY - originY) + 2 * t * (targetY - controlY)
+        2 * (1 - t) * (control.y - origin.y) + 2 * t * (target.y - control.y)
     return Math.atan2(dy, dx) * (180 / Math.PI)
-}
-
-function computeArcControlPoint(
-    fromX: number,
-    fromY: number,
-    toX: number,
-    toY: number,
-    strength: number,
-    peak: number
-): { x: number; y: number } {
-    const deltaX = toX - fromX
-    const deltaY = toY - fromY
-    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY)
-
-    if (distance > 0) {
-        const normalPerpX = -deltaY / distance
-        const normalPerpY = deltaX / distance
-        const desiredHeight = strength * distance
-
-        return {
-            x: fromX + deltaX * peak + normalPerpX * desiredHeight,
-            y: fromY + deltaY * peak + normalPerpY * desiredHeight,
-        }
-    }
-
-    return { x: fromX, y: fromY }
 }
 
 /**
@@ -113,30 +84,27 @@ export function createArcPath({
     ): PathInterpolator => {
         const dx = to.x - from.x
         const dy = to.y - from.y
+        const distance = Math.sqrt(dx * dx + dy * dy)
+        const isVertical = Math.abs(dx) < Math.abs(dy)
+        const midX = from.x + dx * peak
+        const midY = from.y + dy * peak
 
-        let signed: number
-        if (direction === "cw") {
-            signed = -strength
-        } else if (direction === "ccw") {
-            signed = strength
-        } else {
-            const dom = Math.abs(dx) >= Math.abs(dy) ? dx : dy
-            signed = dom < 0 ? -strength : strength
-        }
+        const bulge = (height: number): Point2D =>
+            distance > 0
+                ? {
+                      x: midX + (-dy / distance) * (height * distance),
+                      y: midY + (dx / distance) * (height * distance),
+                  }
+                : from
 
-        let control = computeArcControlPoint(
-            from.x,
-            from.y,
-            to.x,
-            to.y,
-            signed,
-            peak
-        )
+        const signed =
+            direction === "cw" ||
+            (direction !== "ccw" && (isVertical ? dy : dx) < 0)
+                ? -strength
+                : strength
+        let control = bulge(signed)
 
         if (direction === undefined) {
-            const isVertical = Math.abs(dx) < Math.abs(dy)
-            const midX = from.x + dx * peak
-            const midY = from.y + dy * peak
             const bulgeSign = isVertical
                 ? Math.sign(control.x - midX)
                 : Math.sign(control.y - midY)
@@ -146,45 +114,21 @@ export function createArcPath({
                 bulgeSign !== 0 &&
                 bulgeSign !== prevBulgeSign
             ) {
-                signed = -signed
-                control = computeArcControlPoint(
-                    from.x,
-                    from.y,
-                    to.x,
-                    to.y,
-                    signed,
-                    peak
-                )
+                control = bulge(-signed)
             } else if (bulgeSign !== 0) {
                 prevBulgeSign = bulgeSign
             }
         }
 
-        const tangent0 = rotationScale
-            ? bezierTangentAngle(
-                  0,
-                  from.x,
-                  control.x,
-                  to.x,
-                  from.y,
-                  control.y,
-                  to.y
-              )
-            : 0
-        const tangent1 = rotationScale
-            ? bezierTangentAngle(
-                  1,
-                  from.x,
-                  control.x,
-                  to.x,
-                  from.y,
-                  control.y,
-                  to.y
-              )
-            : 0
-        const tangentDelta = rotationScale
-            ? wrap(-180, 180, tangent1 - tangent0)
-            : 0
+        const tangent0 =
+            rotationScale && bezierTangentAngle(0, from, control, to)
+        const tangentDelta =
+            rotationScale &&
+            wrap(
+                -180,
+                180,
+                bezierTangentAngle(1, from, control, to) - tangent0
+            )
 
         return (t: number) => {
             const out: { x: number; y: number; rotate?: number } = {
@@ -192,15 +136,7 @@ export function createArcPath({
                 y: bezierPoint(t, from.y, control.y, to.y),
             }
             if (rotationScale) {
-                const raw = bezierTangentAngle(
-                    t,
-                    from.x,
-                    control.x,
-                    to.x,
-                    from.y,
-                    control.y,
-                    to.y
-                )
+                const raw = bezierTangentAngle(t, from, control, to)
                 const baseline = tangent0 + tangentDelta * t
                 out.rotate = wrap(-180, 180, raw - baseline) * rotationScale
             }

@@ -9,10 +9,15 @@ type MatrixParsers = Record<
     number | MatrixParser
 >
 
-const rotate = (v: number[]) => {
-    const angle = radToDeg(Math.atan2(v[1], v[0]))
-    return rebaseAngle(angle)
+/**
+ * The angle of a vector, from 0 to 360 degrees.
+ */
+const vectorAngle = (y: number, x: number) => {
+    const angle = radToDeg(Math.atan2(y, x))
+    return angle < 0 ? angle + 360 : angle
 }
+
+const rotate = (v: number[]) => vectorAngle(v[1], v[0])
 
 const matrix2dParsers: MatrixParsers = {
     x: 4,
@@ -30,14 +35,6 @@ const matrix2dParsers: MatrixParsers = {
     skew: (v) => (Math.abs(v[1]) + Math.abs(v[2])) / 2,
 } as const
 
-const rebaseAngle = (angle: number) => {
-    angle = angle % 360
-    if (angle < 0) angle += 360
-    return angle
-}
-
-const rotateZ = rotate
-
 const scaleX = (v: number[]) => Math.hypot(v[0], v[1])
 const scaleY = (v: number[]) => Math.hypot(v[4], v[5])
 
@@ -52,10 +49,10 @@ const matrix3dParsers: MatrixParsers = {
     scaleY,
     scaleZ: (v) => Math.hypot(v[8], v[9], v[10]),
     scale: (v) => (scaleX(v) + scaleY(v)) / 2,
-    rotateX: (v) => rebaseAngle(radToDeg(Math.atan2(v[6], v[5]))),
-    rotateY: (v) => rebaseAngle(radToDeg(Math.atan2(-v[2], v[0]))),
-    rotateZ,
-    rotate: rotateZ,
+    rotateX: (v) => vectorAngle(v[6], v[5]),
+    rotateY: (v) => vectorAngle(-v[2], v[0]),
+    rotate,
+    rotateZ: rotate,
     skewX: (v) => radToDeg(Math.atan(v[4])),
     skewY: (v) => radToDeg(Math.atan(v[1])),
     skew: (v) => (Math.abs(v[1]) + Math.abs(v[4])) / 2,
@@ -69,15 +66,11 @@ export function parseValueFromTransform(
     transform: string | undefined,
     name: string
 ): number {
-    if (!transform || transform === "none") {
-        return defaultTransformValue(name)
-    }
+    const match =
+        transform !== "none" &&
+        transform?.match(/^matrix(3d)?\(([-\d.e\s,]+)\)$/u)
 
-    const match = transform.match(/^matrix(3d)?\(([-\d.e\s,]+)\)$/u)
-
-    if (!match) {
-        return defaultTransformValue(name)
-    }
+    if (!match) return defaultTransformValue(name)
 
     const valueParser = (match[1] ? matrix3dParsers : matrix2dParsers)[name]
     /**
