@@ -37,5 +37,9 @@ export function aspectRatio(box: Box): number {
  * as those move with the page position of an element its parent carries.
  */
 export function axisDeltaEquals(a: AxisDelta, b: AxisDelta) {
-    return a.translate === b.translate && a.scale === b.scale
+    return (
+        a.translate === b.translate &&
+        a.scale === b.scale &&
+        a.origin === b.origin
+    )
 }

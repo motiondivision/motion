@@ -1,4 +1,4 @@
-import { visualElementStore } from "motion-dom"
+import { frameData, processFrame, visualElementStore } from "motion-dom"
 import { act, useState } from "react"
 import { stepFrames, withManualFrames } from "../../gestures/__tests__/utils"
 import { render } from "../../jest.setup"
@@ -20,7 +20,7 @@ const transition = {
 
 let toggle: VoidFunction
 
-function Card({ width = 100, grandchild = 20, shared = false }) {
+function Card({ width = 100, grandchild = 20, shared = false, originX = 0.5 }) {
     const [moved, setMoved] = useState(false)
     toggle = () => setMoved((value) => !value)
     const left = moved ? 200 : 0
@@ -39,6 +39,8 @@ function Card({ width = 100, grandchild = 20, shared = false }) {
                 data-left={left + 10}
                 data-width={50}
                 style={{ borderRadius: 10 }}
+                initial={false}
+                animate={{ originX: moved ? originX : 0.5 }}
             >
                 <motion.div
                     {...layout}
@@ -119,11 +121,14 @@ describe("work in a projection frame", () => {
         const parent = countRenders("parent")
         const child = countRenders("child")
         const grandchild = countRenders("grandchild")
+        const { layoutCorrected } = projection("child")
+        layoutCorrected!.x.min = -1
         await frames(10)
 
         expect(parent.mock.calls.length).toBeGreaterThanOrEqual(10)
         expect(child).not.toBeCalled()
         expect(grandchild).not.toBeCalled()
+        expect(layoutCorrected!.x.min).toBe(-1)
         expect(get("parent").style.transform).toContain("translate")
         expect(get("child").style.transform).toBe("none")
     })
@@ -176,5 +181,70 @@ describe("work in a projection frame", () => {
         expect(210 + outer + parent + offset).toBeCloseTo(
             projection("child").target!.x.min
         )
+    })
+
+    test("a carried child whose origin animates keeps it up to date", async () => {
+        await start({ originX: 1 })
+        await frames(5)
+        const { latestValues } = projection("child")
+        expect(latestValues.originX).toBeGreaterThan(0.55)
+        expect(
+            parseFloat(get("child").style.transformOrigin) / 100
+        ).toBeCloseTo(latestValues.originX as number)
+    })
+
+    test("a carried child gets a new target when a drag starts", async () => {
+        await start({ grandchild: 40 })
+        // As VisualElementDragControls does when a drag starts
+        projection("child").target = undefined
+        await frames(10)
+
+        const child = projection("child").target!
+        const parent = projection("parent").target!
+        expect(child.x.min).toBeCloseTo(parent.x.min + 10)
+        const { target } = projection("grandchild")
+        const progress = parent.x.min / 200
+        expect(target!.x.min).toBeCloseTo(parent.x.min + 20 + 20 * progress)
+    })
+
+    test("a carried child is in the right place when two updates share a timestamp", async () => {
+        function Group() {
+            const [moved, setMoved] = useState(false)
+            toggle = () => setMoved(true)
+            return (
+                <motion.div
+                    layout
+                    transition={{ duration: 0 }}
+                    data-left={moved ? 200 : 0}
+                    data-width={300}
+                >
+                    <motion.div
+                        layout
+                        transition={transition}
+                        id="parent"
+                        data-left={moved ? 300 : 0}
+                        data-width={100}
+                    >
+                        {moved && (
+                            <motion.div
+                                layout
+                                id="child"
+                                data-left={310}
+                                data-width={50}
+                            />
+                        )}
+                    </motion.div>
+                </motion.div>
+            )
+        }
+
+        render(<Group />)
+        await frames(2)
+        await act(async () => toggle())
+        await act(async () => processFrame(frameData.timestamp))
+        await frames(10)
+
+        expect(get("child").style.transform).toBe("none")
+        expect(projection("child").projectionDelta!.x.translate).toBeCloseTo(0)
     })
 })

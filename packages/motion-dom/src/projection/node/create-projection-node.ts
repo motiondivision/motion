@@ -1617,25 +1617,30 @@ export function createProjectionNode<I>({
              * We don't use transform for this step of processing so we don't
              * need to check whether any nodes have changed transform.
              */
-            const { parent, projectionDelta } = this
+            const { parent, projectionDelta, latestValues } = this
 
             /**
              * A node that keeps its place in an animating parent draws the
              * same transform wherever the parent goes, until the parent's
-             * size changes. A scaled node isn't skipped, as its origin point
-             * places its children. Nor are nodes and parents with a
-             * layoutId, as they can project into another node's target.
+             * size or its own transform origin changes. A scaled node isn't
+             * skipped, as its origin point places its children. Nor are
+             * nodes and parents with a layoutId, as they can project into
+             * another node's target.
              */
             this.isParentDirty = !!(
                 parent?.isProjectionDirty &&
                 (this.options.layoutId ||
                     parent.options.layoutId ||
                     !parent.currentAnimation ||
+                    !this.target ||
                     !this.relativeTarget ||
                     this.relativeParent !== parent ||
                     parent.hasResized ||
                     projectionDelta?.x.scale !== 1 ||
-                    projectionDelta.y.scale !== 1)
+                    projectionDelta.y.scale !== 1 ||
+                    projectionDelta.x.origin !==
+                        (latestValues.originX ?? 0.5) ||
+                    projectionDelta.y.origin !== (latestValues.originY ?? 0.5))
             )
 
             const canSkip = !(
@@ -1647,7 +1652,14 @@ export function createProjectionNode<I>({
                 this.root.updateBlockedByResize
             )
 
-            if (canSkip) return
+            if (canSkip) {
+                /**
+                 * Two updates can share a timestamp, so the target from the
+                 * first mustn't pass as resolved in the second.
+                 */
+                this.resolvedRelativeTargetAt = 0
+                return
+            }
 
             this.hasResized = true
 
