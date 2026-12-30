@@ -60,7 +60,7 @@ export function createRenderStep(runNextFrame: () => void): Step {
         /**
          * Schedule a process to run on the next frame.
          */
-        schedule: (callback, keepAlive = false, immediate = false) => {
+        schedule: (callback, keepAlive, immediate) => {
             const addToCurrentFrame = immediate && isProcessing
             const queue = addToCurrentFrame ? thisFrame : nextFrame
 
@@ -107,6 +107,9 @@ export function createRenderStep(runNextFrame: () => void): Step {
                 flushNextFrame = true
                 return
             }
+
+            // Most steps have nothing to run in most frames
+            if (!nextFrame.size) return
 
             isProcessing = true
 

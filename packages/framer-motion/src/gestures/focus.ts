@@ -2,39 +2,36 @@ import { Feature, addDomEvent } from "motion-dom"
 import { pipe } from "motion-utils"
 
 export class FocusGesture extends Feature<Element> {
-    private isActive?: boolean
-
-    onFocus() {
-        let isFocusVisible = false
+    mount() {
+        const { node } = this
+        const element = node.current!
 
         /**
-         * If this element doesn't match focus-visible then don't
-         * apply whileHover. But, if matches throws that focus-visible
-         * is not a valid selector then in that browser outline styles will be applied
-         * to the element by default and we want to match that behaviour with whileFocus.
+         * A parent's whileFocus also activates its variant children's. Only
+         * end one that this element started.
          */
-        try {
-            isFocusVisible = this.node.current!.matches(":focus-visible")
-        } catch (e) {
-            isFocusVisible = true
-        }
+        let isActive = false
+        const setActive = (active: boolean) =>
+            node.animationState?.setActive("whileFocus", (isActive = active))
 
-        if (!isFocusVisible || !this.node.animationState) return
-
-        this.node.animationState.setActive("whileFocus", true)
-        this.isActive = true
-    }
-
-    onBlur() {
-        if (!this.isActive || !this.node.animationState) return
-        this.node.animationState.setActive("whileFocus", false)
-        this.isActive = false
-    }
-
-    mount() {
         this.unmount = pipe(
-            addDomEvent(this.node.current!, "focus", () => this.onFocus()),
-            addDomEvent(this.node.current!, "blur", () => this.onBlur())
+            addDomEvent(element, "focus", () => {
+                /**
+                 * Only apply whileFocus if the element matches
+                 * :focus-visible. A browser that throws because it doesn't
+                 * know the selector applies outline styles by default, so
+                 * match that behaviour.
+                 */
+                let isFocusVisible = true
+                try {
+                    isFocusVisible = element.matches(":focus-visible")
+                } catch (e) {}
+
+                isFocusVisible && setActive(true)
+            }),
+            addDomEvent(element, "blur", () => {
+                isActive && setActive(false)
+            })
         ) as VoidFunction
     }
 

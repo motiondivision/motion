@@ -6,7 +6,7 @@ type IntersectionHandler = (entry: IntersectionObserverEntry) => void
  */
 type ElementHandlers = IntersectionHandler | Set<IntersectionHandler>
 
-export interface SharedObserver {
+interface SharedObserver {
     observer: IntersectionObserver
     handlers: WeakMap<Element, ElementHandlers>
 }
@@ -21,7 +21,10 @@ const observers = new WeakMap<
     { [key: string]: SharedObserver }
 >()
 
-export function getObserver({ root, ...options }: IntersectionObserverInit) {
+const getObserver = ({
+    root,
+    ...options
+}: IntersectionObserverInit): SharedObserver => {
     const lookupRoot = root || document
 
     let rootObservers = observers.get(lookupRoot)
@@ -35,8 +38,7 @@ export function getObserver({ root, ...options }: IntersectionObserverInit) {
             handlers,
             observer: new IntersectionObserver(
                 (entries) => {
-                    for (let i = 0; i < entries.length; i++) {
-                        const entry = entries[i]
+                    for (const entry of entries) {
                         const handler = handlers.get(entry.target)
                         typeof handler === "function"
                             ? handler(entry)
@@ -51,11 +53,12 @@ export function getObserver({ root, ...options }: IntersectionObserverInit) {
     return rootObservers[key]
 }
 
-export function observe(
-    { observer, handlers }: SharedObserver,
+export function observeIntersection(
     element: Element,
+    options: IntersectionObserverInit,
     handler: IntersectionHandler
 ) {
+    const { observer, handlers } = getObserver(options)
     const current = handlers.get(element)
 
     if (current) {
@@ -72,36 +75,21 @@ export function observe(
     }
 
     observer.observe(element)
-}
 
-export function unobserve(
-    { observer, handlers }: SharedObserver,
-    element: Element,
-    handler: IntersectionHandler
-) {
-    const current = handlers.get(element)
-    if (!current) return
+    return () => {
+        const latest = handlers.get(element)
 
-    /**
-     * A handler that's no longer the element's, as after the element was
-     * observed again, leaves it alone.
-     */
-    if (typeof current === "function") {
-        if (current !== handler) return
-    } else if (!current.delete(handler) || current.size) {
-        return
+        /**
+         * A handler that's no longer the element's, as after the element was
+         * observed again, leaves it alone.
+         */
+        if (
+            typeof latest === "function"
+                ? latest === handler
+                : latest?.delete(handler) && !latest.size
+        ) {
+            handlers.delete(element)
+            observer.unobserve(element)
+        }
     }
-
-    handlers.delete(element)
-    observer.unobserve(element)
-}
-
-export function observeIntersection(
-    element: Element,
-    options: IntersectionObserverInit,
-    handler: IntersectionHandler
-) {
-    const shared = getObserver(options)
-    observe(shared, element, handler)
-    return () => unobserve(shared, element, handler)
 }

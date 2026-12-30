@@ -240,4 +240,17 @@ describe("frame", () => {
         frameSteps.update.process(frameData)
         return expect(promise).resolves.toBe(true)
     })
+
+    it("flushes callbacks scheduled after a nested flush that had nothing to run", () => {
+        const order: string[] = []
+
+        frame.update(() => {
+            order.push("first")
+            frameSteps.update.process(frameData)
+            frame.update(() => order.push("second"))
+        })
+        frameSteps.update.process(frameData)
+
+        expect(order).toEqual(["first", "second"])
+    })
 })

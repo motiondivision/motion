@@ -8,6 +8,7 @@ import { isDragActive } from "../drag/state/is-active"
 import { EventOptions } from "../types"
 import { isNodeOrChild } from "../utils/is-node-or-child"
 import { isPrimaryPointer } from "../utils/is-primary-pointer"
+import { listen, pressEndEvents } from "../utils/listen"
 import { setupGesture } from "../utils/setup"
 import { OnPressStartEvent, PressHandlers, PressOptions } from "./types"
 import { isElementKeyboardAccessible } from "./utils/is-keyboard-accessible"
@@ -201,36 +202,30 @@ export function press(
             }
         }
 
-        /**
-         * End listeners run in the capture phase so a descendant calling
-         * stopPropagation() in its own pointerup handler can't prevent the
-         * press gesture from ending. This also keeps the gesture-end
-         * ordering consistent with the drag gesture. See #2794.
-         */
-        const endEventOptions = { ...eventOptions, capture: true }
-
-        const onPointerEnd = (endEvent: PointerEvent, success: boolean) => {
+        const onPointerEvent = (event: PointerEvent) => {
             /**
              * Another touch lifting (for instance after a pinch) doesn't
              * end the press.
              */
-            if (!isPrimaryPointer(endEvent)) return
+            if (!isPrimaryPointer(event)) return
 
-            window.removeEventListener(
-                "pointerup",
-                onPointerUp,
-                endEventOptions
-            )
-            window.removeEventListener(
-                "pointercancel",
-                onPointerCancel,
-                endEventOptions
-            )
-            window.removeEventListener(
-                "pointermove",
-                onPointerMove,
-                endEventOptions
-            )
+            /**
+             * Moving during a pending long press, or a repeating press,
+             * cancels it, so scrolling on touch devices doesn't trigger it.
+             * A drag starting during a `count` sequence cancels it.
+             */
+            if (
+                event.type === "pointermove" &&
+                !(
+                    ((repeat || !isActive) &&
+                        exceeds(startEvent, event, holdSlop)) ||
+                    (presses > 1 && isDragActive())
+                )
+            ) {
+                return
+            }
+
+            removeEndListeners()
             target.removeEventListener("contextmenu", preventDefault)
             cancelFrame(tick)
             isPressing.delete(target)
@@ -238,7 +233,13 @@ export function press(
             /**
              * A press that ends while a drag is active is a cancel.
              */
-            if (isDragActive()) success = false
+            const success =
+                event.type === "pointerup" &&
+                !isDragActive() &&
+                ((target as any) === window ||
+                    (target as any) === document ||
+                    options.useGlobalTarget ||
+                    isNodeOrChild(target, event.target as Element))
 
             if (success && !isFinal) {
                 /**
@@ -262,7 +263,7 @@ export function press(
                         cancelFrame(expire)
                         sequences.delete(target)
                         isAborted ||
-                            handlers.onComplete?.(endEvent, { success: false })
+                            handlers.onComplete?.(event, { success: false })
                         return true
                     }
                 }
@@ -277,56 +278,24 @@ export function press(
                 /**
                  * Releasing before `hold` is reached is a cancel.
                  */
-                handlers.onComplete?.(endEvent, {
-                    success: success && isActive,
-                })
+                handlers.onComplete?.(event, { success: success && isActive })
             }
-        }
-
-        const onPointerUp = (upEvent: PointerEvent) => {
-            onPointerEnd(
-                upEvent,
-                (target as any) === window ||
-                    (target as any) === document ||
-                    options.useGlobalTarget ||
-                    isNodeOrChild(target, upEvent.target as Element)
-            )
-        }
-
-        const onPointerCancel = (cancelEvent: PointerEvent) => {
-            onPointerEnd(cancelEvent, false)
         }
 
         /**
-         * Moving during a pending long press, or a repeating press, cancels
-         * it, so scrolling on touch devices doesn't trigger it. A drag
-         * starting during a `count` sequence cancels it.
+         * End listeners run in the capture phase so a descendant calling
+         * stopPropagation() in its own pointerup handler can't prevent the
+         * press gesture from ending. This also keeps the gesture-end
+         * ordering consistent with the drag gesture. See #2794.
          */
-        const onPointerMove = (moveEvent: PointerEvent) => {
-            if (
-                isPrimaryPointer(moveEvent) &&
-                (((repeat || !isActive) &&
-                    exceeds(startEvent, moveEvent, holdSlop)) ||
-                    (presses > 1 && isDragActive()))
-            ) {
-                onPointerCancel(moveEvent)
-            }
-        }
-
-        window.addEventListener("pointerup", onPointerUp, endEventOptions)
-        window.addEventListener(
-            "pointercancel",
-            onPointerCancel,
-            endEventOptions
+        const removeEndListeners = listen(
+            window,
+            isHeld || presses > 1
+                ? [...pressEndEvents, "pointermove"]
+                : pressEndEvents,
+            onPointerEvent,
+            { ...eventOptions, capture: true }
         )
-
-        if (isHeld || presses > 1) {
-            window.addEventListener(
-                "pointermove",
-                onPointerMove,
-                endEventOptions
-            )
-        }
 
         if (isHeld) {
             frame.update(tick, true)

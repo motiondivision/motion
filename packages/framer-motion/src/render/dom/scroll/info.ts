@@ -92,9 +92,13 @@ function updateAxisInfo(
     const prevTime = info.time
 
     const scrollPosition = element[`scroll${position}`]
-    axis.current = isReversed(element, axisName)
-        ? -scrollPosition || 0 // Avoid -0
-        : scrollPosition
+    /**
+     * Without a scroll position there's no direction to read from style.
+     */
+    axis.current =
+        scrollPosition && isReversed(element, axisName)
+            ? -scrollPosition
+            : scrollPosition
     axis.containerLength = element[`client${length}`]
     axis.targetLength = element[`scroll${length}`]
     axis.scrollLength = axis.targetLength - axis.containerLength

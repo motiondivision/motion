@@ -34,6 +34,20 @@ describe("Reorder layout utils", () => {
         expect(detectAxis(wrapped.map(({ layout }) => layout))).toBe("xy")
     })
 
+    test("detects the axis when an item has no size", () => {
+        const at = (x: number, y: number, size: number) => ({
+            x: { min: x, max: x + size },
+            y: { min: y, max: y + size },
+        })
+
+        expect(detectAxis([])).toBe("y")
+        expect(detectAxis([at(0, 0, 0)])).toBe("y")
+        expect(detectAxis([at(0, 0, 0), at(0, 0, 0)])).toBe("xy")
+        expect(detectAxis([at(50, 50, 0), at(0, 0, 100)])).toBe("y")
+        expect(detectAxis([at(0, 0, 100), at(50, 100, 0)])).toBe("y")
+        expect(detectAxis([at(0, 0, 0), at(0, 10, 100)])).toBe("xy")
+    })
+
     test("moves into a wrapped row", () => {
         expect(
             checkReorder(
@@ -44,6 +58,42 @@ describe("Reorder layout utils", () => {
                 "xy"
             ).map(({ value }) => value)
         ).toEqual(["b", "c", "d", "a"])
+    })
+
+    test("moves into the row above, unless that's already its place", () => {
+        const drag = (value: string, x: number) =>
+            checkReorder(wrapped, value, { x, y: -100 }, { x: 0, y: -1 }, "xy")
+
+        expect(
+            drag("d", -100)
+                .map(({ value }) => value)
+                .join("")
+        ).toBe("adbc")
+        expect(
+            drag("c", 0)
+                .map(({ value }) => value)
+                .join("")
+        ).toBe("acbd")
+        expect(drag("c", 200)).toBe(wrapped)
+    })
+
+    test("stays put while as near its own place as another", () => {
+        const edge = { x: 50, y: 0 }
+        expect(checkReorder(wrapped, "a", edge, edge, "xy")).toBe(wrapped)
+        expect(checkReorder(wrapped, "b", { x: -50, y: 0 }, edge, "xy")).toBe(
+            wrapped
+        )
+    })
+
+    test("only moves towards the drag's velocity on a single axis", () => {
+        const row = wrapped.slice(0, 2)
+        const drag = (x: number, velocity: number) =>
+            checkReorder(row, "a", { x, y: 0 }, { x: velocity, y: 0 }, "x")
+
+        expect(drag(100, 0)).toBe(row)
+        expect(drag(100, -1)).toBe(row)
+        expect(drag(50, 1)).toBe(row)
+        expect(drag(51, 1)).not.toBe(row)
     })
 
     test("waits until the dragged center crosses a large gap", () => {
