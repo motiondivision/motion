@@ -1174,24 +1174,16 @@ export function createProjectionNode<I>({
         updateProjection() {
             this.projectionUpdateScheduled = false
 
-            /**
-             * The nodes this frame can change, still in depth order. Most
-             * of a page's layout nodes are usually at rest.
-             */
-            const active: IProjectionNode[] = []
-            this.nodes!.forEach((node: IProjectionNode) => {
-                propagateDirtyNodes(node)
-                isActive(node) && active.push(node)
-            })
-            active.forEach(resolveTargetDelta)
-            active.forEach(calcProjection)
+            this.nodes!.forEach(propagateDirtyNodes)
+            this.nodes!.forEach(resolveTargetDelta)
+            this.nodes!.forEach(calcProjection)
 
             /**
              * Give the nodes that start to move a layer each, if they fit
              * the layer budget.
              */
             layers = compositorLayers
-            active.forEach(finishFrame)
+            this.nodes!.forEach(finishFrame)
             if (starting.length) {
                 const { x, y } = this.scroll?.offset || { x: 0, y: 0 }
                 const { innerWidth, innerHeight } = window
@@ -1628,15 +1620,17 @@ export function createProjectionNode<I>({
             const { parent, projectionDelta } = this
 
             /**
-             * A node that keeps its place in its parent draws the same
-             * transform wherever the parent goes, until the parent's size
-             * changes. A scaled node isn't skipped, as its origin point
-             * places its children. Nor is one with a layoutId, as other
-             * nodes can project into its target.
+             * A node that keeps its place in an animating parent draws the
+             * same transform wherever the parent goes, until the parent's
+             * size changes. A scaled node isn't skipped, as its origin point
+             * places its children. Nor are nodes and parents with a
+             * layoutId, as they can project into another node's target.
              */
             this.isParentDirty = !!(
                 parent?.isProjectionDirty &&
                 (this.options.layoutId ||
+                    parent.options.layoutId ||
+                    !parent.currentAnimation ||
                     !this.relativeTarget ||
                     this.relativeParent !== parent ||
                     parent.hasResized ||
@@ -3130,22 +3124,6 @@ export function propagateDirtyNodes(node: IProjectionNode) {
 
     node.isTransformDirty ||= parent.isTransformDirty
 }
-
-/**
- * Whether a node has anything to work out in a projection frame, once dirty
- * flags have spread: it's dirty, projecting, holds a layer or follows
- * another node.
- */
-const isActive = (node: IProjectionNode) =>
-    node.isProjectionDirty ||
-    node.isSharedProjectionDirty ||
-    node.isTransformDirty ||
-    node.targetDelta ||
-    node.relativeTarget ||
-    node.hasLayer !== undefined ||
-    node.resumingFrom ||
-    node.getLead() !== node ||
-    node.root!.updateBlockedByResize
 
 export function cleanDirtyNodes(node: IProjectionNode) {
     node.isProjectionDirty =

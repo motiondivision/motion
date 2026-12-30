@@ -5,8 +5,7 @@ import { render } from "../../jest.setup"
 import { motion } from "../../render/components/motion"
 
 /**
- * A projection frame only works on the elements it changes: not on children
- * that a moving parent carries, nor on layout elements at rest.
+ * A projection frame doesn't work on children that a moving parent carries.
  *
  * JSDOM has no layout, so getBoundingClientRect is mocked from data
  * attributes.
@@ -21,42 +20,57 @@ const transition = {
 
 let toggle: VoidFunction
 
-function Card({ width = 100, grandchild = 20 }) {
+function Card({ width = 100, grandchild = 20, shared = false }) {
     const [moved, setMoved] = useState(false)
     toggle = () => setMoved((value) => !value)
     const left = moved ? 200 : 0
     const layout = { layout: true, transition }
-    return (
-        <>
+    const parent = (
+        <motion.div
+            {...layout}
+            layoutId={shared ? "shared" : undefined}
+            id="parent"
+            data-left={left}
+            data-width={moved ? width : 100}
+        >
             <motion.div
                 {...layout}
-                id="parent"
-                data-left={left}
-                data-width={moved ? width : 100}
+                id="child"
+                data-left={left + 10}
+                data-width={50}
+                style={{ borderRadius: 10 }}
             >
                 <motion.div
                     {...layout}
-                    id="child"
-                    data-left={left + 10}
-                    data-width={50}
-                    style={{ borderRadius: 10 }}
-                >
-                    <motion.div
-                        {...layout}
-                        id="grandchild"
-                        data-left={left + (moved ? grandchild : 20)}
-                        data-width={10}
-                    />
-                </motion.div>
+                    id="grandchild"
+                    data-left={left + (moved ? grandchild : 20)}
+                    data-width={10}
+                />
             </motion.div>
+        </motion.div>
+    )
+
+    return shared ? (
+        <>
             <motion.div
                 {...layout}
-                layoutDependency={0}
-                id="idle"
-                data-left={0}
+                id="outer"
+                data-left={left}
                 data-width={100}
-            />
+            >
+                {parent}
+            </motion.div>
+            {moved && (
+                <motion.div
+                    {...layout}
+                    layoutId="shared"
+                    data-left={400}
+                    data-width={100}
+                />
+            )}
         </>
+    ) : (
+        parent
     )
 }
 
@@ -141,13 +155,26 @@ describe("work in a projection frame", () => {
         )
     })
 
-    test("a layout element at rest is left out of projection frames", async () => {
+    test("carried children have the right target once the parent stops", async () => {
         await start()
-        const resolve = jest.spyOn(projection("idle"), "resolveTargetDelta")
-        const calc = jest.spyOn(projection("idle"), "calcProjection")
+        await frames(70)
+
+        expect(projection("parent").target!.x.min).toBeCloseTo(200)
+        expect(projection("child").target!.x.min).toBeCloseTo(210)
+    })
+
+    test("children of a parent that's drawn in another element's place are corrected every frame", async () => {
+        await start({ shared: true })
+        const child = countRenders("child")
         await frames(10)
 
-        expect(resolve).not.toBeCalled()
-        expect(calc).not.toBeCalled()
+        expect(child.mock.calls.length).toBeGreaterThanOrEqual(10)
+        const [outer, parent, offset] = ["outer", "parent", "child"].map(
+            (id) => projection(id).projectionDelta!.x.translate
+        )
+        expect(parent).toBeGreaterThan(10)
+        expect(210 + outer + parent + offset).toBeCloseTo(
+            projection("child").target!.x.min
+        )
     })
 })
