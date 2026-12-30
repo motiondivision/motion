@@ -95,5 +95,10 @@ export class ExitAnimationFeature extends Feature<unknown> {
     unmount() {
         this.stop?.()
         this.stop = undefined
+        /**
+         * An exit stops with the element. If it mounts again, for instance
+         * when Suspense reveals it, it registers again and must exit again.
+         */
+        this.exit = undefined
     }
 }
