@@ -232,6 +232,46 @@ describe("Reorder", () => {
             expect(onReorder).toHaveBeenCalledWith(["b", "c", "d", "a"], "a")
         }
     )
+
+    it("detects the axis again when an item is removed or moves", () => {
+        let context: any = null
+        const ContextCapture = () => {
+            context = useContext(ReorderContext)
+            return null
+        }
+        const box = (x: number, y: number) => ({
+            x: { min: x, max: x + 100 },
+            y: { min: y, max: y + 100 },
+        })
+        const Component = ({ values }: { values: string[] }) => (
+            <Reorder.Group onReorder={() => {}} values={values}>
+                <ContextCapture />
+            </Reorder.Group>
+        )
+
+        const { rerender } = render(<Component values={["a", "b", "c"]} />)
+        act(() => {
+            context.registerItem("a", box(0, 0))
+            context.registerItem("b", box(100, 0))
+            context.registerItem("c", box(0, 100))
+        })
+        expect(context.axis).toBe("xy")
+
+        // The items that remain haven't moved
+        rerender(<Component values={["a", "b"]} />)
+        act(() => {
+            context.registerItem("a", box(0, 0))
+            context.registerItem("b", box(100, 0))
+        })
+        expect(context.axis).toBe("x")
+
+        // Moves without the group rendering first
+        act(() => {
+            context.registerItem("a", box(0, 0))
+            context.registerItem("b", box(0, 100))
+        })
+        expect(context.axis).toBe("y")
+    })
 })
 
 describe("Reorder onReorder moved item", () => {

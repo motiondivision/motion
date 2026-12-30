@@ -1,9 +1,8 @@
 import { warning } from "motion-utils"
-import { hex } from "../../value/types/color/hex"
-import { hsla } from "../../value/types/color/hsla"
+import { color } from "../../value/types/color"
 import { hslaToRgba } from "../../value/types/color/hsla-to-rgba"
-import { rgba } from "../../value/types/color/rgba"
-import { Color, HSLA, RGBA } from "../../value/types/types"
+import { rgbaTransform } from "../../value/types/color/rgba"
+import { Color, RGBA } from "../../value/types/types"
 import { mixImmediate } from "./immediate"
 import { mixNumber } from "./number"
 
@@ -16,31 +15,18 @@ export const mixLinearColor = (from: number, to: number, v: number) => {
     return expo < 0 ? 0 : Math.sqrt(expo)
 }
 
-const colorTypes = [hex, rgba, hsla]
-const getColorType = (v: Color | string) =>
-    colorTypes.find((type) => type.test(v))
-
-function asRGBA(color: Color | string) {
-    const type = getColorType(color)
-
-    if (!type) {
-        process.env.NODE_ENV !== "production" &&
-            warning(
-                false,
-                `'${color}' is not an animatable color. Use the equivalent color code instead.`,
-                "color-not-animatable"
-            )
-        return false
+function asRGBA(value: Color | string): RGBA | undefined {
+    if (color.test(value)) {
+        const parsed = color.parse(value)
+        return "hue" in parsed ? hslaToRgba(parsed) : parsed
     }
 
-    let model = type.parse(color)
-
-    if (type === hsla) {
-        // TODO Remove this cast - needed since Motion's stricter typing
-        model = hslaToRgba(model as HSLA)
-    }
-
-    return model as RGBA
+    process.env.NODE_ENV !== "production" &&
+        warning(
+            false,
+            `'${value}' is not an animatable color. Use the equivalent color code instead.`,
+            "color-not-animatable"
+        )
 }
 
 export const mixColor = (from: Color | string, to: Color | string) => {
@@ -58,6 +44,6 @@ export const mixColor = (from: Color | string, to: Color | string) => {
         blended.green = mixLinearColor(fromRGBA.green, toRGBA.green, v)
         blended.blue = mixLinearColor(fromRGBA.blue, toRGBA.blue, v)
         blended.alpha = mixNumber(fromRGBA.alpha, toRGBA.alpha, v)
-        return rgba.transform!(blended)
+        return rgbaTransform(blended)
     }
 }

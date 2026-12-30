@@ -1,21 +1,10 @@
+import { listen } from "../../utils/listen"
 import { isPressing } from "./state"
 
 /**
- * Filter out events that are not "Enter" keys.
+ * Fire pointer events for presses of the "Enter" key while `element` is
+ * focused.
  */
-function filterEvents(callback: (event: KeyboardEvent) => void) {
-    return (event: KeyboardEvent) => {
-        if (event.key !== "Enter") return
-        callback(event)
-    }
-}
-
-function firePointerEvent(target: EventTarget, type: "down" | "up" | "cancel") {
-    target.dispatchEvent(
-        new PointerEvent("pointer" + type, { isPrimary: true, bubbles: true })
-    )
-}
-
 export const enableKeyboardPress = (
     element: HTMLElement,
     eventOptions: AddEventListenerOptions
@@ -27,31 +16,30 @@ export const enableKeyboardPress = (
      */
     let isKeyPressing = false
 
-    const handleKeydown = filterEvents(() => {
-        if (isKeyPressing || isPressing.has(element)) return
-        isKeyPressing = true
-        firePointerEvent(element, "down")
-    })
+    const onEvent = (event: KeyboardEvent) => {
+        const isDown = event.type === "keydown"
+        const isBlur = event.type === "blur"
 
-    const handleKeyup = filterEvents(() => {
-        if (!isKeyPressing) return
-        isKeyPressing = false
-        firePointerEvent(element, "up")
-    })
+        if (isBlur) removeListeners()
+        else if (event.key !== "Enter") return
 
-    element.addEventListener("keydown", handleKeydown, eventOptions)
-    element.addEventListener("keyup", handleKeyup, eventOptions)
+        if (isKeyPressing === isDown || (isDown && isPressing.has(element))) {
+            return
+        }
 
-    /**
-     * On blur, remove the key listeners and cancel any keyboard press.
-     */
-    element.addEventListener(
-        "blur",
-        () => {
-            element.removeEventListener("keydown", handleKeydown)
-            element.removeEventListener("keyup", handleKeyup)
-            if (isKeyPressing) firePointerEvent(element, "cancel")
-        },
-        { ...eventOptions, once: true }
+        isKeyPressing = isDown
+        element.dispatchEvent(
+            new PointerEvent(
+                "pointer" + (isDown ? "down" : isBlur ? "cancel" : "up"),
+                { isPrimary: true, bubbles: true }
+            )
+        )
+    }
+
+    const removeListeners = listen(
+        element,
+        ["keydown", "keyup", "blur"],
+        onEvent,
+        eventOptions
     )
 }

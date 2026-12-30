@@ -1,20 +1,23 @@
-import { Axis, Box } from "motion-utils"
+import { Box } from "motion-utils"
 import { ReorderAxis } from "../types"
 
-const isSeparated = (a: Axis, b: Axis) => a.max <= b.min || b.max <= a.min
-
+/**
+ * This runs for each item in each layout, so it reads the layouts once: some
+ * pair is separated on an axis if a layout starts after the earliest end, or
+ * ends before the latest start, of those before it.
+ */
 export function detectAxis(layouts: Box[]): ReorderAxis {
-    let x = false
-    let y = false
+    const isSeparated = (axis: "x" | "y") => {
+        let firstEnd = Infinity
+        let lastStart = -Infinity
 
-    for (let i = 0; i < layouts.length; i++) {
-        for (let j = i + 1; j < layouts.length; j++) {
-            x ||= isSeparated(layouts[i].x, layouts[j].x)
-            y ||= isSeparated(layouts[i].y, layouts[j].y)
+        return layouts.some(({ [axis]: { min, max } }) => {
+            if (min >= firstEnd || max <= lastStart) return true
 
-            if (x && y) return "xy"
-        }
+            firstEnd = Math.min(firstEnd, max)
+            lastStart = Math.max(lastStart, min)
+        })
     }
 
-    return x ? "x" : "y"
+    return isSeparated("x") ? (isSeparated("y") ? "xy" : "x") : "y"
 }

@@ -43,26 +43,24 @@ export function createOnScrollHandler(
         }
     }
 
-    /**
-     * Handlers without a target or offset are notified with the container's
-     * shared info object, so they measure nothing themselves.
-     */
-    const needsOwnInfo = target || options.offset
-
     return {
-        measure: (containerInfo) => {
-            if (!needsOwnInfo) return
+        measure: (containerInfo, insets) => {
+            /**
+             * Handlers without a target or offset share the container's info,
+             * so they measure nothing themselves.
+             */
+            if (info === containerInfo) return
 
             info.time = containerInfo.time
             for (const key in axisKeys) {
-                const axis = key as Axis
-                const { offset } = info[axis]
-                Object.assign(info[axis], containerInfo[axis])
-                info[axis].offset = offset
+                const axis = info[key as Axis]
+                const { offset } = axis
+                Object.assign(axis, containerInfo[key as Axis])
+                axis.offset = offset
             }
 
             if (target && target !== container) {
-                const inset = calcInset(target, container)
+                const inset = calcInset(target, container, insets)
                 const size = getTargetSize(target)
                 info.x.targetOffset = inset.x
                 info.y.targetOffset = inset.y
@@ -72,7 +70,6 @@ export function createOnScrollHandler(
 
             resolveOffsets(info, options)
         },
-        notify: (containerInfo) =>
-            onScroll(needsOwnInfo ? info : containerInfo),
+        notify: () => onScroll(info),
     }
 }
