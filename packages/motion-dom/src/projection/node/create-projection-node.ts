@@ -1988,6 +1988,13 @@ export function createProjectionNode<I>({
          * Animation
          */
         animationValues?: ResolvedValues
+
+        /**
+         * The crossfade a shared animation started: the other element's
+         * values, whether opacity crossfades, whether this is the stack's
+         * only member, and the progress it last mixed to.
+         */
+        crossfade?: [ResolvedValues, boolean, boolean, number]
         pendingAnimation?: Process
         currentAnimation?: AnimationPlaybackControlsWithThen
         mixTargetDelta: (progress: number) => void
@@ -2044,6 +2051,29 @@ export function createProjectionNode<I>({
                 !isOnlyMember &&
                 this.options.crossfade !== false &&
                 !this.path.some(hasOpacityCrossfade)
+
+            /**
+             * A relayout mid-crossfade measures this element against itself,
+             * so it isn't shared, but the crossfade isn't done (even if the
+             * other element has gone). It carries on along the same curves,
+             * from the progress it reached, over this animation.
+             */
+            const resumed =
+                !isSharedLayoutAnimation &&
+                this.animationValues &&
+                this.crossfade
+            const crossfade: [ResolvedValues, boolean, boolean, number] =
+                resumed
+                    ? [...resumed]
+                    : [
+                          snapshotLatestValues,
+                          shouldCrossfadeOpacity,
+                          isOnlyMember,
+                          0,
+                      ]
+            const from = crossfade[3]
+            this.crossfade =
+                isSharedLayoutAnimation || resumed ? crossfade : undefined
 
             this.animationProgress = 0
 
@@ -2204,16 +2234,16 @@ export function createProjectionNode<I>({
                     copyBoxInto(prevRelativeTarget, this.relativeTarget)
                 }
 
-                if (isSharedLayoutAnimation) {
+                if (this.crossfade === crossfade) {
                     this.animationValues = mixedValues
 
                     mixValues(
                         mixedValues,
-                        snapshotLatestValues,
+                        crossfade[0],
                         this.latestValues,
-                        progress,
-                        shouldCrossfadeOpacity,
-                        isOnlyMember
+                        (crossfade[3] = from + (1 - from) * progress),
+                        crossfade[1],
+                        crossfade[2]
                     )
                 }
 
@@ -2436,6 +2466,7 @@ export function createProjectionNode<I>({
             this.resumingFrom =
                 this.currentAnimation =
                 this.animationValues =
+                this.crossfade =
                 this.edgeValues =
                 this.edgeVelocity =
                 this.impulse =
