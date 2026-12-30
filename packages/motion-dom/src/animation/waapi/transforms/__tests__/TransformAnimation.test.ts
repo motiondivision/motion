@@ -1956,6 +1956,28 @@ describe("independent transform acceleration", () => {
         expect(element.style.transform).toMatch(/translateX/)
     })
 
+    /**
+     * Some renderers, like crawlers', have Element.animate and linear()
+     * easing but no KeyframeEffect (#4220).
+     */
+    it("stays on the main thread when KeyframeEffect isn't defined", async () => {
+        const global = globalThis as any
+        const { KeyframeEffect } = global
+        delete global.KeyframeEffect
+        const element = document.createElement("div")
+
+        try {
+            animateElement(element, { x: [0, 100] }, { duration: 0.2 })
+            await nextFrame()
+            await nextFrame()
+        } finally {
+            global.KeyframeEffect = KeyframeEffect
+        }
+
+        expect(animations.filter((a) => a.element === element)).toHaveLength(0)
+        expect(element.style.transform).toMatch(/translateX/)
+    })
+
     it("leaves out transforms that aren't animating at their default", async () => {
         const element = document.createElement("div")
 
