@@ -23,6 +23,6 @@ export const rgbaTransform = ({ red, green, blue, alpha = 1 }: RGBA) =>
 
 export const rgba = {
     test: /*@__PURE__*/ isColorString("rgb", "red"),
-    parse: /*@__PURE__*/ splitColor<RGBA>("red", "green", "blue"),
+    parse: /*@__PURE__*/ splitColor<RGBA>("red", "green", "blue", 255),
     transform: rgbaTransform,
 }
