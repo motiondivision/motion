@@ -6,55 +6,40 @@ const resizeHandlers = new WeakMap<Element, Set<ResizeHandler<Element>>>()
 
 let observer: ResizeObserver | undefined
 
-const getSize =
-    (
-        borderBoxAxis: "inline" | "block",
-        svgAxis: "width" | "height",
-        htmlAxis: "offsetWidth" | "offsetHeight"
-    ) =>
-    (target: Element, borderBoxSize?: ReadonlyArray<ResizeObserverSize>) => {
-        if (borderBoxSize && borderBoxSize[0]) {
-            return borderBoxSize[0][
-                (borderBoxAxis + "Size") as keyof ResizeObserverSize
-            ]
-        } else if (isSVGElement(target) && "getBBox" in target) {
-            return (target as SVGGraphicsElement).getBBox()[svgAxis]
-        } else {
-            return (target as HTMLElement)[htmlAxis]
-        }
-    }
+/**
+ * Not every supported browser reports borderBoxSize as an array, so fall back
+ * to measuring the element.
+ */
+const measure = (target: Element, axis: "width" | "height") =>
+    isSVGElement(target) && "getBBox" in target
+        ? (target as SVGGraphicsElement).getBBox()[axis]
+        : (target as HTMLElement)[
+              axis === "width" ? "offsetWidth" : "offsetHeight"
+          ]
 
-const getWidth = /*@__PURE__*/ getSize("inline", "width", "offsetWidth")
-const getHeight = /*@__PURE__*/ getSize("block", "height", "offsetHeight")
+const notifyAll = (entries: ResizeObserverEntry[]) =>
+    entries.forEach(({ target, borderBoxSize }) => {
+        const size = borderBoxSize?.[0]
 
-function notifyTarget({ target, borderBoxSize }: ResizeObserverEntry) {
-    resizeHandlers.get(target)?.forEach((handler) => {
-        handler(target, {
-            get width() {
-                return getWidth(target, borderBoxSize)
-            },
-            get height() {
-                return getHeight(target, borderBoxSize)
-            },
+        resizeHandlers.get(target)?.forEach((handler) => {
+            handler(target, {
+                get width() {
+                    return size ? size.inlineSize : measure(target, "width")
+                },
+                get height() {
+                    return size ? size.blockSize : measure(target, "height")
+                },
+            })
         })
     })
-}
-
-function notifyAll(entries: ResizeObserverEntry[]) {
-    entries.forEach(notifyTarget)
-}
-
-function createResizeObserver() {
-    if (typeof ResizeObserver === "undefined") return
-
-    observer = new ResizeObserver(notifyAll)
-}
 
 export function resizeElement(
     target: ElementOrSelector,
     handler: ResizeHandler<Element>
 ) {
-    if (!observer) createResizeObserver()
+    if (!observer && typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(notifyAll)
+    }
 
     const elements = resolveElements(target)
 
@@ -72,13 +57,9 @@ export function resizeElement(
 
     return () => {
         elements.forEach((element) => {
-            const elementHandlers = resizeHandlers.get(element)
-
-            elementHandlers?.delete(handler)
-
-            if (!elementHandlers?.size) {
-                observer?.unobserve(element)
-            }
+            const elementHandlers = resizeHandlers.get(element)!
+            elementHandlers.delete(handler)
+            elementHandlers.size || observer?.unobserve(element)
         })
     }
 }
