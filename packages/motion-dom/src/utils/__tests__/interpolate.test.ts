@@ -17,6 +17,24 @@ test("interpolate - ease", () => {
     expect(f(50)).toBe(-50)
 })
 
+test("interpolate - ease array leaves missing segments linear", () => {
+    const square = (p: number) => p * p
+    const f = interpolate([0, 100, 200, 300], [0, 100, 200, 300], {
+        ease: [square],
+    })
+    expect(f(50)).toBe(25)
+    expect(f(150)).toBe(150)
+    expect(f(250)).toBe(250)
+})
+
+test("interpolate - unclamped ease", () => {
+    const f = interpolate([0, 100], [0, 100], {
+        clamp: false,
+        ease: (p) => p * p,
+    })
+    expect(f(200)).toBe(400)
+})
+
 test("interpolate - 0-width input", () => {
     const f = interpolate([2, 2], [0, 1], { clamp: false })
     expect(f(0)).toBe(0)

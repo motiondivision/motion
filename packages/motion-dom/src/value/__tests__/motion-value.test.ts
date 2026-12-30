@@ -357,6 +357,24 @@ describe("MotionValue velocity calculations", () => {
         frameData.isProcessing = false
     })
 
+    test("Velocity is correct when values have units, or mix numbers and strings", () => {
+        const value = motionValue<number | string>("0px")
+
+        frameData.isProcessing = true
+        time.set(0)
+        value.set("0px")
+        time.set(10)
+        value.set("1px")
+        expect(value.getVelocity()).toEqual(100)
+        time.set(20)
+        value.set(3)
+        expect(value.getVelocity()).toEqual(200)
+        time.set(30)
+        value.set("auto")
+        expect(value.getVelocity()).toEqual(NaN)
+        frameData.isProcessing = false
+    })
+
     test("Velocity is correct when value changes twice within one frame", () => {
         time.set(0)
         const value = motionValue(0)

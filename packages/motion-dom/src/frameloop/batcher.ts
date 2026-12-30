@@ -1,7 +1,7 @@
 import { MotionGlobalConfig } from "motion-utils"
 import { stepsOrder } from "./order"
 import { createRenderStep } from "./render-step"
-import { Batcher, FrameData, Process, Steps } from "./types"
+import { Batcher, FrameData, Process, StepId, Steps } from "./types"
 
 const maxElapsed = 40
 
@@ -25,23 +25,12 @@ export function createRenderBatcher(
     for (const key of stepsOrder) {
         const step = (steps[key] = createRenderStep(flagRunNextFrame))
 
-        schedule[key] = (process, keepAlive = false, immediate = false) => {
+        schedule[key] = (process, keepAlive, immediate) => {
             if (!runNextFrame) wake()
 
             return step.schedule(process, keepAlive, immediate)
         }
     }
-
-    const {
-        setup,
-        read,
-        resolveKeyframes,
-        preUpdate,
-        update,
-        preRender,
-        render,
-        postRender,
-    } = steps
 
     const processBatch = () => {
         const useManualTiming = MotionGlobalConfig.useManualTiming
@@ -59,15 +48,8 @@ export function createRenderBatcher(
         state.timestamp = timestamp
         state.isProcessing = true
 
-        // Unrolled render loop for better per-frame performance
-        setup.process(state)
-        read.process(state)
-        resolveKeyframes.process(state)
-        preUpdate.process(state)
-        update.process(state)
-        preRender.process(state)
-        render.process(state)
-        postRender.process(state)
+        // steps' keys are in stepsOrder
+        for (const key in steps) steps[key as StepId].process(state)
 
         state.isProcessing = false
 
@@ -87,9 +69,7 @@ export function createRenderBatcher(
     }
 
     const cancel = (process: Process) => {
-        for (let i = 0; i < stepsOrder.length; i++) {
-            steps[stepsOrder[i]].cancel(process)
-        }
+        for (const key in steps) steps[key as StepId].cancel(process)
     }
 
     return { schedule, cancel, state, steps }

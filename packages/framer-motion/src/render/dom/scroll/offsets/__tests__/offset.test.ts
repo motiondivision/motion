@@ -50,4 +50,18 @@ describe("resolveOffset", () => {
     expect(resolveOffset([1, 0], 100, 50, 200)).toEqual(250)
     expect(resolveOffset([1, 0], 100, 200, 200)).toEqual(400)
   })
+
+  test("Applies a single length or progress string to the target only", () => {
+    expect(resolveOffset("0.5", 100, 500, 0)).toEqual(250)
+    expect(resolveOffset("50%", 100, 500, 0)).toEqual(250)
+    expect(resolveOffset(" end " as any, 100, 500, 0)).toEqual(400)
+    expect(resolveOffset(" 1 end " as any, 100, 500, 0)).toEqual(400)
+  })
+
+  test("Resolves malformed offsets without throwing", () => {
+    expect(resolveOffset(undefined as any, 100, 500, 200)).toEqual(200)
+    expect(resolveOffset(["end"] as any, 100, 500, 0)).toEqual(500)
+    expect(resolveOffset(NaN, 100, 500, 0)).toEqual(NaN)
+    expect(resolveOffset("start  end" as any, 100, 500, 0)).toEqual(NaN)
+  })
 })

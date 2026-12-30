@@ -12,6 +12,7 @@ import {
 } from "../animation/types"
 import { frame } from "../frameloop"
 import { time } from "../frameloop/sync-time"
+import { asNumber } from "./utils/as-number"
 
 /**
  * @public
@@ -46,7 +47,7 @@ export interface MotionValueEventCallbacks<V> {
 const MAX_VELOCITY_DELTA = 30
 
 const isFloat = (value: any): value is string => {
-    return !isNaN(parseFloat(value))
+    return !isNaN(asNumber(value))
 }
 
 interface ResolvedValues {
@@ -189,9 +190,22 @@ export class MotionValue<V = any> {
      *
      * -  `transformer`: A function to transform incoming values with.
      */
-    constructor(init: V, options: MotionValueOptions = {}) {
+    constructor(init: V, options?: MotionValueOptions) {
         this.setCurrent(init)
-        this.owner = options.owner
+        this.owner = options?.owner
+
+        /**
+         * Declare the fields most values gain when they're set, bound or
+         * animated. Values gain them in different orders, and reading
+         * objects of many shapes is several times slower. `prev` is left
+         * out: once it has held undefined, every number written to it
+         * needs its own allocation.
+         */
+        this.prevFrameValue =
+            this.changeSubscriber =
+            this.animation =
+            this.events =
+                undefined
     }
 
     setCurrent(current: V) {
@@ -444,11 +458,7 @@ export class MotionValue<V = any> {
         if (v !== prev) {
             this.dirty()
 
-            if (this.dependents) {
-                for (const dependent of this.dependents) {
-                    dependent.dirty()
-                }
-            }
+            this.dependents?.forEach((dependent) => dependent.dirty())
         }
     }
 
@@ -509,14 +519,9 @@ export class MotionValue<V = any> {
             MAX_VELOCITY_DELTA
         )
 
-        const { current, prevFrameValue } = this
-
-        // Casts because of parseFloat's poor typing
         return velocityPerSecond(
-            typeof current === "number" && typeof prevFrameValue === "number"
-                ? current - prevFrameValue
-                : parseFloat(current as any) -
-                      parseFloat(prevFrameValue as any),
+            asNumber(this.current as any) -
+                asNumber(this.prevFrameValue as any),
             delta
         )
     }
