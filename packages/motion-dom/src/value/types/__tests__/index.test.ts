@@ -85,6 +85,9 @@ describe("complex value type", () => {
         expect(complex.test("none")).toBe(false)
         expect(complex.test("url(image.png)")).toBe(false)
         expect(complex.test("var(--color)")).toBe(false)
+        expect(complex.test("1px solid #fab")).toBe(true)
+        expect(complex.test("solid #FAB")).toBe(true)
+        expect(complex.test("url(#fa)")).toBe(false)
         // Results don't depend on previous calls
         expect(complex.test("3px")).toBe(true)
         expect(complex.test("3px")).toBe(true)
@@ -377,6 +380,9 @@ describe("color()", () => {
         expect(color.parse("#f00")).toEqual(red)
         expect(color.parse("#f00f")).toEqual(red)
         expect(color.parse("hsla(170, 50%, 45%, 1)")).toEqual(hslaTestColor)
+        expect(color.parse("RGB(255, 0, 0)")).toEqual(red)
+        expect(color.parse("HSL(170, 50%, 45%)")).toEqual(hslaTestColor)
+        expect(color.parse(red)).toEqual(red)
     })
 
     it("should correctly combine color value", () => {
@@ -403,6 +409,13 @@ describe("color()", () => {
         expect(color.test("hsl(0, 0%,0%)")).toBe(true)
         expect(color.test("hsla(180, 360%, 360%, 0.5)")).toBe(true)
         expect(color.test("hsla(180, 360%, 360%, 0.5) 0px")).toBe(false)
+        expect(color.test("RGB(0, 0, 0)")).toBe(true)
+        expect(color.test({ red: 0 })).toBe(true)
+        expect(color.test({ hue: 0 })).toBe(true)
+        expect(color.test({ x: 0 })).toBe(false)
+        expect(color.test(0)).toBe(false)
+        expect(color.test(null)).toBe(false)
+        expect(color.test(undefined)).toBe(false)
         expect(color.test("greensock")).toBe(false)
         expect(color.test("filter(190deg)")).toBe(false)
     })
