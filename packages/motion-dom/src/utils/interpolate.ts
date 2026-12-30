@@ -3,6 +3,7 @@ import {
     EasingFunction,
     invariant,
     MotionGlobalConfig,
+    noop,
     progress,
     reverseEasing,
 } from "motion-utils"
