@@ -79,6 +79,7 @@ export interface IProjectionNode<I = unknown> {
     latestValues: ResolvedValues
     isLayoutDirty: boolean
     isProjectionDirty: boolean
+    hasResized?: boolean
     isSharedProjectionDirty: boolean
     isTransformDirty: boolean
     resolvedRelativeTargetAt?: number

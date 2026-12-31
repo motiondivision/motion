@@ -32,10 +32,14 @@ export function aspectRatio(box: Box): number {
     return calcLength(box.x) / calcLength(box.y)
 }
 
+/**
+ * Whether two deltas draw the same transform. Their origin points can differ,
+ * as those move with the page position of an element its parent carries.
+ */
 export function axisDeltaEquals(a: AxisDelta, b: AxisDelta) {
     return (
         a.translate === b.translate &&
         a.scale === b.scale &&
-        a.originPoint === b.originPoint
+        a.origin === b.origin
     )
 }
