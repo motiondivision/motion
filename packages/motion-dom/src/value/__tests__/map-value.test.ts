@@ -107,4 +107,39 @@ describe("mapValue", () => {
         await nextFrame()
         expect(y.get()).toBe("100px") // Clamped by default
     })
+    describe("with no input range", () => {
+        test("maps a 0-1 input across the output range", async () => {
+            const progress = motionValue(0.25)
+            const x = mapValue(progress, [0, 100])
+
+            expect(x.get()).toBe(25)
+
+            progress.set(0.5)
+            await nextFrame()
+            expect(x.get()).toBe(50)
+        })
+
+        test("spreads the input range evenly across more output values", () => {
+            const opacity = mapValue(motionValue(0.75), [0, 1, 0])
+            // Input range is [0, 0.5, 1]
+            expect(opacity.get()).toBe(0.5)
+        })
+
+        test("accepts transform options", () => {
+            const x = mapValue(motionValue(1.5), [0, 100], { clamp: false })
+            expect(x.get()).toBe(150)
+        })
+
+        test("accepts an ease array as the only option", () => {
+            const x = mapValue(motionValue(0.5), [0, 100], {
+                ease: [(v: number) => v * v],
+            })
+            expect(x.get()).toBe(25)
+        })
+
+        test("maps colours", () => {
+            const color = mapValue(motionValue(0.5), ["#ff0000", "#0000ff"])
+            expect(color.get()).toBe("rgba(180, 0, 180, 1)")
+        })
+    })
 })

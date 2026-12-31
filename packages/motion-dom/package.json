@@ -1,6 +1,6 @@
 {
     "name": "motion-dom",
-    "version": "15.0.3",
+    "version": "15.0.4",
     "author": "Matt Perry",
     "license": "MIT",
     "repository": "https://github.com/motiondivision/motion",
@@ -17,7 +17,7 @@
         }
     },
     "dependencies": {
-        "motion-utils": "15.0.0"
+        "motion-utils": "15.0.4"
     },
     "scripts": {
         "clean": "rm -rf types dist lib",
@@ -35,7 +35,7 @@
         },
         {
             "path": "./dist/size-rollup-motion-value.js",
-            "maxSize": "1.94 kB"
+            "maxSize": "1.95 kB"
         },
         {
             "path": "./dist/size-rollup-pinch.js",

@@ -129,13 +129,22 @@
                 transformKeyframes,
                 transformOptions,
                 (animation) => {
-                    // Hydrate root mid-way through animation
-                    setTimeout(() => {
+                    /**
+                     * Hydrate root mid-way through animation. When frames
+                     * are late the box has barely moved by now, so wait
+                     * until it has.
+                     */
+                    const hydrate = () => {
                         hydrated = document
                             .getElementById("box")
                             .getBoundingClientRect()
-                        ReactDOMClient.hydrateRoot(root, Component)
-                    }, 100)
+                        if (hydrated.top < 115) {
+                            requestAnimationFrame(hydrate)
+                        } else {
+                            ReactDOMClient.hydrateRoot(root, Component)
+                        }
+                    }
+                    setTimeout(hydrate, 100)
                 }
             )
         </script>

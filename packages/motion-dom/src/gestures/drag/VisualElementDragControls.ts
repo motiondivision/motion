@@ -202,8 +202,12 @@ export class BaseDragControls {
             /**
              * Without a projection node, nothing measures ref constraints
              * again when a render moves the element, so measure them now.
+             * Their element might not have existed when drag started.
              */
-            if (!projection?.layout) this.constraints = false
+            if (!projection?.layout) {
+                this.constraints = false
+                this.measureConstraints?.()
+            }
 
             this.resolveConstraints()
 
@@ -713,9 +717,10 @@ export class BaseDragControls {
 
         /**
          * A translate percentage is of the element's own size, which its
-         * transform doesn't change.
+         * transform doesn't change. An SVG element has no offset size, so
+         * the browser resolves it below.
          */
-        if (percent.test(current)) {
+        if (percent.test(current) && "offsetWidth" in element) {
             return (
                 (element[axis === "x" ? "offsetWidth" : "offsetHeight"] *
                     parseFloat(current)) /
