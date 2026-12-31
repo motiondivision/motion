@@ -12,6 +12,7 @@ Undocumented APIs should be considered internal and may change without warning.
 
 ### Fixed
 
+-   `animate`: Guard for `KeyframeEffect`.
 -   `animateLayout`: Fix stale transform on nested layout children when an ancestor animates longer.
 -   `animateLayout`: Ensure shared layout animations move accelerated transforms to the main thread.
 -   `AnimatePresence`: Ensure exiting children are unmounted correctly.
