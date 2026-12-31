@@ -306,6 +306,11 @@ export const getTransformComposition = (
         (composes && name !== "transform" && acceleratedValues.has(name))) &&
     motionValue.owner?.current instanceof HTMLElement &&
     supportsWaapi() &&
+    /**
+     * The group builds its animations with new KeyframeEffect(), which
+     * some renderers with Element.animate, like crawlers', don't have.
+     */
+    typeof KeyframeEffect !== "undefined" &&
     supportsLinearEasing()
         ? composition
         : undefined
