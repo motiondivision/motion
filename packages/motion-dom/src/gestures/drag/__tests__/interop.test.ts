@@ -109,14 +109,11 @@ describe("drag() and animate()", () => {
 })
 
 describe("drag() and animateLayout()", () => {
-    test("re-applying drag() after stop() mounts a fresh projection node", async () => {
+    test("re-applying drag() after stop() drags the element", async () => {
         const element = createElement()
         drag(element)()
 
         makeDraggable(element, { momentum: false })
-
-        const { projection } = visualElementStore.get(element)!
-        expect(projection!.instance).toBe(element)
 
         const pointer = await gesture(element).to(30, 0)
         pointer.end()
@@ -144,7 +141,7 @@ describe("drag() and animateLayout()", () => {
          * rather than creating its own.
          */
         expect(visualElementStore.get(element)).toBe(visualElement)
-        expect(acquireDragNode(element)[0]).toBe(node)
+        expect(acquireDragNode(element)[0].projection).toBe(node)
 
         const pointer = await gesture(element).to(30, 40)
         pointer.end()
@@ -159,7 +156,7 @@ describe("drag() and animateLayout()", () => {
          * Removing the gesture leaves animateLayout()'s node in place.
          */
         stop()
-        expect(acquireDragNode(element)[0]).toBe(node)
+        expect(acquireDragNode(element)[0].projection).toBe(node)
         expect(node.instance).toBe(element)
 
         await animateLayout(() => (element.style.width = "200px"), {
@@ -202,7 +199,52 @@ describe("drag() and animateLayout()", () => {
         expect(values(element).x).toBe(60)
     })
 
-    test("upgrades a measurement-only drag node when animateLayout() runs later without top-level registration", async () => {
+    test("keeps a projection node a component gave a dragged element when animateLayout() first runs", async () => {
+        let isolatedDrag!: typeof drag
+        let isolatedAnimateLayout!: typeof animateLayout
+        let isolatedStore!: typeof visualElementStore
+        let isolatedUtils!: typeof import("./utils")
+
+        jest.isolateModules(() => {
+            isolatedAnimateLayout =
+                require("../../../layout/animate-layout").animateLayout
+            isolatedDrag = require("..").drag
+            isolatedStore = require("../../../render/store").visualElementStore
+            isolatedUtils = require("./utils")
+        })
+
+        const element = isolatedUtils.createElement()
+        const stop = isolatedDrag(element)
+
+        /**
+         * Like a `motion` component whose layout features load after the
+         * drag starts (LazyMotion).
+         */
+        const visualElement = isolatedStore.get(element)!
+        const owned: any = {
+            instance: element,
+            options: { layoutId: "card" },
+            setOptions(options: object) {
+                owned.options = { ...owned.options, ...options }
+            },
+            addEventListener: () => () => {},
+            unmount: jest.fn(),
+        }
+        visualElement.projection = owned
+
+        const other = isolatedUtils.createElement()
+        other.setAttribute("data-layout", "")
+        await isolatedAnimateLayout(other, () => {})
+
+        expect(visualElement.projection === owned).toBe(true)
+        expect(owned.options.layoutId).toBe("card")
+
+        stop()
+        expect(owned.unmount).not.toHaveBeenCalled()
+        expect(visualElement.projection === owned).toBe(true)
+    })
+
+    test("gives a dragged element a projection node when animateLayout() runs later without top-level registration", async () => {
         let isolatedDrag!: typeof drag
         let isolatedAnimateLayout!: typeof animateLayout
         let isolatedStore!: typeof visualElementStore
@@ -240,15 +282,13 @@ describe("drag() and animateLayout()", () => {
         stops.push(stop)
 
         const visualElement = isolatedStore.get(element)!
-        const measureNode = visualElement.projection!
-        expect((measureNode as any).upgrade).toBeDefined()
+        expect(visualElement.projection).toBeUndefined()
 
         // Start a drag gesture before animateLayout() has ever run
         const pointer = await isolatedUtils.gesture(element).to(40, 0)
         expect(isolatedUtils.values(element).x).toBe(40)
-        expect(measureNode.isAnimationBlocked).toBe(true)
 
-        // Trigger animateLayout() mid-drag: upgrades the node and preserves drag coordination
+        // Trigger animateLayout() mid-drag: the new node joins the drag
         await isolatedAnimateLayout(
             () => {
                 left = 50
@@ -258,24 +298,151 @@ describe("drag() and animateLayout()", () => {
         await isolatedUtils.nextFrame()
 
         expect(isolatedProjection.layoutProjection.create).toBeDefined()
-        const upgradedNode = visualElement.projection!
-        expect(upgradedNode).not.toBe(measureNode)
-        expect(upgradedNode.options.alwaysMeasureLayout).toBe(true)
-        expect(upgradedNode.isAnimationBlocked).toBe(true)
+        const node = visualElement.projection!
+        expect(node.options.alwaysMeasureLayout).toBe(true)
+        expect(node.isAnimationBlocked).toBe(true)
 
         pointer.end()
         await isolatedUtils.nextFrame()
 
-        // Dragging keeps working on the upgraded node
+        // Dragging keeps working with the node
         const afterPointer = await isolatedUtils.gesture(element).to(10, 0)
         afterPointer.end()
         await isolatedUtils.nextFrame()
-        expect(visualElement.projection).toBe(upgradedNode)
+        expect(visualElement.projection).toBe(node)
 
-        // drag() owns the upgraded node, so stopping it releases the node
+        // drag() owns the node, so stopping it releases the node
         stop()
-        expect(upgradedNode.instance).toBeUndefined()
+        expect(node.instance).toBeUndefined()
     })
+
+    test.each([[["x"]], [["x", "y"]]] as const)(
+        "a drag stays with the pointer when animateLayout() first runs during it (axes: %s)",
+        async (axes) => {
+            let isolatedDrag!: typeof drag
+            let isolatedAnimateLayout!: typeof animateLayout
+            let isolatedUtils!: typeof import("./utils")
+
+            jest.isolateModules(() => {
+                isolatedAnimateLayout =
+                    require("../../../layout/animate-layout").animateLayout
+                isolatedDrag = require("..").drag
+                isolatedUtils = require("./utils")
+            })
+
+            const element = isolatedUtils.createElement()
+            element.setAttribute("data-layout", "")
+            let layoutLeft = 0
+            element.getBoundingClientRect = () => {
+                const x = /translateX\((.+?)px/.exec(element.style.transform)
+                const left = layoutLeft + (x ? parseFloat(x[1]) : 0)
+                return {
+                    left,
+                    top: 0,
+                    width: 100,
+                    height: 100,
+                    right: left + 100,
+                    bottom: 100,
+                    x: left,
+                    y: 0,
+                } as DOMRect
+            }
+
+            for (const axis of axes) {
+                stops.push(isolatedDrag(element, { axis, momentum: false }))
+            }
+
+            const pointer = await isolatedUtils.gesture(element).to(40, 0)
+            expect(isolatedUtils.values(element).x).toBe(40)
+
+            await isolatedAnimateLayout(
+                () => {
+                    layoutLeft = 50
+                },
+                { duration: 0.05 }
+            )
+            await isolatedUtils.nextFrame()
+
+            // The layout moved 50px right, so x gives that back.
+            expect(isolatedUtils.values(element).x).toBe(-10)
+            pointer.end()
+        }
+    )
+
+    test.each([
+        ["before animateLayout() first runs", true],
+        ["after animateLayout() has run", false],
+    ])(
+        "a drag made %s keeps its projection node when another on the element stops",
+        async (_, isBefore) => {
+            let isolatedDrag!: typeof drag
+            let isolatedAnimateLayout!: typeof animateLayout
+            let isolatedUtils!: typeof import("./utils")
+            let isolatedStore!: typeof visualElementStore
+
+            jest.isolateModules(() => {
+                isolatedAnimateLayout =
+                    require("../../../layout/animate-layout").animateLayout
+                isolatedDrag = require("..").drag
+                isolatedUtils = require("./utils")
+                isolatedStore =
+                    require("../../../render/store").visualElementStore
+            })
+
+            const element = isolatedUtils.createElement()
+            element.setAttribute("data-layout", "")
+            let layoutLeft = 0
+            element.getBoundingClientRect = () => {
+                const x = /translateX\((.+?)px/.exec(element.style.transform)
+                const left = layoutLeft + (x ? parseFloat(x[1]) : 0)
+                return {
+                    left,
+                    top: 0,
+                    width: 100,
+                    height: 100,
+                    right: left + 100,
+                    bottom: 100,
+                    x: left,
+                    y: 0,
+                } as DOMRect
+            }
+
+            const other = document.createElement("div")
+            document.body.append(other)
+            const runLayout = () =>
+                isolatedAnimateLayout(other, () => {}, { duration: 0.01 })
+
+            isBefore || (await runLayout())
+
+            const stopY = isolatedDrag(element, { axis: "y", momentum: false })
+            const stopX = isolatedDrag(element, { axis: "x", momentum: false })
+            stops.push(stopX)
+
+            isBefore && (await runLayout())
+
+            const node = isolatedStore.get(element)!.projection!
+            stopY()
+            expect(node.instance).toBe(element)
+
+            const pointer = await isolatedUtils.gesture(element).to(40, 0)
+            expect(isolatedUtils.values(element).x).toBe(40)
+
+            await isolatedAnimateLayout(
+                () => {
+                    layoutLeft = 50
+                },
+                { duration: 0.05 }
+            )
+            await isolatedUtils.nextFrame()
+
+            // The layout moved 50px right, so x gives that back.
+            expect(isolatedUtils.values(element).x).toBe(-10)
+            pointer.end()
+
+            stopX()
+            expect(node.instance).toBeUndefined()
+        }
+    )
 
     test("keeps a dragged parent without data-layout in the layout tree when animateLayout() runs later", async () => {
         let isolatedDrag!: typeof drag
@@ -304,7 +471,6 @@ describe("drag() and animateLayout()", () => {
         await isolatedUtils.nextFrame()
 
         const parentNode = isolatedStore.get(parent)!.projection!
-        expect((parentNode as any).upgrade).toBeUndefined()
         expect(builder.acquireProjectionNode(child)[0].parent).toBe(
             parentNode
         )

@@ -27,6 +27,22 @@ test.describe("drag: SVG", () => {
         expect(await events(page)).toEqual(["start", "end"])
     })
 
+    test("keeps a percentage x when the drag starts", async ({ page }) => {
+        await open(page)
+        // The circle is 40px wide, so 50% is 20px
+        await page.evaluate(() =>
+            (window as any).Motion.animate(
+                "#box",
+                { x: "50%" },
+                { duration: 0 }
+            )
+        )
+        await frames(page, 2)
+        expect((await position(page)).left).toBeCloseTo(50, 0)
+        await dragBy(page, "#box", 30, 0)
+        expect((await position(page)).left).toBeCloseTo(80, 0)
+    })
+
     test("locks drag to x", async ({ page }) => {
         await open(page, "?axis=x")
         await dragBy(page, "#box", 170, 270)

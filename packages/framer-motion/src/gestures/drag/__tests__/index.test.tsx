@@ -1156,7 +1156,23 @@ describe("dragging", () => {
         const { getByTestId, rerender } = render(<Component />)
         rerender(<Component />)
 
+        /**
+         * JSDOM computes no matrix, so resolve the variable as a browser
+         * does. tests/react/issue-2390.spec.ts runs this in one.
+         */
+        const getStyle = window.getComputedStyle
+        const spy = jest
+            .spyOn(window, "getComputedStyle")
+            .mockImplementation((element) => {
+                const style = getStyle(element)
+                return (element as HTMLElement).style.transform ===
+                    "translateY(var(--y))"
+                    ? ({ ...style, transform: "matrix(1, 0, 0, 1, 0, 80)" } as any)
+                    : style
+            })
+
         const pointer = await drag(getByTestId("draggable")).to(0, 10)
+        spy.mockRestore()
 
         // Dragging down 10px should continue from --y (80px), not
         // concatenate onto the "var(--y)" string.

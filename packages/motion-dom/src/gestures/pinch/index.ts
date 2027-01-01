@@ -2,13 +2,11 @@ import { clamp, type Point } from "motion-utils"
 import { spring } from "../../animation/generators/spring"
 import type { SpringOptions } from "../../animation/types"
 import { readStyleValue, styleSubjectEffect } from "../../effects/style"
-import { svgSubjectEffect } from "../../effects/svg"
 import { cancelFrame, frame } from "../../frameloop"
 import { time } from "../../frameloop/sync-time"
 import type { MotionNode } from "../../node/MotionNode"
 import { nodeStore, visualElementStore } from "../../render/store"
 import { activeScope, addToScope } from "../../scope/active"
-import { isSVGElement } from "../../utils/is-svg-element"
 import { mixNumber } from "../../utils/mix/number"
 import {
     resolveElements,
@@ -855,10 +853,7 @@ const valueKeys = ["scale", "rotate", "x", "y"]
  */
 const getElementValues = (element: HTMLElement | SVGElement) => {
     const node: MotionNode =
-        nodeStore.get(element) ||
-        (isSVGElement(element) ? svgSubjectEffect : styleSubjectEffect).node(
-            element as any
-        )
+        nodeStore.get(element) || styleSubjectEffect.node(element)
 
     return valueKeys.map(
         (key) =>

@@ -1,5 +1,5 @@
-import { DOMKeyframesResolver } from "../../animation/keyframes/DOMKeyframesResolver"
 import { addStyleValue, readStyleValue } from "../../effects/style"
+import { layoutProjection } from "../../gestures/drag/projection"
 import { MotionNode } from "../../node/MotionNode"
 import type { MotionValue } from "../../value"
 import type { IProjectionNode } from "../../projection/node/types"
@@ -13,8 +13,8 @@ import {
 } from "../utils/reduced-motion"
 
 /**
- * The node of an HTML element that has a projection node but no motion
- * component: one that `animateLayout()` or `drag()` is given. It has
+ * The node of an HTML element that `animateLayout()` or `drag()` is given
+ * and that has no motion component. It has
  * the parts of a VisualElement that a projection node and drag controls
  * use, without props, variants or features.
  */
@@ -29,8 +29,6 @@ export class HTMLNode extends MotionNode<HTMLElement> {
 
     bind = addStyleValue
 
-    KeyframeResolver = DOMKeyframesResolver
-
     constructor(element: HTMLElement) {
         super()
         this.current = element
@@ -39,11 +37,14 @@ export class HTMLNode extends MotionNode<HTMLElement> {
     }
 
     /**
-     * An element's computed transform includes its projection
-     * transform, so a transform the node has no value for is its default.
+     * While the node has a projection node or a drag, the element's
+     * computed transform is the one this node renders, and values can't
+     * all be told apart in a matrix. One the node has no value for is its
+     * default. Otherwise it's read from the element.
      */
     read = (element: HTMLElement, key: string) =>
-        this.projection && transformProps.has(key)
+        transformProps.has(key) &&
+        (this.projection || layoutProjection.dragged.has(element))
             ? defaultTransformValue(key)
             : readStyleValue(element, key)
 

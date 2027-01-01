@@ -1,7 +1,7 @@
 /**
  * drag() measures the element's layout to resolve constraints. Without
- * animateLayout() in the bundle it uses a measurement-only node, and with
- * it the shared layout projection tree, so run each test against both.
+ * animateLayout() in the bundle it measures the element itself, and with
+ * it uses the shared layout projection tree, so run each test against both.
  */
 type DragModule = typeof import("..")
 type Utils = typeof import("./utils")

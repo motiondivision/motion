@@ -238,7 +238,7 @@ export abstract class VisualElement<
     /**
      * Cleanup functions for active features (hover/tap/exit etc)
      */
-    private features: {
+    protected features: {
         [K in keyof FeatureDefinitions]?: Feature<Instance>
     } = {}
 

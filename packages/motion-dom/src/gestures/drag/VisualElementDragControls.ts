@@ -4,13 +4,12 @@ import { getVariableValue } from "../../animation/utils/css-variables-conversion
 import { isCSSVariableToken } from "../../animation/utils/is-css-variable"
 import { addDomEvent } from "../../events/add-dom-event"
 import { addPointerEvent } from "../../events/add-pointer-event"
-import { frame } from "../../frameloop/frame"
+import { cancelFrame, frame } from "../../frameloop/frame"
 import type { MotionNodeOptions } from "../../node/types"
 import {
     convertBoundingBoxToBox,
     convertBoxToBoundingBox,
 } from "../../projection/geometry/conversion"
-import { calcLength } from "../../projection/geometry/delta-calc"
 import { createBox } from "../../projection/geometry/models"
 import type {
     IProjectionNode,
@@ -18,6 +17,7 @@ import type {
 } from "../../projection/node/types"
 import { eachAxis } from "../../projection/utils/each-axis"
 import { measurePageBox } from "../../projection/utils/measure"
+import { readTransformValue } from "../../render/dom/parse-transform"
 import type { VisualElement } from "../../render/VisualElement"
 import { addToScope } from "../../scope/active"
 import { mixNumber } from "../../utils/mix/number"
@@ -32,7 +32,7 @@ import { setDragLock } from "./state/set-active"
 import type { DragPointConstraint, ResolvedConstraints } from "./types"
 import {
     applyConstraints,
-    calcOrigin,
+    calcDragProgress,
     calcRelativeAxisConstraints,
     calcViewportConstraints,
     defaultElastic,
@@ -130,18 +130,24 @@ export class BaseDragControls {
     private scroll?: string
 
     /**
+     * Measure ref constraints. Set while these controls are listening.
+     */
+    private measureConstraints?: VoidFunction
+
+    /**
+     * Stop listening to the element's projection node.
+     */
+    private stopProjection?: VoidFunction
+
+    /**
      * The per-axis resolved elastic values.
      */
     elastic = createBox()
 
     /**
-     * The latest pointer event. Used as fallback when the `cancel` and `stop` functions are called without arguments.
+     * Fallbacks for a programmatic stop() without a pointer event.
      */
     private latestPointerEvent?: PointerEvent | null
-
-    /**
-     * The latest pan info. Used as fallback when the `cancel` and `stop` functions are called without arguments.
-     */
     private latestPanInfo?: PanInfo | null
 
     /**
@@ -194,13 +200,13 @@ export class BaseDragControls {
             const { projection } = this.visualElement
 
             /**
-             * A measure-only node (domDrag) isn't measured again when a
-             * render moves the element, so measure it now. This also
-             * measures ref constraints again, via its "measure" listener.
+             * Without a projection node, nothing measures ref constraints
+             * again when a render moves the element, so measure them now.
+             * Their element might not have existed when drag started.
              */
-            if (projection?.isMeasureOnly) {
-                measureScroll(projection)
-                projection.updateLayout()
+            if (!projection?.layout) {
+                this.constraints = false
+                this.measureConstraints?.()
             }
 
             this.resolveConstraints()
@@ -214,36 +220,7 @@ export class BaseDragControls {
              * Record gesture origin and pointer offset
              */
             eachAxis((axis) => {
-                let current = this.getAxisMotionValue(axis).get() || 0
-
-                /**
-                 * If the MotionValue is a CSS variable, like "var(--y)",
-                 * resolve it so it can be converted to px below.
-                 */
-                if (isCSSVariableToken(current)) {
-                    current =
-                        getVariableValue(
-                            current,
-                            this.visualElement.current!
-                        ) || 0
-                }
-
-                /**
-                 * If the MotionValue is a px or percentage value convert to px
-                 */
-                if (px.test(current)) {
-                    current = parseFloat(current)
-                } else if (percent.test(current)) {
-                    const measuredAxis = projection?.layout?.layoutBox[axis]
-
-                    if (measuredAxis) {
-                        current =
-                            calcLength(measuredAxis) *
-                            (parseFloat(current) / 100)
-                    }
-                }
-
-                this.originPoint[axis] = current
+                this.originPoint[axis] = this.readPosition(axis)
             })
 
             this.point =
@@ -404,7 +381,7 @@ export class BaseDragControls {
         this.panSession = undefined
     }
 
-    private updateAxis(axis: DragDirection, offset?: Point) {
+    private updateAxis(axis: DragDirection, offset: Point) {
         /**
          * Read drag per axis: a callback fired while updating the x axis
          * can synchronously re-render with new props.
@@ -412,7 +389,7 @@ export class BaseDragControls {
         const { drag } = this.readProps()
 
         // If we're not dragging this axis, do an early return.
-        if (!offset || !shouldDrag(axis, drag, this.currentDirection)) return
+        if (!shouldDrag(axis, drag, this.currentDirection)) return
 
         const axisValue = this.getAxisMotionValue(axis)
         let next = this.originPoint[axis] + offset[axis]
@@ -430,6 +407,8 @@ export class BaseDragControls {
         const { dragConstraints, dragElastic } = this.getProps()
 
         if (isElementConstraints(dragConstraints)) {
+            const { projection } = this.visualElement
+
             /**
              * Ref constraints are measured with the layout. Scrolling a
              * `layoutScroll` ancestor since can move the element relative
@@ -439,7 +418,7 @@ export class BaseDragControls {
              */
             if (
                 !this.constraints ||
-                this.scroll !== measureScroll(this.visualElement.projection!)
+                (projection && this.scroll !== measureScroll(projection))
             ) {
                 this.constraints = this.resolveRefConstraints()
             }
@@ -475,9 +454,7 @@ export class BaseDragControls {
             )
 
         const { projection } = this.visualElement
-
-        // TODO
-        if (!projection || !projection.layout) return false
+        const layoutBox = projection?.layout?.layoutBox
 
         /**
          * Refresh the scroll offsets of the root and `layoutScroll`
@@ -487,22 +464,33 @@ export class BaseDragControls {
          * browser restoring scroll on refresh, or an ancestor layout effect
          * running after this element's mount (#2829).
          */
-        this.scroll = measureScroll(projection)
+        if (projection) this.scroll = measureScroll(projection)
 
-        const constraintsBox = measurePageBox(
-            constraintsElement as HTMLElement,
-            projection.root!,
-            this.visualElement.getTransformPagePoint()
-        )
+        /**
+         * Without a layout to compare them with, the constraints and the
+         * element are both measured in the viewport.
+         */
+        const measure = (element: HTMLElement) =>
+            measurePageBox(
+                element,
+                layoutBox ? projection.root : {},
+                this.visualElement.getTransformPagePoint()
+            )
+        const constraintsBox = measure(constraintsElement as HTMLElement)
 
         /**
          * layoutBox removes the scroll of `layoutScroll` ancestors, so
          * remove it from the constraints box too.
          */
-        let measuredConstraints = calcViewportConstraints(
-            projection.layout.layoutBox,
-            projection.removeElementScroll(constraintsBox)
-        )
+        let measuredConstraints = layoutBox
+            ? calcViewportConstraints(
+                  layoutBox,
+                  projection.removeElementScroll(constraintsBox)
+              )
+            : calcViewportConstraints(
+                  this.withTransform(this.getBaseTransform(), measure),
+                  constraintsBox
+              )
 
         /**
          * If there's an onMeasureDragConstraints listener we call it and
@@ -549,10 +537,11 @@ export class BaseDragControls {
             ...dragTransition,
         }
 
+        const axes = dragAxes || drag
         const axisVelocity = (axis: DragDirection) =>
             dragMomentum &&
             !(this.point && dragSnapToOrigin) &&
-            shouldDrag(axis, dragAxes || drag, this.currentDirection)
+            shouldDrag(axis, axes, this.currentDirection)
                 ? velocity[axis]
                 : 0
 
@@ -568,23 +557,14 @@ export class BaseDragControls {
         const constraints: Partial<ResolvedConstraints> = this.constraints || {}
 
         const momentumAnimations = eachAxis((axis) => {
-            if (!shouldDrag(axis, dragAxes || drag, this.currentDirection)) {
-                return
-            }
+            if (!shouldDrag(axis, axes, this.currentDirection)) return
 
-            let transition = constraints[axis] || {}
-
-            if (
-                dragSnapToOrigin === true ||
-                (dragSnapToOrigin as unknown) === axis
-            )
-                transition = { min: 0, max: 0 }
-
+            const snap = dragSnapToOrigin === true || dragSnapToOrigin === axis
             const inertia: ValueAnimationTransition<number> = {
                 type: "inertia",
                 velocity: axisVelocity(axis),
                 ...options,
-                ...transition,
+                ...(snap ? { min: 0, max: 0 } : constraints[axis]),
             }
 
             const value = this.getAxisMotionValue(axis)
@@ -592,7 +572,6 @@ export class BaseDragControls {
             return this.releaseAxis(axis, value, inertia, this.visualElement)
         })
 
-        // Run all animations and then resolve the new drag constraints.
         return Promise.all(momentumAnimations).then(onDragTransitionEnd)
     }
 
@@ -607,17 +586,13 @@ export class BaseDragControls {
      * - Otherwise, we apply the delta to the x/y motion values.
      */
     getAxisMotionValue(axis: DragDirection) {
-        const dragKey =
-            `_drag${axis.toUpperCase()}` as `_drag${Uppercase<DragDirection>}`
         const props = this.readProps()
-        const externalMotionValue = props[dragKey]
-
-        return externalMotionValue
-            ? externalMotionValue
-            : this.visualElement.getValue(
-                  axis,
-                  this.visualElement.latestValues[axis] ?? 0
-              )
+        const external = axis === "x" ? props._dragX : props._dragY
+        const { visualElement } = this
+        return (
+            external ||
+            visualElement.getValue(axis, visualElement.latestValues[axis] ?? 0)
+        )
     }
 
     /**
@@ -655,7 +630,6 @@ export class BaseDragControls {
         const { projection } = this.visualElement
         if (
             !isElementConstraints(dragConstraints) ||
-            !projection ||
             !this.constraints
         )
             return
@@ -670,25 +644,23 @@ export class BaseDragControls {
          * Record the relative position of the dragged element relative to the
          * constraints box and save as a progress value.
          */
-        const constraints = this.constraints as ResolvedConstraints
+        const constraints = this.constraints
         const boxProgress = { x: 0, y: 0 }
         eachAxis((axis) => {
-            const latest = this.getAxisMotionValue(axis).get()
-            boxProgress[axis] = calcOrigin(
-                { min: latest, max: latest },
-                constraints[axis] as Axis
+            boxProgress[axis] = calcDragProgress(
+                this.readPosition(axis),
+                constraints[axis]
             )
         })
 
         /**
          * Update the layout of this element and resolve the latest drag constraints
          */
-        const { transformTemplate } = this.visualElement.getProps()
-        this.visualElement.current.style.transform = transformTemplate
-            ? transformTemplate({}, "")
-            : "none"
-        projection.root?.updateScroll()
-        projection.updateLayout()
+        if (projection) {
+            this.visualElement.current.style.transform = this.getBaseTransform()
+            projection.root?.updateScroll()
+            projection.updateLayout()
+        }
 
         /**
          * Reset constraints so resolveConstraints() will recalculate them
@@ -728,6 +700,66 @@ export class BaseDragControls {
     }
 
     /**
+     * An axis's value in px, the unit of pointer offsets and constraints.
+     * A CSS variable is resolved first. px and % values are converted
+     * directly. Any other unit, or calc(), is resolved by the browser.
+     */
+    private readPosition(axis: DragDirection): number {
+        const element = this.visualElement.current!
+        let current = this.getAxisMotionValue(axis).get() || 0
+
+        if (isCSSVariableToken(current)) {
+            current = getVariableValue(current, element) || 0
+        }
+
+        if (typeof current !== "string") return current
+        if (px.test(current)) return parseFloat(current)
+
+        /**
+         * A translate percentage is of the element's own size, which its
+         * transform doesn't change. An SVG element has no offset size, so
+         * the browser resolves it below.
+         */
+        if (percent.test(current) && "offsetWidth" in element) {
+            return (
+                (element[axis === "x" ? "offsetWidth" : "offsetHeight"] *
+                    parseFloat(current)) /
+                100
+            )
+        }
+
+        return this.withTransform(
+            `translate${axis.toUpperCase()}(${current})`,
+            (el) => readTransformValue(el, axis)
+        )
+    }
+
+    /**
+     * The transform the element has at its origin.
+     */
+    private getBaseTransform(): string {
+        const { transformTemplate } = this.visualElement.getProps()
+        return transformTemplate ? transformTemplate({}, "") : "none"
+    }
+
+    /**
+     * Read the element with another transform. Restoring its own in the
+     * same task doesn't paint.
+     */
+    private withTransform<T>(
+        transform: string,
+        read: (element: HTMLElement) => T
+    ): T {
+        const element = this.visualElement.current!
+        const { style } = element
+        const prev = style.transform
+        style.transform = transform
+        const result = read(element)
+        style.transform = prev
+        return result
+    }
+
+    /**
      * Start dragging from a press on the element, unless its props say
      * not to.
      */
@@ -752,10 +784,67 @@ export class BaseDragControls {
         }
     }
 
+    /**
+     * Listen to the element's projection node. It might not have one, or be
+     * given it once these controls are listening (see its `mount`).
+     */
+    followProjection() {
+        const { measureConstraints } = this
+        const { projection } = this.visualElement
+        if (!measureConstraints || !projection) return
+
+        this.stopProjection?.()
+        if (this.isDragging) projection.isAnimationBlocked = true
+
+        const stopMeasure = projection.addEventListener(
+            "measure",
+            measureConstraints
+        )
+
+        /**
+         * If the element's layout changes, calculate the delta and apply that to
+         * the drag gesture's origin point.
+         */
+        const stopUpdate = projection.addEventListener("didUpdate", (({
+            delta,
+            hasLayoutChanged,
+        }: LayoutUpdateData) => {
+            if (this.isDragging && hasLayoutChanged) {
+                eachAxis((axis) => {
+                    /**
+                     * Only compensate axes this gesture drags. A
+                     * non-drag axis follows its layout instead, as
+                     * nothing would ever move it back (e.g. snapping
+                     * to origin only animates drag axes).
+                     */
+                    if (
+                        !shouldDrag(
+                            axis,
+                            this.getProps().drag,
+                            this.currentDirection
+                        )
+                    )
+                        return
+
+                    const motionValue = this.getAxisMotionValue(axis)
+                    this.originPoint[axis] += delta[axis].translate
+                    motionValue.set(motionValue.get() + delta[axis].translate)
+                })
+
+                this.visualElement.render()
+            }
+        }) as any)
+
+        this.stopProjection = () => {
+            stopMeasure()
+            stopUpdate()
+        }
+    }
+
     addListeners() {
-        if (!this.visualElement.current) return
-        elementDragControls.set(this.visualElement, this)
         const element = this.visualElement.current
+        if (!element) return
+        elementDragControls.set(this.visualElement, this)
 
         /**
          * Attach a pointerdown event listener on this DOM element to initiate drag tracking.
@@ -774,88 +863,49 @@ export class BaseDragControls {
          */
         let stopResizeObservers: VoidFunction | undefined
 
-        const measureDragConstraints = () => {
+        const onResize = () => this.scalePositionWithinConstraints()
+        const measureConstraints = () => {
             const { dragConstraints } = this.getProps()
             const constraintsElement =
                 isElementConstraints(dragConstraints) &&
                 resolveConstraintsElement(dragConstraints)
 
-            if (constraintsElement) {
+            if (constraintsElement && this.visualElement.current) {
                 this.constraints = this.resolveRefConstraints()
 
                 if (!stopResizeObservers) {
                     stopResizeObservers = startResizeObservers(
                         element,
                         constraintsElement as HTMLElement,
-                        () => this.scalePositionWithinConstraints()
+                        onResize
                     )
                 }
             }
         }
 
+        this.measureConstraints = measureConstraints
+        this.followProjection()
+
         const { projection } = this.visualElement
-
-        const stopMeasureLayoutListener = projection!.addEventListener(
-            "measure",
-            measureDragConstraints
-        )
-
-        if (!projection!.layout) {
-            projection!.root?.updateScroll()
-            projection!.updateLayout()
+        if (projection && !projection.layout) {
+            projection.root?.updateScroll()
+            projection.updateLayout()
         }
 
-        frame.read(measureDragConstraints)
+        frame.read(measureConstraints)
 
         /**
          * Attach a window resize listener to scale the draggable target within its defined
          * constraints as the window resizes.
          */
-        const stopResizeListener = addDomEvent(window, "resize", () =>
-            this.scalePositionWithinConstraints()
-        )
-
-        /**
-         * If the element's layout changes, calculate the delta and apply that to
-         * the drag gesture's origin point.
-         */
-        const stopLayoutUpdateListener = projection!.addEventListener(
-            "didUpdate",
-            (({ delta, hasLayoutChanged }: LayoutUpdateData) => {
-                if (this.isDragging && hasLayoutChanged) {
-                    eachAxis((axis) => {
-                        /**
-                         * Only compensate axes this gesture drags. A
-                         * non-drag axis follows its layout instead, as
-                         * nothing would ever move it back (e.g. snapping
-                         * to origin only animates drag axes).
-                         */
-                        if (
-                            !shouldDrag(
-                                axis,
-                                this.getProps().drag,
-                                this.currentDirection
-                            )
-                        )
-                            return
-
-                        const motionValue = this.getAxisMotionValue(axis)
-                        this.originPoint[axis] += delta[axis].translate
-                        motionValue.set(
-                            motionValue.get() + delta[axis].translate
-                        )
-                    })
-
-                    this.visualElement.render()
-                }
-            }) as any
-        )
+        const stopResizeListener = addDomEvent(window, "resize", onResize)
 
         return () => {
             stopResizeListener()
             stopPointerListener()
-            stopMeasureLayoutListener()
-            stopLayoutUpdateListener()
+            cancelFrame(measureConstraints)
+            this.stopProjection?.()
+            this.measureConstraints = undefined
             stopResizeObservers?.()
         }
     }

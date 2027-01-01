@@ -29,7 +29,7 @@ test("drag() works without the layout projection system", async () => {
     })
     await nextFrame()
 
-    expect(visualElementStore.get(element)?.projection?.instance).toBe(element)
+    expect(visualElementStore.get(element)!.projection).toBeUndefined()
 
     const pointer = await gesture(element).to(1, 1)
     await pointer.to(500, 500)
@@ -39,7 +39,6 @@ test("drag() works without the layout projection system", async () => {
     expect(values(element)).toEqual({ x: 100, y: 100 })
 
     stop()
-    expect(visualElementStore.get(element)?.projection).toBe(undefined)
 })
 
 test("An element can drag again after drag() stops", async () => {

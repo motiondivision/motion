@@ -106,14 +106,6 @@ const switchLayoutId = (projection: IProjectionNode, layoutId?: string) => {
 }
 
 /**
- * A component's projection node, once it has one that takes part in layout
- * updates. A component that fetches the layout feature renders this before
- * it arrives, and one with only drag has a node that only measures.
- */
-const nodeOf = ({ projection }: VisualElement) =>
-    projection?.isMeasureOnly ? undefined : projection
-
-/**
  * Drives a component's projection node from React's commit. A class, for
  * getSnapshotBeforeUpdate: the only point React gives to measure a layout
  * before it changes.
@@ -143,7 +135,7 @@ export class MeasureLayoutWithContext extends Component<MeasureProps> {
     attach() {
         const { visualElement, layoutGroup, switchLayoutGroup, layoutId } =
             this.props
-        const projection = nodeOf(visualElement)
+        const { projection } = visualElement
 
         globalProjectionState.hasEverUpdated = true
 

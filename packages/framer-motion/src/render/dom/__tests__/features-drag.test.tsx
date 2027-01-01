@@ -42,7 +42,7 @@ describe("domDrag feature bundle", () => {
         jest.restoreAllMocks()
     })
 
-    test("uses lightweight measurement node without loading layout projection", async () => {
+    test("drags without loading layout projection", async () => {
         const { container } = render(
             <LazyMotion features={domDrag}>
                 <m.div id="draggable" drag />
@@ -64,9 +64,7 @@ describe("domDrag feature bundle", () => {
             container.querySelector("#animated")!
         )!
 
-        expect(dragVE.projection).toBeDefined()
-        expect(dragVE.projection.isMeasureOnly).toBe(true)
-        expect(dragVE.projection).not.toBeInstanceOf(HTMLProjectionNode)
+        expect(dragVE.projection).toBeUndefined()
         expect(animVE.projection).toBeUndefined()
     })
 
@@ -214,6 +212,71 @@ describe("domDrag feature bundle", () => {
         await nextFrame()
 
         expect(x.get()).toBe(100)
+    })
+
+    test("applies ref dragConstraints to an SVG element", async () => {
+        const onMeasure = jest.fn()
+
+        jest.spyOn(
+            Element.prototype,
+            "getBoundingClientRect"
+        ).mockImplementation(function (this: Element) {
+            return this.id === "container"
+                ? makeRect(0, 0, 400, 200)
+                : makeRect(50, 50, 100, 100)
+        })
+
+        const Component = () => {
+            const ref = useRef<HTMLDivElement>(null)
+            return (
+                <LazyMotion features={domDrag}>
+                    <div ref={ref} id="container">
+                        <svg>
+                            <m.rect
+                                drag
+                                dragConstraints={ref}
+                                onMeasureDragConstraints={onMeasure}
+                            />
+                        </svg>
+                    </div>
+                </LazyMotion>
+            )
+        }
+
+        render(<Component />)
+        await nextFrame()
+
+        expect(onMeasure).toHaveBeenLastCalledWith({
+            left: -50,
+            right: 250,
+            top: -50,
+            bottom: 50,
+        })
+    })
+
+    test("an element with ref dragConstraints can unmount before they're measured", async () => {
+        const onMeasure = jest.fn()
+        const Component = ({ isVisible = true }) => {
+            const ref = useRef<HTMLDivElement>(null)
+            return (
+                <LazyMotion features={domDrag}>
+                    <div ref={ref}>
+                        {isVisible && (
+                            <m.div
+                                drag
+                                dragConstraints={ref}
+                                onMeasureDragConstraints={onMeasure}
+                            />
+                        )}
+                    </div>
+                </LazyMotion>
+            )
+        }
+
+        const { rerender } = render(<Component />)
+        rerender(<Component isVisible={false} />)
+        await nextFrame()
+        expect(onMeasure).not.toHaveBeenCalled()
     })
 
     test("measures ref dragConstraints again after a re-render moves the element", async () => {
@@ -392,32 +455,48 @@ describe("domDrag feature bundle", () => {
         expect(onDragStart).toHaveBeenCalledTimes(1)
     })
 
-    test("unmounts and remounts measurement node cleanly", async () => {
+    test("an element can drag after it unmounts and remounts", async () => {
         const { container, unmount } = render(
             <LazyMotion features={domDrag}>
-                <m.div id="box" drag />
+                <m.div id="box" drag dragMomentum={false} />
             </LazyMotion>
         )
         await nextFrame()
 
         const element = container.querySelector("#box")! as HTMLElement
         const visualElement = visualElementStore.get(element)!
-        expect(visualElement.projection?.isMeasureOnly).toBe(true)
-        expect(visualElement.projection?.instance).toBe(element)
-
         unmount()
-        expect(visualElement.projection?.instance).toBeUndefined()
 
         // Simulate StrictMode / Activity remount without re-render
-        expect(() => visualElement.mount(element)).not.toThrow()
-        expect(visualElement.projection?.instance).toBe(element)
+        document.body.appendChild(element)
+        visualElement.mount(element)
+        visualElement.updateFeatures()
+
+        const press = (type: string, target: Element, page: number) => {
+            const event = new PointerEvent(type, {
+                isPrimary: true,
+                bubbles: true,
+            })
+            Object.assign(event, { pageX: page, pageY: page })
+            fireEvent(target, event)
+        }
+        press("pointerdown", element, 0)
+        press("pointermove", document.body, 1)
+        await dragFrame.postRender()
+        press("pointermove", document.body, 50)
+        await dragFrame.postRender()
+        press("pointerup", document.body, 50)
+
+        expect(visualElement.getValue("x")!.get()).toBe(50)
+        visualElement.unmount()
+        element.remove()
     })
 
     /**
      * Runs last because loading domMax registers layout globally on
      * featureDefinitions.
      */
-    test("seamlessly upgrades to HTMLProjectionNode when domMax loads later", async () => {
+    test("is given a projection node when domMax loads later", async () => {
         const x = motionValue(0)
         const Component = ({ features }: { features: FeatureBundle }) => (
             <LazyMotion features={features}>
@@ -434,7 +513,7 @@ describe("domDrag feature bundle", () => {
 
         const element = container.querySelector("#box")!
         const visualElement = visualElementStore.get(element)!
-        expect(visualElement.projection.isMeasureOnly).toBe(true)
+        expect(visualElement.projection).toBeUndefined()
 
         rerender(<Component features={domMax} />)
         await nextFrame()
@@ -442,7 +521,7 @@ describe("domDrag feature bundle", () => {
         expect(visualElement.projection).toBeInstanceOf(HTMLProjectionNode)
         expect(visualElement.projection.instance).toBe(element)
 
-        // Drag + layout didUpdate compensation should now work on the upgraded node
+        // Drag + layout didUpdate compensation works with a node made after the drag controls
         const pointer = await drag(element).to(100, 0)
         expect(x.get()).toBe(100)
 
