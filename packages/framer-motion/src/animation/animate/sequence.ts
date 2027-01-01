@@ -27,17 +27,11 @@ export function animateSequence(
      */
     const processedSequence = sequence.map((segment) => {
         if (Array.isArray(segment) && typeof segment[0] === "function") {
-            const callback = segment[0] as (value: any) => void
+            const [callback, ...rest] = segment as any[]
             const mv = motionValue(0)
             mv.on("change", callback)
 
-            if (segment.length === 1) {
-                return [mv, [0, 1]] as any
-            } else if (segment.length === 2) {
-                return [mv, [0, 1], segment[1]] as any
-            } else {
-                return [mv, segment[1], segment[2]] as any
-            }
+            return [mv, ...(rest.length > 1 ? rest : [[0, 1], ...rest])] as any
         }
         return segment
     }) as AnimationSequence

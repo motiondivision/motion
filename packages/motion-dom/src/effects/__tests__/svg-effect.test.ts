@@ -1,5 +1,6 @@
 import { frame } from "../../frameloop"
 import { motionValue } from "../../value"
+import { styleEffect } from "../style"
 import { readSVGValue, svgEffect } from "../svg"
 
 async function nextFrame() {
@@ -344,6 +345,25 @@ describe("svgEffect", () => {
         // Verify values didn't change after cleanup
         expect(element.getAttribute("stroke-dashoffset")).toBe("-0.25")
         expect(element.getAttribute("stroke-dasharray")).toBe("3 2")
+    })
+
+    test("adds to the transform of an element a style effect reached first", async () => {
+        const element = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "circle"
+        )
+        const scale = motionValue(2)
+        styleEffect(element, { scale })
+        await nextFrame()
+
+        svgEffect(element, { rotate: motionValue(20) })
+        await nextFrame()
+        expect(element.style.transform).toBe("scale(2) rotate(20deg)")
+        expect(svgEffect.get(element, "scale")).toBe(scale)
+
+        scale.set(3)
+        await nextFrame()
+        expect(element.style.transform).toBe("scale(3) rotate(20deg)")
     })
 })
 

@@ -1,11 +1,5 @@
 import { Feature } from "motion-dom"
-import { MotionProps } from "../../types"
 import { observeIntersection } from "./observers"
-
-const thresholdNames = {
-    some: 0,
-    all: 1,
-}
 
 export class InViewFeature extends Feature<Element> {
     private hasEnteredView?: boolean
@@ -23,10 +17,10 @@ export class InViewFeature extends Feature<Element> {
         if (once && this.hasEnteredView) return
 
         const options = {
-            root: root ? root.current : undefined,
+            root: root?.current,
             rootMargin,
             threshold:
-                typeof amount === "number" ? amount : thresholdNames[amount],
+                typeof amount === "number" ? amount : amount === "all" ? 1 : 0,
         }
 
         const onIntersectionUpdate = (entry: IntersectionObserverEntry) => {
@@ -39,13 +33,7 @@ export class InViewFeature extends Feature<Element> {
 
             this.isInView = isIntersecting
 
-            /**
-             * Handle hasEnteredView. If this is only meant to run once, and
-             * element isn't visible, early return. Otherwise set hasEnteredView to true.
-             */
-            if (once && !isIntersecting && this.hasEnteredView) {
-                return
-            } else if (isIntersecting) {
+            if (isIntersecting) {
                 this.hasEnteredView = true
 
                 /**
@@ -78,29 +66,20 @@ export class InViewFeature extends Feature<Element> {
     }
 
     update() {
-        if (typeof IntersectionObserver === "undefined") return
+        const { viewport = {} } = this.node.props
+        const { viewport: prevViewport = {} } = this.node.prevProps!
 
-        const { props, prevProps } = this.node
-        const hasOptionsChanged = ["amount", "margin", "root"].some(
-            hasViewportOptionChanged(props, prevProps)
-        )
-
-        if (hasOptionsChanged) {
+        if (
+            viewport.amount !== prevViewport.amount ||
+            viewport.margin !== prevViewport.margin ||
+            viewport.root !== prevViewport.root
+        ) {
             this.startObserver()
         }
     }
 
     unmount() {
         this.stopObserver?.()
-        this.hasEnteredView = false
-        this.isInView = false
+        this.hasEnteredView = this.isInView = false
     }
-}
-
-function hasViewportOptionChanged(
-    { viewport = {} }: MotionProps,
-    { viewport: prevViewport = {} }: MotionProps = {}
-) {
-    return (name: keyof typeof viewport) =>
-        viewport[name] !== prevViewport[name]
 }

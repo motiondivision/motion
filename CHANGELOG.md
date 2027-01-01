@@ -4,6 +4,12 @@ Motion adheres to [Semantic Versioning](http://semver.org/).
 
 Undocumented APIs should be considered internal and may change without warning.
 
+## [Unreleased]
+
+### Changed
+
+-   Published code now targets ES2022 (Safari 14, Chrome 85, Firefox 79 and later).
+
 ## [15.1.0] 2026-12-30
 
 ### Added

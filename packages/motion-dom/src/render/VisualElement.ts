@@ -14,6 +14,7 @@ import { cancelFrame, frame } from "../frameloop"
 import { microtask } from "../frameloop/microtask"
 import type { MotionNodeOptions } from "../node/types"
 import { createBox } from "../projection/geometry/models"
+import type { InitialPromotionConfig } from "../projection/node/types"
 import type { MotionValue } from "../value"
 import { complex } from "../value/types/complex"
 import { getAnimatableNone } from "../value/types/utils/animatable-none"
@@ -42,16 +43,6 @@ import {
     initPrefersReducedMotion,
     prefersReducedMotion,
 } from "./utils/reduced-motion"
-
-const propEventHandlers = [
-    "AnimationStart",
-    "AnimationComplete",
-    "Update",
-    "BeforeLayoutMeasure",
-    "LayoutMeasure",
-    "LayoutAnimationStart",
-    "LayoutAnimationComplete",
-] as const
 
 /**
  * Motion style type - a subset of CSS properties that can contain motion values
@@ -162,6 +153,18 @@ export abstract class VisualElement<
      */
     isVariantNode: boolean
     isControllingVariants: boolean
+
+    /**
+     * The mounted component that measures this element's layout. It's told
+     * of a projection node made after it mounted.
+     */
+    measurer?: { attach: VoidFunction }
+
+    /**
+     * How the element's projection node is first promoted, for a node made
+     * after the element's component rendered.
+     */
+    promotion?: InitialPromotionConfig
 
     /**
      * If this component is part of the variant tree, it should track
@@ -282,19 +285,11 @@ export abstract class VisualElement<
     private hasBeenMounted?: boolean
 
     /**
-     * An object containing a SubscriptionManager for each active event.
+     * A SubscriptionManager for each event subscribed to via on(). Listeners
+     * given as props, like onUpdate, are called by notify() instead.
      */
     private events: {
         [key: string]: SubscriptionManager<any>
-    } = {}
-
-    /**
-     * An object containing an unsubscribe function for each prop event subscription.
-     * For example, every "Update" event can have multiple subscribers via
-     * VisualElement.on(), but only one of those can be defined via the onUpdate prop.
-     */
-    private propEventSubscriptions: {
-        [key: string]: VoidFunction | undefined
     } = {}
 
     constructor(
@@ -689,7 +684,7 @@ export abstract class VisualElement<
             (props.transformTemplate && !transformTemplate) ||
             (props.onUpdate && !onUpdate)
         ) {
-            transformGroups.get(this.current!)?.demote()
+            transformGroups.get(this.current!)?.demote_()
         }
 
         this.prevProps = this.props
@@ -697,23 +692,6 @@ export abstract class VisualElement<
 
         this.prevPresenceContext = this.presenceContext
         this.presenceContext = presenceContext
-
-        /**
-         * Update prop event handlers ie onAnimationStart, onAnimationComplete
-         */
-        for (let i = 0; i < propEventHandlers.length; i++) {
-            const key = propEventHandlers[i]
-            const listener = props[("on" + key) as keyof typeof props]
-
-            /**
-             * Replaced rather than deleted, as delete is slow even when
-             * there's nothing to remove.
-             */
-            this.propEventSubscriptions[key]?.()
-            this.propEventSubscriptions[key] = listener
-                ? this.on(key as any, listener)
-                : undefined
-        }
 
         this.prevMotionValues = updateMotionValuesFromProps(
             this,
@@ -823,6 +801,13 @@ export abstract class VisualElement<
         eventName: EventName,
         ...args: any
     ) {
+        /**
+         * The listener given as a prop, e.g. onUpdate, which only hears
+         * events while the element is mounted.
+         */
+        const listener = this.current && (this.props as any)["on" + eventName]
+        listener && listener(...args)
+
         this.events[eventName]?.notify(...args)
     }
 

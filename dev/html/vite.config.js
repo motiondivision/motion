@@ -1,4 +1,5 @@
 import { defineConfig } from "vite"
+import { compileForOldBrowsers } from "../inc/vite-old-browsers.mjs"
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -6,6 +7,7 @@ export default defineConfig({
         port: 8000,
         hmr: false,
     },
+    plugins: [compileForOldBrowsers()],
     build: {
         rollupOptions: {
             input: [

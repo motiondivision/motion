@@ -43,6 +43,11 @@ interface ViewResult {
     boxGroup: number | null
     boxOld: number | null
     boxOldEasing: string | null
+    name: string
+    otherName: string
+    afterName: string
+    hasStyleAfter: boolean
+    views: Record<"old" | "new", Record<string, string[][]>>
     error: string | null
 }
 
@@ -553,4 +558,60 @@ test.describe("animateView() target resolution", () => {
         // the additive plus-lighter blend must be dropped (else a bright streak).
         expect(result.blendKept).toBe(false)
     })
+
+    test("enter/exit win over new/old, and enter starts from the exit value", async ({
+        page,
+    }) => {
+        await page.goto("view/view-presence.html")
+        const result = await readResult(page)
+        test.skip(!result.supported, "No startViewTransition support")
+
+        expect(result.error).toBeNull()
+        // One animation per property: the browser's own fades are replaced, and
+        // .new()/.old() only add the properties that .enter()/.exit() don't set.
+        expect(result.views).toEqual({
+            new: {
+                opacity: [["0.5", "1"]],
+                scale: [["0.6", "1"]],
+                rotate: [["10deg", "0deg"]],
+            },
+            old: {
+                opacity: [["1", "0.5"]],
+                scale: [["1", "0.6"]],
+                rotate: [["0deg", "20deg"]],
+            },
+        })
+    })
+
+    /**
+     * Each transition writes names and styles to the same elements. The end of
+     * the earlier one must not remove what the later one has written.
+     */
+    for (const [title, query] of [
+        ["interrupts a running transition", ""],
+        ["interrupts a transition whose update is pending", "?pending"],
+        ["is queued behind another", "?wait"],
+    ]) {
+        test(`an element still morphs when its transition ${title}`, async ({
+            page,
+        }) => {
+            await page.goto(`view/view-interrupt.html${query}`)
+            const result = await readResult(page)
+            test.skip(!result.supported, "No startViewTransition support")
+
+            expect(result.error).toBeNull()
+            expect(result.name).toMatch(/^motion-view-\d+$/)
+            expect(result.pseudos).toContain(
+                `::view-transition-group(${result.name})`
+            )
+            expect(result.cls).toBe("tag")
+            expect(result.css).toContain("animation-timing-function")
+
+            // The earlier transition's other elements are released, and so is
+            // everything once the later transition ends.
+            expect(result.otherName).toBe("none")
+            expect(result.afterName).toBe("none")
+            expect(result.hasStyleAfter).toBe(false)
+        })
+    }
 })

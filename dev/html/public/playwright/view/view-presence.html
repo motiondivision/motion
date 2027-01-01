@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+    <head>
+        <style>
+            .box {
+                width: 100px;
+                height: 100px;
+                background: red;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="box" id="leaver"></div>
+
+        <script type="module" src="/src/imports/view.js"></script>
+        <script type="module">
+            const { animateView } = window.MotionDOM
+
+            window.__view = {
+                ready: false,
+                supported: !!document.startViewTransition,
+                views: {},
+                error: null,
+            }
+
+            // #leaver is replaced by #newcomer, so one only has an old view and
+            // the other only a new view.
+            animateView(
+                () => {
+                    const newcomer = document.createElement("div")
+                    newcomer.className = "box"
+                    newcomer.id = "newcomer"
+                    document.getElementById("leaver").replaceWith(newcomer)
+                },
+                { duration: 3, ease: "linear" }
+            )
+                .add(".box")
+                .new({ opacity: [0.1, 0.2], rotate: ["10deg", "0deg"] })
+                .old({ opacity: [0.3, 0.4], rotate: ["0deg", "20deg"] })
+                .enter({ opacity: 1, scale: 1 })
+                .exit({ opacity: 0.5, scale: [1, 0.6] })
+                .then(
+                    () => {
+                        const { views } = window.__view
+                        for (const { effect } of document.getAnimations()) {
+                            const type = effect?.pseudoElement?.match(
+                                /::view-transition-(old|new)\(motion-view/
+                            )?.[1]
+                            if (!type) continue
+
+                            const keyframes = effect.getKeyframes()
+                            for (const name of ["opacity", "scale", "rotate"]) {
+                                if (keyframes[0][name] === undefined) continue
+                                views[type] ??= {}
+                                views[type][name] ??= []
+                                views[type][name].push(
+                                    keyframes.map((keyframe) => keyframe[name])
+                                )
+                            }
+                        }
+                        window.__view.ready = true
+                    },
+                    (e) => {
+                        window.__view.error = String(e)
+                        window.__view.ready = true
+                    }
+                )
+        </script>
+    </body>
+</html>

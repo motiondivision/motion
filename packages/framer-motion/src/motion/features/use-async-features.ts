@@ -2,34 +2,25 @@
 
 import type { VisualElement } from "motion-dom"
 import { noop, warnOnce } from "motion-utils"
-import { useContext } from "react"
+import { useContext, useRef } from "react"
 import { MotionContext, MotionContextProps } from "../../context/MotionContext"
-import { SwitchLayoutGroupContext } from "../../context/SwitchLayoutGroupContext"
-import { useConstant } from "../../utils/use-constant"
 import { useIsomorphicLayoutEffect } from "../../utils/use-isomorphic-effect"
 import { MotionProps } from "../types"
 import { getInitializedFeatureDefinitions } from "./definitions"
-import { MeasureLayout, measurers } from "./layout/MeasureLayoutShell"
+import { MeasureLayout } from "./layout/MeasureLayoutShell"
 import { loadFeatures } from "./load-features"
 import { FeatureLoader, FeatureLoaders } from "./types"
 
-interface Entry {
-    context?: MotionContextProps
-    promotion?: any
-    mount: () => VoidFunction
-}
-
 /**
- * Each component that can fetch features, by its visual element, and those
- * that are mounted.
+ * The latest context of each mounted component that can fetch features.
  */
-const entries = new WeakMap<VisualElement, Entry>()
-const mounted = new Set<Entry>()
+const mounted = new Set<{ current: MotionContextProps }>()
 
 /**
- * Give a component the projection node it would have made while rendering,
- * had the feature been there. Its ancestors are given theirs first, as a
- * node finds its parent when it's made.
+ * If the feature that makes projection nodes has arrived, give a component
+ * the node it would have made while rendering, had the feature been there.
+ * Its ancestors are given theirs first, as a node finds its parent when
+ * it's made.
  *
  * Nodes are mounted once each has been made, as they are when made while
  * rendering. A node made after another has mounted with its layoutId
@@ -37,7 +28,6 @@ const mounted = new Set<Entry>()
  */
 function ensureNode(
     visualElement: VisualElement | undefined,
-    ProjectionNode: any,
     made?: VisualElement[]
 ) {
     const { projection } = visualElement || {}
@@ -48,12 +38,16 @@ function ensureNode(
      */
     if (!visualElement || (projection && !projection.isMeasureOnly)) return
 
+    const { layout, drag } = getInitializedFeatureDefinitions()
+    const ProjectionNode = layout?.ProjectionNode || drag?.ProjectionNode
+    if (!ProjectionNode) return
+
     /**
      * Every component above is given a node, as each would have made one
      * while rendering. That includes components that don't fetch features
      * themselves, like `m` components.
      */
-    ensureNode(visualElement.parent, ProjectionNode, made)
+    ensureNode(visualElement.parent, made)
 
     /**
      * `create` mounts the node of an element that's there. Without the
@@ -64,7 +58,7 @@ function ensureNode(
     ProjectionNode.create(
         visualElement,
         visualElement.props,
-        entries.get(visualElement)?.promotion
+        visualElement.promotion
     )
     visualElement.current = current
 
@@ -80,19 +74,7 @@ function ensureNode(
 const attachNode = (visualElement: VisualElement) => {
     visualElement.current &&
         visualElement.projection!.mount(visualElement.current)
-    measurers.get(visualElement)?.attach()
-}
-
-/**
- * Give a component its node if the feature that makes them has arrived.
- */
-const project = (entry: Entry, made?: VisualElement[]) => {
-    const { visualElement } = entry.context!
-    const { layout, drag } = getInitializedFeatureDefinitions()
-    const ProjectionNode = layout?.ProjectionNode || drag?.ProjectionNode
-
-    visualElement && entries.set(visualElement, entry)
-    ProjectionNode && ensureNode(visualElement, ProjectionNode, made)
+    visualElement.measurer?.attach()
 }
 
 /**
@@ -104,35 +86,17 @@ const notify = (keys: FeatureLoader["keys"]) => {
     const definitions = getInitializedFeatureDefinitions()
     const made: VisualElement[] = []
 
-    for (const entry of mounted) project(entry, made)
+    for (const { current } of mounted) ensureNode(current.visualElement, made)
     made.forEach(attachNode)
 
-    for (const { context } of mounted) {
-        const visualElement = context!.visualElement!
+    for (const { current } of mounted) {
+        const visualElement = current.visualElement!
         visualElement.current &&
             keys.some((key) =>
                 definitions[key]?.isEnabled(visualElement.props)
             ) &&
             visualElement.updateFeatures()
     }
-}
-
-const createEntry = () => {
-    const entry: Entry = {
-        mount: () => {
-            mounted.add(entry)
-
-            /**
-             * A feature that arrived between this component's render and
-             * now missed it.
-             */
-            project(entry)
-
-            return () => mounted.delete(entry)
-        },
-    }
-
-    return entry
 }
 
 /**
@@ -195,30 +159,36 @@ export function useAsyncFeatures(
     context: MotionContextProps,
     loaders: FeatureLoaders
 ) {
-    const entry = useConstant(createEntry)
+    const latest = useRef(context)
     const parent = useContext(MotionContext)
-    entry.promotion = useContext(SwitchLayoutGroupContext)
 
     /**
      * A change of variant labels makes a new context, which is given its
      * visual element later in this render.
      */
-    context.visualElement ||= entry.context?.visualElement
-    entry.context = context
+    context.visualElement ||= latest.current.visualElement
+    latest.current = context
 
     /**
      * A component below this one that makes its projection node while it
      * renders gives this one its node first, if it rendered before the
      * feature arrived.
      */
-    context.project ||= () => project(entry)
+    context.project ||= () => ensureNode(context.visualElement)
 
     /**
      * A layout effect, as the effect that mounts an element's features is
      * one too and runs after this. The drag feature needs the element's
-     * node when it mounts.
+     * node when it mounts. A feature that arrived between this component's
+     * render and now missed it.
      */
-    useIsomorphicLayoutEffect(entry.mount, [])
+    useIsomorphicLayoutEffect(() => {
+        mounted.add(latest)
+        ensureNode(latest.current.visualElement)
+        return () => {
+            mounted.delete(latest)
+        }
+    }, [])
 
     const definitions = getInitializedFeatureDefinitions()
 
@@ -252,21 +222,11 @@ export function useAsyncFeatures(
 
     /**
      * The components above this one are given their nodes before it makes
-     * its own. A parent that fetches features is asked, as it knows more
-     * about its node. Others, like `m` components, are reached through
-     * their visual elements.
+     * its own. If it's mounted, it's given its node here rather than when
+     * it makes its visual element, so the node is mounted too.
      */
-    const ProjectionNode =
-        definitions.layout?.ProjectionNode || definitions.drag?.ProjectionNode
-    parent.project
-        ? parent.project()
-        : ProjectionNode && ensureNode(parent.visualElement, ProjectionNode)
-
-    /**
-     * A mounted component is given its node here rather than when it
-     * makes its visual element, so the node is mounted too.
-     */
-    project(entry)
+    ensureNode(parent.visualElement)
+    ensureNode(context.visualElement)
 
     return MeasureLayout
 }

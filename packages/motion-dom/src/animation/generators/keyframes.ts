@@ -4,6 +4,7 @@ import {
     EasingFunction,
     isEasingArray,
     MotionGlobalConfig,
+    noop,
 } from "motion-utils"
 import { interpolate } from "../../utils/interpolate"
 import { mix } from "../../utils/mix"
@@ -102,7 +103,7 @@ export function createKeyframes<T extends AnyResolvedKeyframe>(
         const origin = keyframeValues[span]
         const target = keyframeValues[span + 1]
         const ease = Array.isArray(easingFunctions)
-            ? easingFunctions[span]
+            ? easingFunctions[span] || noop
             : easingFunctions
         const mixer = (MotionGlobalConfig.mix || createMixer)(origin, target)
         const last = keyframeValues.length - 2

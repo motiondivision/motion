@@ -4,30 +4,30 @@ export class WithPromise {
      * first read. Most animations are never awaited, so this saves a
      * Promise allocation per value animation.
      */
-    private _finished?: Promise<void>
+    private promise_?: Promise<void>
 
-    private _resolve?: VoidFunction
+    private resolve_?: VoidFunction
 
-    private isResolved = false
+    private isResolved_ = false
 
     get finished() {
-        return (this._finished ||= this.isResolved
+        return (this.promise_ ||= this.isResolved_
             ? Promise.resolve()
             : new Promise<void>((resolve) => {
-                  this._resolve = resolve
+                  this.resolve_ = resolve
               }))
     }
 
     /** @internal */
-    updateFinished() {
-        this._finished = this._resolve = undefined
-        this.isResolved = false
+    updateFinished_() {
+        this.promise_ = this.resolve_ = undefined
+        this.isResolved_ = false
     }
 
     /** @internal */
-    notifyFinished() {
-        this.isResolved = true
-        this._resolve?.()
+    notifyFinished_() {
+        this.isResolved_ = true
+        this.resolve_?.()
     }
 
     /**

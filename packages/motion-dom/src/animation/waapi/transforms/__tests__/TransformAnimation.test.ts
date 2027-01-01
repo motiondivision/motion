@@ -812,12 +812,12 @@ describe("independent transform acceleration", () => {
         )
         await nextFrame()
         const group = groups.transformGroups.get(element)!
-        const [track] = (group as any).tracks as Set<{
+        const [track] = (group as any).tracks_ as Set<{
             value: { get(): number }
         }>
 
         await wait(300)
-        group.demote()
+        group.demote_()
 
         // Projection reads it straight away, before the next frame.
         expect(track.value.get()).toBeGreaterThan(20)
@@ -1096,7 +1096,7 @@ describe("independent transform acceleration", () => {
         )
         await nextFrame()
         animateElement(element, { x: [0, 100] }, { duration: 1 })
-        const sampleAt = jest.spyOn(ValueTrack.prototype, "sampleAt")
+        const sampleAt = jest.spyOn(ValueTrack.prototype, "sampleAt_")
         await nextFrame()
 
         /**
@@ -1334,7 +1334,7 @@ describe("independent transform acceleration", () => {
             { duration: 1, ease: "linear" }
         )
         await nextFrame()
-        const sync = jest.spyOn(ValueTrack.prototype, "sync")
+        const sync = jest.spyOn(ValueTrack.prototype, "sync_")
 
         for (let i = 0; i <= 10; i++) {
             animation.forEach((a) => {
@@ -1514,7 +1514,7 @@ describe("independent transform acceleration", () => {
         // Nothing moves, so there's nothing to build.
         expect(created(element)).toHaveLength(0)
         expect(element.style.transform).toBe("translateX(50px)")
-        expect((animation[0] as any).isAccelerated()).toBe(true)
+        expect((animation[0] as any).isAccelerated_()).toBe(true)
 
         animation.forEach((a) => a.play())
         await nextFrame()
@@ -2260,7 +2260,7 @@ describe("independent transform acceleration", () => {
                 { duration: 1, times: [0, 0.5, 1], ease: "linear" }
             )
             await nextFrame()
-            const sync = jest.spyOn(ValueTrack.prototype, "sync")
+            const sync = jest.spyOn(ValueTrack.prototype, "sync_")
 
             animation.forEach((a) => a.pause())
             await nextFrame()
@@ -2542,6 +2542,56 @@ describe("independent transform acceleration", () => {
             ])
             expect(native[0].play).toHaveBeenCalled()
             expect(timeline.observe).not.toHaveBeenCalled()
+            animation.forEach((a) => a.stop())
+        })
+
+        it("holds the first keyframe for the delay's share of the timeline", async () => {
+            const element = document.createElement("div")
+            const scrollTimeline = {}
+            const timeline = { timeline: scrollTimeline, observe: jest.fn() }
+
+            const animation = animateElement(
+                element,
+                { x: [0, 100] },
+                { ease: "linear", duration: 1, delay: 1 }
+            )
+            animation.forEach((a) => a.attachTimeline(timeline as any))
+            await nextFrame()
+
+            const [native] = created(element).filter(
+                (a) => a.timeline === scrollTimeline
+            )
+            expect(native.keyframes!.transform).toEqual([
+                "translateX(0px) ",
+                "translateX(0px) ",
+                "translateX(100px) ",
+            ])
+            expect((native.keyframes as any).offset).toEqual([0, 0.5, 1])
+
+            /**
+             * Its value is where the timeline is, not the clock.
+             */
+            ;(native as any).effect = {
+                getComputedTiming: () => ({ progress: 0.75 }),
+            }
+            expect((animation[0] as any).sampleAt_(0)).toBe(50)
+            animation.forEach((a) => a.stop())
+        })
+
+        it("follows the timeline from JS if a value repeats", async () => {
+            const element = document.createElement("div")
+            const timeline = { timeline: {}, observe: jest.fn(() => () => {}) }
+
+            const animation = animateElement(
+                element,
+                { x: [0, 100] },
+                { ease: "linear", duration: 1, repeat: 1 }
+            )
+            animation.forEach((a) => a.attachTimeline(timeline as any))
+            await nextFrame()
+
+            expect(running(element)).toHaveLength(0)
+            expect(timeline.observe).toHaveBeenCalled()
             animation.forEach((a) => a.stop())
         })
 
@@ -3290,7 +3340,7 @@ describe("independent transform acceleration", () => {
             expect(transforms(element)).toHaveLength(0)
 
             const group = groups.transformGroups.get(element)!
-            const schedule = jest.spyOn(group, "schedule")
+            const schedule = jest.spyOn(group, "schedule_")
             x.stop()
             schedule.mockClear()
 
@@ -3324,7 +3374,7 @@ describe("independent transform acceleration", () => {
                 await nextFrame()
                 expect(transforms(element)).toHaveLength(0)
 
-                const schedule = jest.spyOn(track as any, "schedule")
+                const schedule = jest.spyOn(track as any, "schedule_")
                 track.stop()
 
                 await wait(400)
@@ -3354,8 +3404,8 @@ describe("independent transform acceleration", () => {
                 await nextFrame()
                 expect(transforms(element)).toHaveLength(0)
 
-                const schedule = jest.spyOn(track as any, "schedule")
-                ;(track as any).parent.stop()
+                const schedule = jest.spyOn(track as any, "schedule_")
+                ;(track as any).parent_.stop()
 
                 await wait(400)
                 await nextFrame()
@@ -3515,7 +3565,7 @@ describe("independent transform acceleration", () => {
             it("stays stopped when its animation was stopped on the main thread", async () => {
                 const { boxes, tracks } = await held()
 
-                for (const [track] of tracks) (track as any).parent.stop()
+                for (const [track] of tracks) (track as any).parent_.stop()
                 for (let i = 0; i < 4; i++) await nextFrame()
 
                 for (const element of boxes) {
@@ -3527,7 +3577,7 @@ describe("independent transform acceleration", () => {
                 const before = await settledLayers()
                 const { boxes, tracks } = await held()
 
-                for (const [track] of tracks) (track as any).parent.cancel()
+                for (const [track] of tracks) (track as any).parent_.cancel()
                 for (let i = 0; i < 4; i++) await nextFrame()
 
                 for (const element of boxes) {
@@ -3539,7 +3589,7 @@ describe("independent transform acceleration", () => {
             it("returns to the compositor at the speed set on the main thread", async () => {
                 const { boxes, tracks } = await held()
 
-                for (const [track] of tracks) (track as any).parent.speed = 2
+                for (const [track] of tracks) (track as any).parent_.speed = 2
                 for (const track of tracks.flat()) {
                     ;(track as any).name === "borderRadius" && track.stop()
                 }

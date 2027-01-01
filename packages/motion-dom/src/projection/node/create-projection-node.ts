@@ -230,7 +230,7 @@ let id = 0
  */
 const demoteTransforms = (node: IProjectionNode) =>
     node.instance &&
-    transformGroups.get(node.instance)?.demote() &&
+    transformGroups.get(node.instance)?.demote_() &&
     node.resetSkewAndRotation()
 
 /**
@@ -250,8 +250,8 @@ const holdAncestors = (node: IProjectionNode) =>
          * One on a scroll timeline couldn't come back to the compositor.
          */
         group &&
-            !group.isScrolling &&
-            group.demote(true) &&
+            !group.isScrolling_ &&
+            group.demote_(true) &&
             heldAncestors.add(instance as object)
     })
 
@@ -260,7 +260,7 @@ const holdSharedAncestors = (node: IProjectionNode) =>
     ((isSharing = 1), holdAncestors(node), holdAncestors(node.resumingFrom))
 
 const releaseAncestor = (instance: object) => {
-    transformGroups.get(instance)?.schedule(true)
+    transformGroups.get(instance)?.schedule_(true)
     heldAncestors.delete(instance)
 }
 

@@ -1,8 +1,18 @@
 {
+    "globalDependencies": ["packages/config/tsconfig.json"],
     "tasks": {
         "clean": {},
         "build": {
             "dependsOn": ["^build"],
+            "outputs": ["dist/**", "lib/**", "types/**"]
+        },
+        "motion-dom#build": {
+            "dependsOn": ["^build"],
+            "inputs": [
+                "$TURBO_DEFAULT$",
+                "../framer-motion/src/**",
+                "../motion/src/**"
+            ],
             "outputs": ["dist/**", "lib/**", "types/**"]
         },
         "watch": {

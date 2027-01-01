@@ -149,6 +149,17 @@ describe("keyframes", () => {
      * In production invariant() is a no-op, so an unrecognised easing string
      * (e.g. the CSS "ease" keyword, which WAAPI accepts) resolves to undefined.
      */
+    test("pairs without an easing of their own are linear", () => {
+        const animation = keyframes({
+            keyframes: [0, 0, 0, 100],
+            duration: 300,
+            ease: ["linear", "easeIn"],
+        })
+        expect(animation.next(100).value).toBe(0)
+        expect(animation.next(225).value).toBe(25)
+        expect(animation.next(300).value).toBe(100)
+    })
+
     describe("with an unrecognised easing in production", () => {
         let prodKeyframes: typeof keyframes
 
@@ -274,5 +285,20 @@ describe("keyframes that hold, move once, then hold", () => {
         }
         expect(generator.next(999).done).toBe(false)
         expect(generator.next(1000).done).toBe(true)
+    })
+
+    test("ends on the final keyframe when there's no progress to read", () => {
+        // What a zero-duration animation that repeats forever passes.
+        for (const values of [
+            [0, 100],
+            [0, 50, 100],
+        ]) {
+            const { next } = keyframes({
+                keyframes: values,
+                duration: 0,
+                ease: "linear",
+            })
+            expect(next(NaN).value).toBe(100)
+        }
     })
 })
