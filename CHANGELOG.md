@@ -10,6 +10,21 @@ Undocumented APIs should be considered internal and may change without warning.
 
 -   Published code now targets ES2022 (Safari 14, Chrome 85, Firefox 79 and later).
 
+## [15.1.0] 2026-12-30
+
+### Added
+
+-   `mapValue`/`useTransform`: `inputRange` is now optional. Defaults to evenly-spaced `0`-`1` keyframes if omitted.
+
+### Fixed
+
+-   `animate`: Guard for `KeyframeEffect`.
+-   `animateLayout`: Fix stale transform on nested layout children when an ancestor animates longer.
+-   `animateLayout`: Ensure shared layout animations move accelerated transforms to the main thread.
+-   `AnimatePresence`: Ensure exiting children are unmounted correctly.
+-   `frame`: Ensure `cancelFrame` unschedules a callback from the current as well as the following frame.
+-   `mapValue`/`useTransform`: Ensure `ease` is reversed if input/output ranges are reversed.
+
 ## [15.0.4] 2026-12-30
 
 ### Fixed
