@@ -1,10 +1,15 @@
 import {
+    BezierDefinition,
+    Easing,
     easingDefinitionToFunction,
+    EasingFunction,
+    isBezierDefinition,
     isEasingArray,
     MotionGlobalConfig,
     secondsToMilliseconds,
 } from "motion-utils"
 import { frame } from "../../frameloop"
+import { time } from "../../frameloop/sync-time"
 import type { MotionValue, StartAnimation } from "../../value"
 import { MultiValueAnimation, ValueTrack } from "../MultiValueAnimation"
 import { getFinalKeyframe } from "../keyframes/get-final"
@@ -72,10 +77,6 @@ export interface ValuePlan {
 export interface MultiValueRef {
     animation?: MultiValueAnimation
     plans?: Record<string, ValuePlan>
-    /**
-     * Each spring's easing, shared by the values with its options.
-     */
-    springs?: Record<string, object>
 }
 
 /**
@@ -155,14 +156,30 @@ function makePlan(
 }
 
 /**
+ * The last bezier made into a function, by its values. Each component
+ * makes its own plans, so those in a list share it, and with it what it
+ * worked out for the time they're all at.
+ */
+let lastBezier: BezierDefinition | undefined
+let lastBezierEase: EasingFunction
+
+/**
  * The plan's easing as a function, made once for its values on the shared animation.
  */
 function planEase(plan: ValuePlan) {
     if (!("ease" in plan)) {
-        const { ease } = plan.base_
-        plan.ease = isEasingArray(ease)
-            ? ease
-            : easingDefinitionToFunction(ease as any)
+        const ease = plan.base_.ease as Easing | Easing[]
+        if (isBezierDefinition(ease)) {
+            if (!lastBezier?.every((point, i) => point === ease[i])) {
+                lastBezierEase = easingDefinitionToFunction(ease)
+                lastBezier = [...ease]
+            }
+            plan.ease = lastBezierEase
+        } else {
+            plan.ease = isEasingArray(ease)
+                ? ease
+                : easingDefinitionToFunction(ease)
+        }
     }
     return plan.ease
 }
@@ -200,24 +217,31 @@ function getPlan(
 function waapiTiming(options: any, ease: any) {
     const { type, repeat = 0, repeatType, pseudoElement } = options
     let { duration = 300 } = options
+    let made: SharedSpring | undefined
 
     if (isGenerator(type)) {
         /**
          * Without linear() to trace it with, WAAPI runs it as a tween.
          */
         if (supportsLinearEasing()) {
-            ;({ duration, ease } = type.applyToOptions!({ ...options }))
+            if (type === spring) made = springEasing(options, 100)
+            ;({ duration, ease } = made || type.applyToOptions!({ ...options }))
         }
     } else if (type !== keyframesType) {
         return false
     }
 
-    const easing = mapEasingToNativeEasing(
-        ease === "anticipate" || ease === "backInOut" || ease === "circInOut"
-            ? easingDefinitionToFunction(ease)
-            : ease,
-        duration
-    )
+    const easing =
+        made?.native ||
+        mapEasingToNativeEasing(
+            ease === "anticipate" ||
+                ease === "backInOut" ||
+                ease === "circInOut"
+                ? easingDefinitionToFunction(ease)
+                : ease,
+            duration
+        )
+    if (made) made.native = easing
     const isArray = Array.isArray(easing)
 
     return [
@@ -251,36 +275,112 @@ function resolveNow(target: any[], value: MotionValue) {
     return keyframes
 }
 
+interface SharedSpring {
+    ease: EasingFunction
+    /**
+     * In ms.
+     */
+    duration: number
+    type: unknown
+    /**
+     * What sets its curve, whatever the distance.
+     */
+    curve: string
+    /**
+     * The easing as WAAPI runs it, once a value has needed it.
+     */
+    native?: string | string[]
+}
+
+/**
+ * The springs that values started with at `springsAt`, by curve then by
+ * distance. Each component of a list starts an animation of its own, but
+ * they start together, so springs are shared between animations. The last
+ * ones are kept until another starts at a later time, so they mustn't hold
+ * on to an element.
+ */
+let springs: Record<string, Record<string, SharedSpring>> = {}
+let springsAt: number | undefined
+
+const physicsKeys = [
+    "stiffness",
+    "damping",
+    "mass",
+    "duration",
+    "bounce",
+    "visualDuration",
+    "restDelta",
+    "restSpeed",
+]
+
+/**
+ * The physics of the last spring, and its curve. This runs for every value
+ * that springs, and most share theirs with the last one, which is quicker
+ * to compare than to write into a string.
+ */
+let lastPhysics: unknown[] | undefined
+let lastCurve: string
+
+/**
+ * A spring made into an easing over a distance, as its applyToOptions()
+ * does over 100.
+ */
+function springEasing(options: any, distance: number) {
+    const { velocity, keyframes } = options
+    const now = time.now()
+    if (springsAt !== now) {
+        springsAt = now
+        springs = {}
+    }
+
+    if (!lastPhysics?.every((value, i) => value === options[physicsKeys[i]])) {
+        lastPhysics = physicsKeys.map((key) => options[key])
+        lastCurve = lastPhysics + ""
+    }
+
+    const curve = lastCurve
+    const byDistance = (springs[curve] ||= {})
+
+    /**
+     * From rest it's the same for any keyframes. Otherwise its velocity
+     * is relative to how far it moves.
+     */
+    const key = velocity ? [distance, velocity, keyframes] + "" : distance
+    let shared = byDistance[key]
+
+    if (!shared) {
+        const { ease, duration } = createGeneratorEasing(
+            options,
+            distance,
+            spring
+        )
+        shared = byDistance[key] = {
+            ease,
+            duration: secondsToMilliseconds(duration),
+            type: keyframesType,
+            curve,
+        }
+    }
+
+    return shared
+}
+
 /**
  * A spring from rest follows the same curve over any distance. Only when
  * it's near and slow enough to stop depends on how far it moves. So it's
- * made into an easing over the distance the value moves, which the values
- * of a call that move as far, with the same spring, share. An element's
- * transforms then compose into two keyframes rather than many sampled
- * ones, which the browser parses slowly.
+ * made into an easing over the distance the value moves, shared by the
+ * values that move as far. An element's transforms then compose into two
+ * keyframes rather than many sampled ones, which the browser parses slowly.
  */
-function shareSpring(options: any, springs: Record<string, any>) {
-    const { keyframes } = options
-    const distance =
+function runAsEasing(options: any, keyframes: any[]) {
+    const shared = springEasing(
+        options,
         Math.abs(parseFloat(keyframes[1]) - parseFloat(keyframes[0])) || 100
-    const curve =
-        [
-            options.stiffness,
-            options.damping,
-            options.mass,
-            options.duration,
-            options.bounce,
-            options.visualDuration,
-            options.restDelta,
-            options.restSpeed,
-        ] + ""
-    const { ease, duration } = (springs[curve + distance] ||=
-        createGeneratorEasing(options, distance, spring))
-
-    options.ease = ease
-    options.duration = secondsToMilliseconds(duration)
-    options.type = keyframesType
-    options.curve = curve
+    )
+    options.ease = shared.ease
+    options.duration = shared.duration
+    options.type = shared.type
+    options.curve = shared.curve
 }
 
 function resolve(
@@ -288,7 +388,7 @@ function resolve(
     parent: MultiValueAnimation,
     value: MotionValue,
     element: AnimationElement | undefined,
-    springs?: Record<string, object> | false
+    isSpring?: boolean
 ) {
     const { options } = track
 
@@ -314,7 +414,7 @@ function resolve(
         ;(options as any).finalKeyframe = finalKeyframe
         options.keyframes = keyframes
 
-        springs && canAnimateValue && shareSpring(options, springs)
+        isSpring && canAnimateValue && runAsEasing(options, keyframes)
 
         if (
             canAnimateValue &&
@@ -475,16 +575,13 @@ export const startValueAnimation =
          * are read.
          */
         const { type } = options as any
-        const springs =
-            composition &&
-            (type === "spring" || type === spring) &&
-            !velocity &&
-            (ref.springs ||= {})
+        const isSpring =
+            composition && (type === "spring" || type === spring) && !velocity
 
         const track = parent.add_(options, value, plan, onComplete)
         track.composition = composition
 
-        resolve(track, parent, value, resolveElement, springs)
+        resolve(track, parent, value, resolveElement, isSpring)
         shared || parent.start()
 
         return track

@@ -87,7 +87,11 @@
                 child,
                 midProjection,
                 {},
-                { duration: 10, delay: 0.1 } // { duration: 0 }
+                /**
+                 * Slow enough that the child has barely moved when it's checked,
+                 * even if the timer below fires late.
+                 */
+                { duration: 100, delay: 0.1 }
             )
 
             parentProjection.willUpdate()

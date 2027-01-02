@@ -120,12 +120,9 @@ export function animateValues(
          * We still re-assert the value via frame.update to take precedence
          * over any stale transitionEnd callbacks from previous animations.
          */
-        const current = value.get()
         if (
-            current !== undefined &&
-            !value.isAnimating() &&
+            target === (value.animation || value.get()) &&
             !Array.isArray(target) &&
-            target === current &&
             !velocity
         ) {
             frame.update(() => value.set(target))

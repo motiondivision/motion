@@ -108,7 +108,16 @@ function resolvePhysics(value: number | undefined, canBeZero?: boolean) {
     return undefined
 }
 
-export function getSpringOptions(options: SpringOptions) {
+export const getSpringOptions = (options: SpringOptions) => ({
+    ...options,
+    ...resolveSpringOptions(options),
+})
+
+/**
+ * Only what the generator reads. Every spring value resolves these as it
+ * starts, and its options are many, so they aren't copied too.
+ */
+function resolveSpringOptions(options: SpringOptions) {
     /**
      * Resolve physics before choosing between physics- and duration-based
      * resolution, so an invalid stiffness doesn't also silently discard a
@@ -119,7 +128,7 @@ export function getSpringOptions(options: SpringOptions) {
     const validMass = resolvePhysics(options.mass as number)
 
     const springOptions = {
-        ...options,
+        duration: options.duration,
         stiffness: validStiffness ?? defaultStiffness,
         damping: validDamping ?? defaultDamping,
         mass: validMass ?? defaultMass,
@@ -203,6 +212,14 @@ export function getSpringOptions(options: SpringOptions) {
     return springOptions
 }
 
+/**
+ * What an underdamped spring's exp/sin/cos terms last came to. They
+ * depend only on its physics and t, not on its origin, target or velocity.
+ * Springs made one after another with the same physics share one, as those
+ * of a list do, so when they start together only the first works it out.
+ */
+let lastWave: Record<string, number> = {}
+
 function springGenerator(
     optionsOrVisualDuration:
         | ValueAnimationOptions<number>
@@ -218,6 +235,11 @@ function springGenerator(
               } as ValueAnimationOptions<number>)
             : optionsOrVisualDuration
 
+    /**
+     * The functions below mustn't read options. A shared easing keeps them,
+     * and options lead to the element.
+     */
+    const { restSpeed, restDelta } = options
     const origin = options.keyframes[0]
     const target = options.keyframes[options.keyframes.length - 1]
 
@@ -234,7 +256,7 @@ function springGenerator(
         duration,
         isResolvedFromDuration,
         isTimeDefined,
-    } = getSpringOptions(options)
+    } = resolveSpringOptions(options)
 
     /**
      * A duration spring must end exactly at its duration, and it's settled
@@ -276,10 +298,10 @@ function springGenerator(
     const setRestThresholds = () => {
         const isGranularScale = Math.abs(s.delta) < 5
         s.restSpeed =
-            options.restSpeed ||
+            restSpeed ||
             (isGranularScale ? restSpeedGranular : restSpeedDefault)
         s.restDelta =
-            options.restDelta ||
+            restDelta ||
             (isGranularScale ? restDeltaGranular : restDeltaDefault)
     }
     setRestThresholds()
@@ -299,12 +321,23 @@ function springGenerator(
 
         /**
          * A is the position coefficient, sinC/cosC the coefficients of the
-         * analytical derivative (px/ms). The exp/sin/cos terms depend only
-         * on t, so they're memoized by t independently of the target: a
-         * spring retargeted every frame samples the same t each frame and
-         * skips the transcendentals entirely.
+         * analytical derivative (px/ms). The exp/sin/cos terms are
+         * memoized by t independently of the target: a spring retargeted
+         * every frame samples the same t each frame and skips the
+         * transcendentals entirely.
          */
-        const c = { A: 0, sinC: 0, cosC: 0, t: -1, env: 0, sin: 0, cos: 0 }
+        const c = { A: 0, sinC: 0, cosC: 0 }
+        const wave =
+            lastWave.decay === decay && lastWave.freq === angularFreq
+                ? lastWave
+                : (lastWave = {
+                      decay,
+                      freq: angularFreq,
+                      t: -1,
+                      env: 0,
+                      sin: 0,
+                      cos: 0,
+                  })
 
         update = () => {
             c.A = (s.velocity + decay * s.delta) / angularFreq
@@ -313,23 +346,23 @@ function springGenerator(
         }
 
         const sample = (t: number) => {
-            if (t !== c.t) {
-                c.t = t
-                c.env = Math.exp(-decay * t)
-                c.sin = Math.sin(angularFreq * t)
-                c.cos = Math.cos(angularFreq * t)
+            if (t !== wave.t) {
+                wave.t = t
+                wave.env = Math.exp(-decay * t)
+                wave.sin = Math.sin(angularFreq * t)
+                wave.cos = Math.cos(angularFreq * t)
             }
         }
 
         // Underdamped spring
         resolveSpring = (t: number) => {
             sample(t)
-            return s.target - c.env * (c.A * c.sin + s.delta * c.cos)
+            return s.target - wave.env * (c.A * wave.sin + s.delta * wave.cos)
         }
 
         resolveVelocity = (t: number) => {
             sample(t)
-            return c.env * (c.sinC * c.sin + c.cosC * c.cos)
+            return wave.env * (c.sinC * wave.sin + c.cosC * wave.cos)
         }
     } else if (dampingRatio === 1) {
         const c = { C: 0 }
@@ -403,7 +436,7 @@ function springGenerator(
             s.delta = s.target - keyframes[0]
             s.velocity = inheritVelocity(newVelocity)
             // Default thresholds depend on the scale of the new delta
-            if (!(options.restSpeed && options.restDelta)) setRestThresholds()
+            if (!(restSpeed && restDelta)) setRestThresholds()
             // Invalidate any duration lazily cached by JSAnimation
             generator.calculatedDuration = calculatedDuration
             state.done = false

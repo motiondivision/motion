@@ -116,4 +116,13 @@ describe("cubicBezier", () => {
             }
         }
     })
+
+    test("eases a time the same whatever was eased before it", () => {
+        for (const [x1, y1, x2, y2] of curves) {
+            const ease = cubicBezier(x1, y1, x2, y2)
+            for (const x of [0.3, 0.3, 0.7, 0.3, 0, 1, 0, NaN, NaN, 0.7]) {
+                expect(ease(x)).toBe(cubicBezier(x1, y1, x2, y2)(x))
+            }
+        }
+    })
 })

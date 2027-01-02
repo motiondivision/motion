@@ -1005,6 +1005,24 @@ describe("independent transform acceleration", () => {
         expect(options.easing).toMatch(/^linear\(/)
     })
 
+    it("samples a span the easing of a shared spring doesn't reach", async () => {
+        const element = document.createElement("div")
+
+        // rotate rests last, so x follows its easing, which is a span short.
+        animateElement(
+            element,
+            { x: [0, 30, 1, 0], rotate: [0, 300, 300] },
+            { type: "spring", stiffness: 300, damping: 10 }
+        )
+        await nextFrame()
+
+        const [{ keyframes }] = running(element)
+        const { offset, easing } = keyframes as any
+        const inLastSpan = offset.filter((o: number) => o > 0.67 && o < 1)
+        expect(inLastSpan.length).toBeGreaterThan(1)
+        expect(easing).toBe(undefined)
+    })
+
     it("samples few keyframes when values have different transitions", async () => {
         const element = document.createElement("div")
 
@@ -1445,6 +1463,33 @@ describe("independent transform acceleration", () => {
             "translateX(50px) ",
             "translateX(100px) ",
         ])
+    })
+
+    it("waits for sampled values to move before it builds", async () => {
+        const element = document.createElement("div")
+        const hold = (p: number) => (p < 0.5 ? 0 : p)
+        const start = performance.now()
+
+        animateElement(
+            element,
+            { x: [0, 100], scale: [1, 2] },
+            {
+                x: { duration: 1, delay: 0.4, ease: hold },
+                scale: { duration: 1.2, delay: 0.4, ease: hold },
+            }
+        )
+        const [waapi] = await untilRunning(element, 3000)
+
+        // x moves at 900ms, and it's built at most 200ms before.
+        expect(performance.now() - start).toBeGreaterThan(600)
+        expect(waapi.startTime! - start).toBeGreaterThan(800)
+        expect(created(element)).toHaveLength(1)
+
+        // Built whole, to the end of scale.
+        const { transform } = waapi.keyframes
+        expect(transform[transform.length - 1]).toBe(
+            "translateX(100px) scale(2) "
+        )
     })
 
     it("doesn't share keyframes between staggered elements", async () => {
@@ -3724,9 +3769,24 @@ describe("independent transform acceleration", () => {
                 isBlocking = false
 
                 /**
+                 * A machine busy with other suites can pause this one, which
+                 * reads as other scripts. The frames and the timer read the
+                 * clock every few ms, so skip any longer gap.
+                 */
+                const now = performance.now.bind(performance)
+                let last = now()
+                let skipped = 0
+                jest.spyOn(performance, "now").mockImplementation(() => {
+                    const time = now()
+                    skipped += Math.max(time - last - 15, 0)
+                    last = time
+                    return time - skipped
+                })
+
+                /**
                  * Other scripts count from a quarter of the frame's own
                  * work. Frames this slow keep that above how late a
-                 * timer runs on a machine that's busy with other suites.
+                 * timer usually runs.
                  */
                 const slow = () => {
                     const end = performance.now() + 80

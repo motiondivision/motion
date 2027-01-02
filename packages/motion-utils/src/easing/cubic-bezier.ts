@@ -36,7 +36,16 @@ export function cubicBezier(
     // If this is a linear gradient, return linear easing
     if (mX1 === mY1 && mX2 === mY2) return noop
 
+    /**
+     * Values that start together are eased to the same x each frame, so
+     * keep the last one. Both start as NaN to always hold doubles, which
+     * are then written in place rather than allocated.
+     */
+    const last = { x: NaN, y: NaN }
+
     return (x: number) => {
+        if (x === last.x) return last.y
+
         let lowerBound = 0
         let upperBound = 1
         let t = x
@@ -58,6 +67,7 @@ export function cubicBezier(
                 (calcBezier(t + 1e-7, mX1, mX2) - x - currentX)
         }
 
-        return calcBezier(t, mY1, mY2)
+        last.x = x
+        return (last.y = calcBezier(t, mY1, mY2))
     }
 }

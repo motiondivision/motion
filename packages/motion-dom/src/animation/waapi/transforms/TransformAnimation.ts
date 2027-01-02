@@ -169,6 +169,13 @@ export const groupSupport: {
 } = {}
 
 /**
+ * An easing as WAAPI runs it, or a function that traces one WAAPI doesn't
+ * have. A trace samples the whole curve, and keyframes that are sampled
+ * don't use it, so it's only made when it's read.
+ */
+export type NativeEasing = string | (() => string)
+
+/**
  * How an animation runs as WAAPI keyframes: [start, duration, iterations,
  * direction, speed, offsets, values, easings].
  */
@@ -180,7 +187,7 @@ export type NativeKeyframes = [
     speed: number,
     offsets: number[],
     values: AnyResolvedKeyframe[],
-    easings: string[]
+    easings: NativeEasing[]
 ]
 
 export type Composed = [
@@ -256,15 +263,21 @@ const trace = (ease: EasingFunction, samples: number) => {
  * cubic-bezier approximations of JS math easings), a bezier by its
  * values, and anything else traced into linear().
  */
-const easingAsString = (ease: Easing, samples: number) => {
+const toNativeEasing = (ease: Easing, samples: number): NativeEasing => {
     if (isBezierDefinition(ease)) return cubicBezierAsString(ease)
     const native =
         typeof ease === "string" &&
         supportedWaapiEasing[ease as keyof typeof supportedWaapiEasing]
-    return native && native[0] !== "c"
-        ? native
-        : trace(easingDefinitionToFunction(ease), samples)
+    if (native && native[0] !== "c") return native
+    const easing = easingDefinitionToFunction(ease)
+    return () => trace(easing, samples)
 }
+
+const readEasing = (ease?: NativeEasing) =>
+    typeof ease === "function" ? ease() : ease
+
+const isSameEasing = (a: NativeEasing, b?: NativeEasing) =>
+    a === b || readEasing(a) === readEasing(b)
 
 const byTime = (a: number, b: number) => a - b
 
@@ -305,17 +318,12 @@ const read = (owner: TransformOwner, key: string) => {
 }
 
 /**
- * Build a transform keyframe string from values in transformPropOrder.
- * Every key is written, even at its default, so each keyframe has the
- * same list of functions and the browser interpolates them one by one.
+ * A transform's part of a keyframe, added in transformPropOrder. Every key
+ * is written, even at its default, so each keyframe has the same list of
+ * functions and the browser interpolates them one by one.
  */
-const toTransform = (values: ResolvedValues) => {
-    let transform = ""
-    for (const key in values) {
-        transform += transformFunction(key, values[key]) + " "
-    }
-    return transform || "none"
-}
+const toFunction = (key: string, value: AnyResolvedKeyframe) =>
+    transformFunction(key, value) + " "
 
 /**
  * How a value joins its element's group. Only property animations pass
@@ -393,7 +401,7 @@ function nativeOf(track: TransformMember): NativeKeyframes | undefined {
     )
     let { ease, times } = options
     let offsets = times || defaultOffset(keyframes)
-    let easings: string[]
+    let easings: NativeEasing[]
 
     if (
         !(resolvedDuration < Infinity) ||
@@ -412,7 +420,7 @@ function nativeOf(track: TransformMember): NativeKeyframes | undefined {
         easings = offsets
             .slice(1)
             .map((_, i) =>
-                easingAsString(
+                toNativeEasing(
                     isEasingArray(ease!) ? ease[i] || "linear" : ease!,
                     samples
                 )
@@ -429,20 +437,22 @@ function nativeOf(track: TransformMember): NativeKeyframes | undefined {
         if (!(Math.abs(range) > 0)) return
 
         offsets = [0, 1]
+        let curve: string | undefined
         easings = [
-            generateLinearEasing(
-                (p) =>
-                    (parseFloat(
-                        track.sampleTime_(
-                            delay! + p * calculatedDuration,
-                            true
-                        ) as string
-                    ) -
-                        from) /
-                    range,
-                samples + 1,
-                1
-            ),
+            () =>
+                (curve ||= generateLinearEasing(
+                    (p) =>
+                        (parseFloat(
+                            track.sampleTime_(
+                                delay! + p * calculatedDuration,
+                                true
+                            ) as string
+                        ) -
+                            from) /
+                        range,
+                    samples + 1,
+                    1
+                )),
         ]
     }
 
@@ -701,6 +711,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
      */
     const compose = (
         byKey: Record<string, TransformMember>,
+        now: number,
         fit?: FitTimeline
     ): Composed | null | undefined => {
         const natives: Record<string, NativeKeyframes> = {}
@@ -813,22 +824,25 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * move over it, if they agree.
          */
         if (list.every((keyframes) => keyframes[5].length === offsets.length)) {
-            const easing: string[] = []
+            const easing: NativeEasing[] = []
             const props = listsFor()
             let fits = true
             for (let i = 0; i < offsets.length; i++) {
-                const values: ResolvedValues = {}
-                let ease: string | undefined
+                let transform = ""
+                let ease: NativeEasing | undefined
                 for (const key of all) {
                     const keyframes = natives[key]
                     const value = keyframes ? keyframes[6][i] : statics[key]!
-                    if (keyframes && value !== keyframes[6][i + 1]) {
-                        if (ease && ease !== keyframes[7][i]) fits = false
-                        ease = keyframes[7][i]
+                    const own = keyframes?.[7][i]
+                    if (own && value !== keyframes[6][i + 1]) {
+                        if (ease && !isSameEasing(ease, own)) fits = false
+                        ease = own
                     }
-                    props[key] ? props[key].push(value) : (values[key] = value)
+                    props[key]
+                        ? props[key].push(value)
+                        : (transform += toFunction(key, value))
                 }
-                props.transform?.push(toTransform(values))
+                props.transform?.push(transform)
                 i < offsets.length - 1 && easing.push(ease || "linear")
             }
             if (fits) {
@@ -840,7 +854,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                     speed,
                     offsets,
                     props,
-                    easing,
+                    easing.map(readEasing) as string[],
                 ]
             }
         }
@@ -861,6 +875,16 @@ function createGroup(owner: TransformOwner): TransformGroup {
                     : last
                 : kfOffsets.findIndex((o) => o > offset) - 1
         }
+        /**
+         * That of each value at each offset, as the samples of a span ask
+         * for the same one.
+         */
+        const indexes: Record<string, number[]> = {}
+        for (const key in natives) {
+            indexes[key] = offsets.map((offset) =>
+                indexAt(natives[key][5], offset)
+            )
+        }
         const isMovingAt = (kfValues: unknown[], index: number) =>
             index >= 0 &&
             index < kfValues.length - 1 &&
@@ -875,25 +899,28 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * easing on the main thread.
          */
         const eases = offsets.slice(1).map((end, i) => {
-            let ease = "linear"
-            let found: string | undefined
-            let isExact = true
+            let ease: NativeEasing | undefined = "linear"
+            let found: NativeEasing | undefined
             for (const key in natives) {
                 const { 5: kfOffsets, 6: kfValues, 7: kfEases } = natives[key]
-                const index = indexAt(kfOffsets, offsets[i])
+                const index = indexes[key][i]
                 if (!isMovingAt(kfValues, index)) continue
                 const own = kfEases[index]
                 if (
                     ((kfOffsets[index] !== offsets[i] ||
                         kfOffsets[index + 1] !== end) &&
                         (fit || own !== "linear")) ||
-                    (found && found !== own)
+                    (found && !isSameEasing(found, own))
                 ) {
-                    isExact = false
+                    return
                 }
+                /**
+                 * Undefined if it shares the curve of a value with fewer
+                 * keyframes, so it's sampled.
+                 */
                 ease = found = own
             }
-            if (isExact) return ease
+            return ease
         })
 
         /**
@@ -916,6 +943,20 @@ function createGroup(owner: TransformOwner): TransformGroup {
             (2 * unfitLength) / maxSamples
         )
 
+        /**
+         * One that starts too far ahead for animate() to build yet is
+         * sampled again when it's built. Until then it's only sampled until
+         * a value moves, which tells when that is. Only with numbers, as
+         * whether a value with units can join the keyframes takes every
+         * sample to know.
+         */
+        const isWaiting =
+            unfitLength > 0 &&
+            speed > 0 &&
+            start - now > 2 * buildAhead &&
+            list.every((keyframes) => keyframes[6].every(Number.isFinite))
+        let hasMoved = false
+
         const keyframeOffsets: number[] = []
         const easing: string[] = []
         const props = listsFor()
@@ -925,12 +966,12 @@ function createGroup(owner: TransformOwner): TransformGroup {
          * true if a sampled value can't join the keyframes.
          */
         const add = (offset: number, i: number, isSample?: boolean) => {
-            const values: ResolvedValues = {}
+            let transform = ""
             for (const key of all) {
                 let value = statics[key]!
                 if (natives[key]) {
                     const { 5: kfOffsets, 6: kfValues } = natives[key]
-                    const index = indexAt(kfOffsets, offsets[i])
+                    const index = indexes[key][i]
                     value = kfValues[Math.max(index, 0)]
                     if (
                         isMovingAt(kfValues, index) &&
@@ -939,29 +980,33 @@ function createGroup(owner: TransformOwner): TransformGroup {
                         const own = value
                         value = byKey[key].sampleAt_(timeAt(offset))
                         if (typeof value !== typeof own) return true
+                        hasMoved ||= isWaiting && value !== own
                     }
                 }
-                props[key] ? props[key].push(value) : (values[key] = value)
+                props[key]
+                    ? props[key].push(value)
+                    : (transform += toFunction(key, value))
             }
-            props.transform?.push(toTransform(values))
+            props.transform?.push(transform)
             keyframeOffsets.push(offset)
         }
 
         for (let i = 0; i < offsets.length; i++) {
             if (add(offsets[i], i)) return
+            if (hasMoved) break
             if (i < eases.length) {
                 const ease = eases[i]
                 if (ease === undefined) {
                     for (
                         let o = offsets[i] + step;
-                        o < offsets[i + 1] - step / 2;
+                        o < offsets[i + 1] - step / 2 && !hasMoved;
                         o += step
                     ) {
                         easing.push("linear")
                         if (add(o, i, true)) return
                     }
                 }
-                easing.push(ease || "linear")
+                easing.push(readEasing(ease || "linear")!)
             }
         }
 
@@ -1011,7 +1056,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
         if (lastComposed && isSameList(lastComposed[0], inputs)) {
             ;[, composed, isComposed] = lastComposed
         } else {
-            composed = compose(byKey)
+            composed = compose(byKey, now)
             if (!composed) return composed
             lastComposed || frame.postRender(() => (lastComposed = undefined))
             lastComposed = [inputs, composed, isComposed]
@@ -1083,9 +1128,9 @@ function createGroup(owner: TransformOwner): TransformGroup {
         }
         const props = listsFor()
         for (const t of times) {
-            const values: ResolvedValues = {}
-            for (const key of keys) values[key] = at(key, t)
-            props.transform?.push(toTransform(values))
+            let transform = ""
+            for (const key of keys) transform += toFunction(key, at(key, t))
+            props.transform?.push(transform)
             for (const key of extras) props[key].push(at(key, t))
         }
 
@@ -1332,7 +1377,7 @@ function createGroup(owner: TransformOwner): TransformGroup {
                 group,
                 timeline,
                 (fit) => {
-                    const composed = compose(readStatics(now), fit)
+                    const composed = compose(readStatics(now), now, fit)
                     stop(false)
                     composed || (composed === null ? commit() : demote(true))
                     return composed

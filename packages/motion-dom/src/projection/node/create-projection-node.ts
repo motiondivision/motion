@@ -50,7 +50,7 @@ import {
     isRepainting,
     transformGroups,
 } from "../../animation/waapi/transforms/groups"
-import { copyAxisDeltaInto, copyAxisInto, copyBoxInto } from "../geometry/copy"
+import { copyAxisInto, copyBoxInto } from "../geometry/copy"
 import {
     applyBoxDelta,
     applyTreeDeltas,
@@ -662,7 +662,7 @@ export function createProjectionNode<I>({
         /**
          *
          */
-        eventHandlers = new Map<LayoutEvents, SubscriptionManager<any>>()
+        declare eventHandlers?: Map<LayoutEvents, SubscriptionManager<any>>
 
         nodes?: FlatTree
 
@@ -704,23 +704,32 @@ export function createProjectionNode<I>({
                 this.path[i].shouldResetTransform = true
             }
 
-            if (this.root === this) this.nodes = new FlatTree()
+            /**
+             * There's a node for every motion component, so what only the
+             * root uses is only made for it.
+             */
+            if (this.root === this) {
+                this.nodes = new FlatTree()
+                this.sharedNodes = new Map()
+                this.updateProjection = this.updateProjection.bind(this)
+            }
         }
 
         addEventListener(name: LayoutEvents, handler: any) {
-            if (!this.eventHandlers.has(name)) {
-                this.eventHandlers.set(name, new SubscriptionManager())
+            const handlers = (this.eventHandlers ||= new Map())
+            if (!handlers.has(name)) {
+                handlers.set(name, new SubscriptionManager())
             }
 
-            return this.eventHandlers.get(name)!.add(handler)
+            return handlers.get(name)!.add(handler)
         }
 
         notifyListeners(name: LayoutEvents, ...args: any) {
-            this.eventHandlers.get(name)?.notify(...args)
+            this.eventHandlers?.get(name)?.notify(...args)
         }
 
         hasListeners(name: LayoutEvents) {
-            return this.eventHandlers.has(name)
+            return !!this.eventHandlers?.has(name)
         }
 
         /**
@@ -916,10 +925,10 @@ export function createProjectionNode<I>({
             this.getStack()?.remove(this)
             this.parent?.children.delete(this)
             this.instance = undefined
-            this.eventHandlers.clear()
+            this.eventHandlers?.clear()
             this.hasLayoutListener = false
 
-            cancelFrame(this.updateProjection)
+            this.root === this && cancelFrame(this.updateProjection)
         }
 
         // only on the root
@@ -1125,12 +1134,10 @@ export function createProjectionNode<I>({
             flushFrame()
         }
 
-        scheduleUpdate = () => this.update()
-
         didUpdate() {
             if (!this.updateScheduled) {
                 this.updateScheduled = true
-                microtask.read(this.scheduleUpdate)
+                microtask.read(() => this.update())
             }
         }
 
@@ -1183,7 +1190,7 @@ export function createProjectionNode<I>({
             })
         }
 
-        checkUpdateFailed = () => {
+        checkUpdateFailed() {
             if (this.isUpdating) {
                 this.isUpdating = false
                 this.clearAllSnapshots()
@@ -1195,7 +1202,7 @@ export function createProjectionNode<I>({
          * are sorted by depth order, so we need to resolve the entire tree before moving to
          * the next step.
          */
-        updateProjection = () => {
+        updateProjection() {
             this.projectionUpdateScheduled = false
 
             isSharing = 0
@@ -1204,14 +1211,13 @@ export function createProjectionNode<I>({
             this.nodes!.forEach(propagateDirtyNodes)
             this.nodes!.forEach(resolveTargetDelta)
             this.nodes!.forEach(calcProjection)
-            this.nodes!.forEach(cleanDirtyNodes)
 
             /**
              * Give the nodes that start to move a layer each, if they fit
              * the layer budget.
              */
             layers = compositorLayers
-            this.nodes!.forEach(countLayer)
+            this.nodes!.forEach(finishFrame)
             if (starting.length) {
                 const { x, y } = this.scroll?.offset || { x: 0, y: 0 }
                 const { innerWidth, innerHeight } = window
@@ -1244,20 +1250,25 @@ export function createProjectionNode<I>({
 
             const snapshot = this.measure()
             const { x, y } = snapshot.measuredBox
+            if (!calcLength(x) && !calcLength(y)) return
 
-            this.snapshot =
-                calcLength(x) || calcLength(y) ? snapshot : undefined
+            this.snapshot = snapshot
+
+            /**
+             * A paused or stopped animation hands on no velocity.
+             */
+            const isRunning = this.currentAnimation?.state === "running"
+            const { visualElement } = this.options
 
             /**
              * Record how fast the element is moving when it's measured, so
              * the next layout animation can start at the same speed.
              */
-            if (this.snapshot) {
-                const { visualElement } = this.options
-                /**
-                 * A paused or stopped animation hands on no velocity.
-                 */
-                const isRunning = this.currentAnimation?.state === "running"
+            if (
+                isRunning ||
+                visualElement?.getValue("x") ||
+                visualElement?.getValue("y")
+            ) {
                 const edges = isRunning && this.animationEdges
                 /**
                  * How fast its progress is moving, in progress (0-1) per
@@ -1412,16 +1423,14 @@ export function createProjectionNode<I>({
         measure(removeTransform = true) {
             const pageBox = this.measurePageBox()
 
-            let layoutBox = this.removeElementScroll(pageBox)
+            const layoutBox = this.removeElementScroll(pageBox)
 
             /**
              * Measurements taken during the pre-render stage
              * still have transforms applied so we remove them
              * via calculation.
              */
-            if (removeTransform) {
-                layoutBox = this.removeTransform(layoutBox)
-            }
+            if (removeTransform) this.removeTransform(layoutBox)
 
             roundBox(layoutBox)
 
@@ -1529,10 +1538,12 @@ export function createProjectionNode<I>({
             return withTransforms
         }
 
-        removeTransform(box: Box): Box {
-            const boxWithoutTransform = createBox()
-            copyBoxInto(boxWithoutTransform, box)
-
+        /**
+         * Remove the transforms of this node and its ancestors from a box.
+         *
+         * This is a mutative operation.
+         */
+        removeTransform(box: Box) {
             for (let i = 0; i < this.path.length; i++) {
                 const node = this.path[i]
                 if (!hasTransform(node.latestValues)) continue
@@ -1550,14 +1561,13 @@ export function createProjectionNode<I>({
                     const { pageBoxes } = this.root
                     sourceBox = pageBoxes?.get(node)
                     if (!sourceBox) {
-                        sourceBox = createBox()
-                        copyBoxInto(sourceBox, node.measurePageBox())
+                        sourceBox = node.measurePageBox()
                         pageBoxes?.set(node, sourceBox)
                     }
                 }
 
                 removeBoxTransforms(
-                    boxWithoutTransform,
+                    box,
                     node.latestValues,
                     node.snapshot?.layoutBox,
                     sourceBox
@@ -1565,10 +1575,10 @@ export function createProjectionNode<I>({
             }
 
             if (hasTransform(this.latestValues)) {
-                removeBoxTransforms(boxWithoutTransform, this.latestValues)
+                removeBoxTransforms(box, this.latestValues)
             }
 
-            return boxWithoutTransform
+            return box
         }
 
         setTargetDelta(delta: Delta) {
@@ -1649,7 +1659,15 @@ export function createProjectionNode<I>({
 
             this.resolvedRelativeTargetAt = frameData.timestamp
 
-            const relativeParent = this.getClosestProjectingParent()
+            /**
+             * Only looked up when it's used below, as it can walk far up
+             * the tree. Once an animation has started, it isn't.
+             */
+            const relativeParent =
+                this.attemptToResolveRelativeTarget ||
+                !(this.targetDelta || this.relativeTarget)
+                    ? this.getClosestProjectingParent()
+                    : undefined
 
             /**
              * If we don't have a targetDelta but do have a layout, we can attempt to resolve
@@ -1680,10 +1698,7 @@ export function createProjectionNode<I>({
             /**
              * Lazy-init target data structure
              */
-            if (!this.target) {
-                this.target = createBox()
-                this.targetWithTransforms = createBox()
-            }
+            this.target ||= createBox()
 
             /**
              * If we've got a relative box for this component, resolve it into a target relative to the parent.
@@ -1816,10 +1831,10 @@ export function createProjectionNode<I>({
         hasProjected: boolean = false
 
         /**
-         * The visibility, opacity, pointerEvents and transformOrigin this
-         * node last wrote, so unchanged ones aren't written again each
-         * frame. Its element's node clears it before any other write
-         * reaches the element, and a new instance starts it afresh.
+         * The visibility, opacity, pointerEvents, transformOrigin and layer
+         * this node last wrote, so unchanged ones aren't written again each frame.
+         * Its element's node clears it before any other write reaches the
+         * element, and a new instance starts it afresh.
          */
         written: ResolvedValues = {}
 
@@ -1921,7 +1936,6 @@ export function createProjectionNode<I>({
                 (this.treeScale.x !== 1 || this.treeScale.y !== 1)
             ) {
                 lead.target = lead.layout.layoutBox
-                lead.targetWithTransforms = createBox()
             }
 
             const { target } = lead
@@ -1942,16 +1956,15 @@ export function createProjectionNode<I>({
 
             if (!this.projectionDelta || !this.prevProjectionDelta) {
                 this.createProjectionDeltas()
-            } else {
-                copyAxisDeltaInto(
-                    this.prevProjectionDelta.x,
-                    this.projectionDelta.x
-                )
-                copyAxisDeltaInto(
-                    this.prevProjectionDelta.y,
-                    this.projectionDelta.y
-                )
             }
+
+            /**
+             * Swap the two deltas, to keep the last frame's to compare with
+             * and write over the one before.
+             */
+            const prevDelta = this.projectionDelta!
+            const delta = (this.projectionDelta = this.prevProjectionDelta!)
+            this.prevProjectionDelta = prevDelta
 
             /**
              * Update the delta between the corrected box and the target box before user-set transforms were applied.
@@ -1962,24 +1975,13 @@ export function createProjectionNode<I>({
              * to allow people to choose whether these styles are corrected based on just the
              * layout reprojection or the final bounding box.
              */
-            calcBoxDelta(
-                this.projectionDelta!,
-                this.layoutCorrected,
-                target,
-                this.latestValues
-            )
+            calcBoxDelta(delta, this.layoutCorrected, target, this.latestValues)
 
             if (
                 this.treeScale.x !== prevTreeScaleX ||
                 this.treeScale.y !== prevTreeScaleY ||
-                !axisDeltaEquals(
-                    this.projectionDelta!.x,
-                    this.prevProjectionDelta!.x
-                ) ||
-                !axisDeltaEquals(
-                    this.projectionDelta!.y,
-                    this.prevProjectionDelta!.y
-                )
+                !axisDeltaEquals(delta.x, prevDelta.x) ||
+                !axisDeltaEquals(delta.y, prevDelta.y)
             ) {
                 this.hasProjected = true
                 this.scheduleRender()
@@ -2023,7 +2025,6 @@ export function createProjectionNode<I>({
         createProjectionDeltas() {
             this.prevProjectionDelta = createDelta()
             this.projectionDelta = createDelta()
-            this.projectionDeltaWithTransform = createDelta()
         }
 
         /**
@@ -2521,10 +2522,14 @@ export function createProjectionNode<I>({
 
         applyTransformsToTarget() {
             const lead = this.getLead()
-            const { targetWithTransforms, layout, latestValues } = lead
+            const { layout, latestValues } = lead
             let { target } = lead
 
-            if (!targetWithTransforms || !target || !layout) return
+            this.projectionDeltaWithTransform ||= createDelta()
+            if (!target || !layout) return
+
+            const targetWithTransforms = (lead.targetWithTransforms ||=
+                createBox())
 
             /**
              * If we're only animating position, and this element isn't the lead element,
@@ -2563,9 +2568,9 @@ export function createProjectionNode<I>({
              * into the desired bounding box.
              */
             calcBoxDelta(
-                this.projectionDeltaWithTransform!,
+                this.projectionDeltaWithTransform,
                 this.layoutCorrected,
-                targetWithTransforms!,
+                targetWithTransforms,
                 latestValues
             )
         }
@@ -2573,8 +2578,8 @@ export function createProjectionNode<I>({
         /**
          * Shared layout
          */
-        // TODO Only running on root node
-        sharedNodes: Map<string, NodeStack> = new Map()
+        // Only on the root node
+        declare sharedNodes: Map<string, NodeStack>
 
         /**
          * Counts the changes to the root's sharedNodes, so each node can
@@ -2582,7 +2587,8 @@ export function createProjectionNode<I>({
          */
         stacksChanged = 0
         stack?: NodeStack
-        stackFor?: string
+        stackId?: string
+        stackVersion?: number
 
         registerSharedNode(layoutId: string, node: IProjectionNode) {
             if (!this.sharedNodes.has(layoutId)) {
@@ -2619,10 +2625,13 @@ export function createProjectionNode<I>({
             const { layoutId } = this.options
             if (!layoutId) return
             const { root } = this
-            const key = root.stacksChanged + ":" + layoutId
-            if (this.stackFor !== key) {
+            if (
+                this.stackId !== layoutId ||
+                this.stackVersion !== root.stacksChanged
+            ) {
                 this.stack = root.sharedNodes.get(layoutId)
-                this.stackFor = key
+                this.stackId = layoutId
+                this.stackVersion = root.stacksChanged
             }
             return this.stack
         }
@@ -2699,34 +2708,7 @@ export function createProjectionNode<I>({
         ) {
             if (!this.instance || this.isSVG) return
 
-            /**
-             * Write a style the projection owns, unless it's what was last
-             * written (see `written`).
-             */
-            const { written } = this
-            const write = (key: string, value: any) => {
-                if (written[key] !== value) {
-                    targetStyle[key] = written[key] = value
-                }
-            }
-
             const lead = this.getLead()
-
-            /**
-             * Give this element a layer while it has a projection
-             * transform (see layerBudget), and take it away after. An
-             * element with a will-change of its own keeps that.
-             */
-            const setLayer = (isLayer?: boolean) => {
-                if (
-                    (isLayer || this.wroteLayer) &&
-                    !styleProp?.willChange &&
-                    !this.latestValues.willChange
-                ) {
-                    this.wroteLayer = isLayer
-                    write("willChange", isLayer ? "transform" : "")
-                }
-            }
 
             /**
              * Without crossfade, a new lead hides the previous one, as it's
@@ -2734,8 +2716,8 @@ export function createProjectionNode<I>({
              * rendering, so only hide nodes that follow another.
              */
             if (!this.isVisible && lead !== this) {
-                write("visibility", "hidden")
-                setLayer()
+                write(this, targetStyle, "visibility", "hidden")
+                setLayer(this, targetStyle, styleProp)
                 return
             }
 
@@ -2744,30 +2726,36 @@ export function createProjectionNode<I>({
             if (this.needsReset) {
                 this.needsReset = false
 
-                write("visibility", "")
-                write("opacity", "")
+                write(this, targetStyle, "visibility", "")
+                write(this, targetStyle, "opacity", "")
                 write(
+                    this,
+                    targetStyle,
                     "pointerEvents",
                     resolveMotionValue(styleProp?.pointerEvents) || ""
                 )
                 targetStyle.transform = transformTemplate
                     ? transformTemplate(this.latestValues, "")
                     : "none"
-                setLayer()
+                setLayer(this, targetStyle, styleProp)
                 return
             }
 
             if (!this.projectionDelta || !this.layout || !lead.target) {
                 if (this.options.layoutId || this.needsShow) {
                     this.needsShow = false
-                    write("visibility", "")
+                    write(this, targetStyle, "visibility", "")
                     write(
+                        this,
+                        targetStyle,
                         "opacity",
                         this.latestValues.opacity !== undefined
                             ? this.latestValues.opacity
                             : 1
                     )
                     write(
+                        this,
+                        targetStyle,
                         "pointerEvents",
                         resolveMotionValue(styleProp?.pointerEvents) || ""
                     )
@@ -2778,12 +2766,12 @@ export function createProjectionNode<I>({
                         : "none"
                     this.hasProjected = false
                 }
-                setLayer()
+                setLayer(this, targetStyle, styleProp)
 
                 return
             }
 
-            write("visibility", "")
+            write(this, targetStyle, "visibility", "")
 
             const valuesToRender = lead.animationValues || lead.latestValues
 
@@ -2806,7 +2794,12 @@ export function createProjectionNode<I>({
                 valuesToRender
             )
 
-            setLayer(transform !== "none" && this.hasLayer)
+            setLayer(
+                this,
+                targetStyle,
+                styleProp,
+                transform !== "none" && this.hasLayer
+            )
 
             if (transformTemplate) {
                 transform = transformTemplate(valuesToRender, transform)
@@ -2815,9 +2808,18 @@ export function createProjectionNode<I>({
             targetStyle.transform = transform
 
             const { x, y } = this.projectionDelta
-            write("transformOrigin", `${x.origin * 100}% ${y.origin * 100}% 0`)
+            write(
+                this,
+                targetStyle,
+                "transformOrigin",
+                x.origin === 0.5 && y.origin === 0.5
+                    ? "50% 50% 0"
+                    : `${x.origin * 100}% ${y.origin * 100}% 0`
+            )
 
             write(
+                this,
+                targetStyle,
                 "opacity",
                 lead.animationValues
                     ? /**
@@ -2864,16 +2866,13 @@ export function createProjectionNode<I>({
                         : correct(valuesToRender[key], lead)
 
                 if (applyTo) {
-                    const num = applyTo.length
-                    for (let i = 0; i < num; i++) {
-                        targetStyle[applyTo[i] as any] = corrected
+                    for (let i = 0; i < applyTo.length; i++) {
+                        targetStyle[applyTo[i]] = corrected
                     }
+                } else if (isCSSVariable) {
+                    targetStyle.setProperty(key, corrected)
                 } else {
-                    if (isCSSVariable) {
-                        targetStyle.setProperty(key, corrected)
-                    } else {
-                        targetStyle[key as any] = corrected
-                    }
+                    targetStyle[key] = corrected
                 }
             }
 
@@ -2884,6 +2883,8 @@ export function createProjectionNode<I>({
              */
             if (this.options.layoutId) {
                 write(
+                    this,
+                    targetStyle,
                     "pointerEvents",
                     lead === this
                         ? resolveMotionValue(styleProp?.pointerEvents) || ""
@@ -3009,12 +3010,15 @@ function notifyLayoutUpdate(node: IProjectionNode) {
         const layoutDelta = createDelta()
 
         calcBoxDelta(layoutDelta, layout, snapshot.layoutBox)
-        const visualDelta = createDelta()
-        calcBoxDelta(
-            visualDelta,
-            isShared ? node.applyTransform(measuredLayout, true) : layout,
-            snapshotBox
-        )
+        let visualDelta = layoutDelta
+        if (isShared) {
+            visualDelta = createDelta()
+            calcBoxDelta(
+                visualDelta,
+                node.applyTransform(measuredLayout, true),
+                snapshotBox
+            )
+        }
 
         const hasLayoutChanged = !isDeltaZero(layoutDelta)
         let hasRelativeLayoutChanged = false
@@ -3118,7 +3122,8 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      */
     statsBuffer.countProjection?.(0) // nodes
 
-    if (!node.parent) return
+    const { parent } = node
+    if (!parent) return
 
     /**
      * If this node isn't projecting, propagate isProjectionDirty. It will have
@@ -3126,17 +3131,21 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      * but *isn't* dirty to just check its parent to see if *any* ancestor needs
      * correcting.
      */
-    if (!node.isProjecting()) {
-        node.isProjectionDirty = node.parent.isProjectionDirty
-    } else if (!node.relativeTarget) {
-        /**
-         * A target that isn't relative to a parent is fixed in page space,
-         * so its projection changes whenever any ancestor moves. Without
-         * this, a node whose own animation has ended keeps a stale
-         * transform while an ancestor is still animating.
-         */
-        node.isProjectionDirty ||=
-            node.parent.isProjectionDirty || node.parent.isSharedProjectionDirty
+    if (
+        node.isProjectionDirty !== parent.isProjectionDirty ||
+        parent.isSharedProjectionDirty
+    ) {
+        if (!node.isProjecting()) {
+            node.isProjectionDirty = parent.isProjectionDirty
+        } else if (!node.relativeTarget) {
+            /**
+             * A target that isn't relative to a parent is fixed in page
+             * space, so its projection changes whenever any ancestor moves.
+             * Without this, a node whose own animation has ended keeps a
+             * stale transform while an ancestor is still animating.
+             */
+            node.isProjectionDirty = true
+        }
     }
 
     /**
@@ -3146,11 +3155,11 @@ export function propagateDirtyNodes(node: IProjectionNode) {
      */
     node.isSharedProjectionDirty ||= !!(
         node.isProjectionDirty ||
-        node.parent.isProjectionDirty ||
-        node.parent.isSharedProjectionDirty
+        parent.isProjectionDirty ||
+        parent.isSharedProjectionDirty
     )
 
-    node.isTransformDirty ||= node.parent.isTransformDirty
+    node.isTransformDirty ||= parent.isTransformDirty
 }
 
 export function cleanDirtyNodes(node: IProjectionNode) {
@@ -3158,6 +3167,11 @@ export function cleanDirtyNodes(node: IProjectionNode) {
         node.isSharedProjectionDirty =
         node.isTransformDirty =
             false
+}
+
+function finishFrame(node: IProjectionNode) {
+    cleanDirtyNodes(node)
+    countLayer(node)
 }
 
 function clearSnapshot(node: IProjectionNode) {
@@ -3315,6 +3329,40 @@ export function mixAxis(output: Axis, from: Axis, to: Axis, p: number) {
 export function mixBox(output: Box, from: Box, to: Box, p: number) {
     mixAxis(output.x, from.x, to.x, p)
     mixAxis(output.y, from.y, to.y, p)
+}
+
+/**
+ * Write a style the projection owns to a node's element, unless it's what
+ * was last written (see `written`).
+ */
+function write(
+    { written }: IProjectionNode,
+    style: any, // CSSStyleDeclaration - doesn't allow numbers to be assigned to properties
+    key: string,
+    value: any
+) {
+    if (written[key] !== value) style[key] = written[key] = value
+}
+
+/**
+ * Give a node's element a layer while it has a projection transform (see
+ * layerBudget), and take it away after. An element with a will-change of
+ * its own keeps that.
+ */
+function setLayer(
+    node: IProjectionNode,
+    style: any,
+    styleProp?: MotionStyle,
+    isLayer?: boolean
+) {
+    if (
+        (isLayer || node.wroteLayer) &&
+        !styleProp?.willChange &&
+        !node.latestValues.willChange
+    ) {
+        node.wroteLayer = isLayer
+        write(node, style, "willChange", isLayer ? "transform" : "")
+    }
 }
 
 /**

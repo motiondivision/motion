@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "v8"
+import { runInNewContext } from "vm"
 import { animateSync } from "../../__tests__/utils"
 import { ValueAnimationOptions } from "../../types"
 import { spring } from "../spring"
@@ -7,6 +9,25 @@ import {
 } from "../utils/calc-duration"
 
 describe("spring", () => {
+    test("doesn't keep its options, which lead to an element", async () => {
+        setFlagsFromString("--expose-gc")
+        const collectGarbage = runInNewContext("gc")
+
+        const make = () => {
+            const options = { keyframes: [0, 100], stiffness: 200 }
+            return [spring(options), new (globalThis as any).WeakRef(options)] as const
+        }
+        const [generator, options] = make()
+        generator.next(100)
+
+        // A WeakRef holds its target until the current task ends
+        await new Promise((resolve) => setTimeout(resolve))
+        collectGarbage()
+
+        expect(options.deref()).toBeUndefined()
+        expect(generator.next(10000).done).toBe(true)
+    })
+
     test.each([
         { stiffness: 100, damping: 10 },
         { stiffness: 100, damping: 20 },
@@ -30,6 +51,32 @@ describe("spring", () => {
                 expect(generator.velocity!(t)).toBe(fresh.velocity!(t))
             }
         }
+    })
+
+    test("springs with the same physics are sampled independently", () => {
+        const physics = { stiffness: 200, damping: 14 }
+        const create = () => [
+            spring({ ...physics, keyframes: [0, 100] }),
+            spring({ ...physics, keyframes: [50, -20], velocity: 300 }),
+        ]
+        const times = [0, 16, 16, 100, 33, 500]
+        const [a, b] = create()
+        const expected = [a, b].map((generator) =>
+            times.map((t) => [generator.next(t).value, generator.velocity!(t)])
+        )
+
+        const together = create()
+        times.forEach((t, i) => {
+            const offset = times.length - 1 - i
+            expect(together[0].next(t).value).toBe(expected[0][i][0])
+            expect(together[1].next(times[offset]).value).toBe(
+                expected[1][offset][0]
+            )
+            expect(together[0].velocity!(t)).toBe(expected[0][i][1])
+            expect(together[1].velocity!(times[offset])).toBe(
+                expected[1][offset][1]
+            )
+        })
     })
 
     test("Runs animations with default values ", () => {
